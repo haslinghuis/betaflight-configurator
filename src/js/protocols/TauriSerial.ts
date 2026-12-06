@@ -237,13 +237,17 @@ class TauriSerial extends EventTarget {
     portListChannelId: number | null;
     portListChannel: Channel<PortListEvent> | null;
     monitoringDevices: boolean;
+    /** Whether this instance watches for ports coming and going; set at construction. */
+    readonly monitorDevices: boolean;
     portListSubscription: Promise<void> | null;
     /** A _disconnectIfPortGone enumeration is outstanding. */
     portCheckInFlight: boolean;
 
-    constructor() {
+    /** @param options.monitorDevices - watch for ports coming and going (default true). */
+    constructor(options: { monitorDevices?: boolean } = {}) {
         super();
 
+        this.monitorDevices = options.monitorDevices ?? true;
         this.connected = false;
         this.openRequested = false;
         this.openCanceled = false;
@@ -315,7 +319,7 @@ class TauriSerial extends EventTarget {
      * JavaScript thread between events.
      */
     async startDeviceMonitoring(): Promise<void> {
-        if (this.monitoringDevices) {
+        if (this.monitoringDevices || !this.monitorDevices) {
             return;
         }
 

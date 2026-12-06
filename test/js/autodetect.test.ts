@@ -21,7 +21,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { useDevicesStore } from "../../src/stores/devices";
+import { useDevicesStore, type DeviceType, type PortDevice } from "../../src/stores/devices";
 
 const devicePicker = vi.hoisted(() => ({ selectedDevice: "", portOverride: "", selectedBauds: 115200 }));
 
@@ -123,34 +123,28 @@ describe("AutoDetect.verifyBoard target", () => {
         expect(serial.connect).toHaveBeenCalledWith("ws://127.0.0.1:6761", { baudRate: 115200 });
     });
 
-    it("does not connect when the manual entry has no address", async () => {
-        devicePicker.selectedDevice = "manual";
-
-        await AutoDetect.verifyBoard(() => true);
-
-        expect(serial.connect).not.toHaveBeenCalled();
-    });
-
-    it("does not connect when the selected device is gone, even with another serial port listed", async () => {
-        useDevicesStore().setDevices("serial", [{ path: "/dev/ttyUSB1", displayName: "other" }]);
-        devicePicker.selectedDevice = "/dev/ttyACM0";
-
-        await AutoDetect.verifyBoard(() => true);
-
-        expect(serial.connect).not.toHaveBeenCalled();
-    });
-
-    it("does not connect to a board in DFU mode", async () => {
-        useDevicesStore().setDevices("usb", [{ path: "usb_1", displayName: "DFU" }]);
-        devicePicker.selectedDevice = "usb_1";
-
-        await AutoDetect.verifyBoard(() => true);
-
-        expect(serial.connect).not.toHaveBeenCalled();
-    });
-
-    it("does not connect with nothing selected", async () => {
-        devicePicker.selectedDevice = "noselection";
+    it.each([
+        { name: "the manual entry has no address", selectedDevice: "manual" },
+        {
+            name: "the selected device is gone, even with another serial port listed",
+            listed: { type: "serial", devices: [{ path: "/dev/ttyUSB1", displayName: "other" }] },
+            selectedDevice: "/dev/ttyACM0",
+        },
+        {
+            name: "the selection is a board in DFU mode",
+            listed: { type: "usb", devices: [{ path: "usb_1", displayName: "DFU" }] },
+            selectedDevice: "usb_1",
+        },
+        { name: "nothing is selected", selectedDevice: "noselection" },
+    ] satisfies Array<{
+        name: string;
+        listed?: { type: DeviceType; devices: PortDevice[] };
+        selectedDevice: string;
+    }>)("does not connect when $name", async ({ listed, selectedDevice }) => {
+        if (listed) {
+            useDevicesStore().setDevices(listed.type, listed.devices);
+        }
+        devicePicker.selectedDevice = selectedDevice;
 
         await AutoDetect.verifyBoard(() => true);
 

@@ -23,6 +23,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useDevicesStore } from "../../src/stores/devices";
 
+const devicePicker = vi.hoisted(() => ({ selectedDevice: "", portOverride: "", selectedBauds: 115200 }));
+
 const serial = vi.hoisted(() => ({
     connected: false,
     connectionId: null,
@@ -36,7 +38,7 @@ vi.mock("../../src/js/serial", () => ({ serial }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/device_handler", () => ({
-    default: { devicePicker: { selectedDevice: "tcp://10.0.0.1:5761", selectedBauds: 115200 } },
+    default: { devicePicker: devicePicker },
 }));
 vi.mock("../../src/js/BuildApi", () => ({
     default: class {
@@ -51,8 +53,10 @@ const { default: AutoDetect } = await import("../../src/js/utils/AutoDetect");
 
 beforeEach(() => {
     setActivePinia(createPinia());
-    // canAttemptConnection() needs a listed serial port.
-    useDevicesStore().setDevices("serial", [{ path: "/dev/ttyACM0", displayName: "STM32" }]);
+    // A bridge found over mDNS, selected in the device picker.
+    useDevicesStore().setDevices("tcp", [{ path: "tcp://10.0.0.1:5761", displayName: "betaflight-bridge" }]);
+    devicePicker.selectedDevice = "tcp://10.0.0.1:5761";
+    devicePicker.portOverride = "";
     serial.connect.mockReset();
     serial.disconnect.mockClear();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -94,5 +98,62 @@ describe("AutoDetect.verifyBoard", () => {
         await AutoDetect.verifyBoard(() => true);
 
         expect(serial.disconnect).toHaveBeenCalledTimes(1);
+    });
+});
+
+// verifyBoard() opens the selected device, so the selection is what must be connectable, not
+// whatever else happens to be listed.
+describe("AutoDetect.verifyBoard target", () => {
+    beforeEach(() => {
+        serial.connect.mockResolvedValue(undefined);
+    });
+
+    it("connects to a listed bridge with no serial port listed", async () => {
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).toHaveBeenCalledWith("tcp://10.0.0.1:5761", { baudRate: 115200 });
+    });
+
+    it("opens the manual entry's address, not the literal 'manual'", async () => {
+        devicePicker.selectedDevice = "manual";
+        devicePicker.portOverride = "ws://127.0.0.1:6761";
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).toHaveBeenCalledWith("ws://127.0.0.1:6761", { baudRate: 115200 });
+    });
+
+    it("does not connect when the manual entry has no address", async () => {
+        devicePicker.selectedDevice = "manual";
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+
+    it("does not connect when the selected device is gone, even with another serial port listed", async () => {
+        useDevicesStore().setDevices("serial", [{ path: "/dev/ttyUSB1", displayName: "other" }]);
+        devicePicker.selectedDevice = "/dev/ttyACM0";
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+
+    it("does not connect to a board in DFU mode", async () => {
+        useDevicesStore().setDevices("usb", [{ path: "usb_1", displayName: "DFU" }]);
+        devicePicker.selectedDevice = "usb_1";
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+
+    it("does not connect with nothing selected", async () => {
+        devicePicker.selectedDevice = "noselection";
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
     });
 });

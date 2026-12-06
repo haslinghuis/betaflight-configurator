@@ -30,7 +30,7 @@ import { API_VERSION_1_45, API_VERSION_1_46 } from "../data_storage";
 import { serial } from "../serial";
 import BuildApi from "../BuildApi";
 import { useFlightControllerStore } from "../../stores/fc";
-import { useDevicesStore } from "../../stores/devices";
+import { useDevicesStore, type DeviceType } from "../../stores/devices";
 
 /**
  *
@@ -45,6 +45,9 @@ interface BoardTarget {
 
 /** Resolves truthy when the detected board is one the caller can build for. */
 type BoardDetectedCallback = (boardName: string) => boolean | Promise<boolean>;
+
+// The device lists whose entries answer MSP. "usb" is a board in DFU mode.
+const MSP_DEVICE_TYPES: readonly DeviceType[] = ["serial", "bluetooth", "tcp"];
 
 let mspHelper: MspHelper | null = null;
 
@@ -82,12 +85,21 @@ class AutoDetect {
         }
     }
 
-    canAttemptConnection(): boolean {
-        if (!useDevicesStore().available.serial) {
-            gui_log(i18n.getMessage("firmwareFlasherNoValidPort"));
-            return false;
+    /**
+     * The address verifyBoard() opens. The manual entry stands for the address typed into it, as
+     * in serial_backend. Any other selection must be a listed device that speaks MSP: a serial,
+     * Bluetooth or bridge port. A board in DFU mode has no MSP to ask.
+     * @returns the address, or null when the selection is nothing to connect to
+     */
+    private connectTarget(): string | null {
+        const { selectedDevice, portOverride } = DeviceHandler.devicePicker;
+        if (selectedDevice === "manual") {
+            return portOverride || null;
         }
+        return useDevicesStore().findByPath(selectedDevice, MSP_DEVICE_TYPES) ? selectedDevice : null;
+    }
 
+    canAttemptConnection(): boolean {
         if (!this._boardOptions || this._boardOptions.length === 0) {
             gui_log(i18n.getMessage("firmwareFlasherNoTargetsLoaded"));
             return false;
@@ -103,13 +115,18 @@ class AutoDetect {
     }
 
     async verifyBoard(onBoardDetected: BoardDetectedCallback): Promise<void> {
-        const port = DeviceHandler.devicePicker.selectedDevice;
-        if (port.startsWith("virtual")) {
+        if (DeviceHandler.devicePicker.selectedDevice.startsWith("virtual")) {
             return;
         }
 
         const targetsLoaded = await this.loadTargetsIfNeeded();
         if (!targetsLoaded) {
+            return;
+        }
+
+        const port = this.connectTarget();
+        if (!port) {
+            gui_log(i18n.getMessage("firmwareFlasherNoValidPort"));
             return;
         }
 

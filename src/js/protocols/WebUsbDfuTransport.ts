@@ -118,10 +118,15 @@ class WebUsbDfuTransport extends UsbDfuDescriptors implements DfuTransport {
         return !!webUsb();
     }
 
-    createPort(device: WebUsbDevice): WebUsbDfuPort {
+    /** The path a device is listed under. getConnectedDevice() reports the same form. */
+    private portPath(device: WebUsbDevice): string {
         const identifier = device.serialNumber ?? `${device.vendorId}_${device.productId}`;
+        return `usb_${identifier}`;
+    }
+
+    createPort(device: WebUsbDevice): WebUsbDfuPort {
         return {
-            path: `usb_${identifier}`,
+            path: this.portPath(device),
             displayName: `Betaflight ${device.productName}`,
             vendorId: device.vendorId,
             productId: device.productId,
@@ -250,11 +255,7 @@ class WebUsbDfuTransport extends UsbDfuDescriptors implements DfuTransport {
     }
 
     getConnectedDevice(): string | null {
-        if (!this.usbDevice) {
-            return null;
-        }
-        const identifier = this.usbDevice.serialNumber ?? `${this.usbDevice.vendorId}_${this.usbDevice.productId}`;
-        return `usb_${identifier}`;
+        return this.usbDevice ? this.portPath(this.usbDevice) : null;
     }
 
     // ===== Control Transfers =====

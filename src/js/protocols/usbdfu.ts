@@ -315,10 +315,18 @@ export class UsbDfuProtocol extends EventTarget {
         });
     }
 
-    // Backward-compatible getter: device_handler.ts checks dfuProtocol.usbDevice
-    // to determine if a DFU device is currently connected.
-    get usbDevice(): true | null {
-        return this.transport.getConnectedDevice() ? true : null;
+    /**
+     * The device list a DFU connection belongs to. Read together with connectionId, the way
+     * DeviceHandler reads serial.protocol and serial.connectionId for the serial transports.
+     */
+    readonly connectionType = "usb" as const;
+
+    /**
+     * The path of the open device, in the form getDevices() lists it (usb_<serial>), so it
+     * matches the device's entry in the device lists. null when no device is open.
+     */
+    get connectionId(): string | null {
+        return this.transport.getConnectedDevice();
     }
 
     getDevices(): Promise<DfuPort[]> {
@@ -348,10 +356,6 @@ export class UsbDfuProtocol extends EventTarget {
         }
         // No already-authorized DFU device found within timeout: caller must ask user
         throw new DFUAuthRequiredError();
-    }
-
-    getConnectedDevice(): string | null {
-        return this.transport.getConnectedDevice();
     }
 
     async connect(

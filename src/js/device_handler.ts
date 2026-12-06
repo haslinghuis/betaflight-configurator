@@ -411,8 +411,9 @@ class DeviceHandler {
             device = devices.findByPath(serial.connectionId, [protocol]);
         }
 
-        if (dfuProtocol.usbDevice) {
-            device = devices.findByPath(dfuProtocol.getConnectedDevice(), ["usb"]);
+        // DFU reports its connection the same way, but outside the serial facade.
+        if (dfuProtocol.connectionId) {
+            device = devices.findByPath(dfuProtocol.connectionId, [dfuProtocol.connectionType]);
         }
 
         return device;

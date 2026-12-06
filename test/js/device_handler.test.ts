@@ -51,8 +51,8 @@ const { serial, dfuProtocol, isExpertModeEnabled, isAndroid, CapacitorDfuTranspo
                 requestPermissionDevice: vi.fn(),
             },
             dfuProtocol: {
-                usbDevice: null,
-                getConnectedDevice: vi.fn(() => null),
+                connectionType: "usb" as const,
+                connectionId: null as string | null,
                 getDevices: vi.fn(async () => []),
                 requestPermission: vi.fn(),
                 addEventListener: vi.fn(),
@@ -76,8 +76,8 @@ vi.mock("../../src/js/protocols/usbdfu", () => ({
     // constructor touches.
     UsbDfuProtocol: class {
         transport: unknown;
-        usbDevice = null;
-        getConnectedDevice = vi.fn(() => null);
+        connectionType = "usb" as const;
+        connectionId = null;
         getDevices = vi.fn(async () => []);
         requestPermission = vi.fn();
         addEventListener = vi.fn();
@@ -147,7 +147,7 @@ function resetPortHandler() {
     serial.connected = false;
     serial.connectionId = null;
     serial.protocol = null;
-    dfuProtocol.usbDevice = null;
+    dfuProtocol.connectionId = null;
     isExpertModeEnabled.mockReturnValue(true);
     isAndroid.mockReturnValue(false);
     devices.clear();
@@ -291,6 +291,29 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
         const selected = DeviceHandler.selectActivePort();
 
         expect(selected).toBe("tcp://10.1.1.208:5761");
+    });
+
+    // A board in DFU mode is looked up in the usb list by the path the DFU protocol reports.
+    it("selects the connected DFU device by connectionId", () => {
+        devices.setDevices("usb", [
+            { path: "usb_OTHER", displayName: "other" },
+            { path: "usb_316B387E3331", displayName: "Betaflight DFU" },
+        ]);
+        dfuProtocol.connectionId = "usb_316B387E3331";
+
+        expect(DeviceHandler.selectActivePort()).toBe("usb_316B387E3331");
+    });
+
+    // The DFU match wins over the serial one, and only the usb list is searched.
+    it("prefers the DFU connection over a serial one", () => {
+        devices.setDevices("serial", [{ path: "/dev/ttyACM0", displayName: "Betaflight STM32" }]);
+        devices.setDevices("usb", [{ path: "usb_316B387E3331", displayName: "Betaflight DFU" }]);
+        serial.connected = true;
+        serial.connectionId = "/dev/ttyACM0";
+        serial.protocol = "serial";
+        dfuProtocol.connectionId = "usb_316B387E3331";
+
+        expect(DeviceHandler.selectActivePort()).toBe("usb_316B387E3331");
     });
 });
 

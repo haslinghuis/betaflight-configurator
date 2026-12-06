@@ -13,9 +13,6 @@ const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted
     DeviceHandler: {
         devicePicker: { selectedDevice: "noselection", portOverride: "", autoConnect: false },
         devicePickerDisabled: false,
-        currentSerialPorts: [],
-        currentUsbPorts: [],
-        currentBluetoothPorts: [],
         showSerialOption: false,
         showUsbOption: false,
         showBluetoothOption: false,

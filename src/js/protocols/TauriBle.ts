@@ -66,7 +66,7 @@ export type TauriBlePayload = ArrayBuffer | ArrayLike<number>;
  */
 class TauriBle extends EventTarget {
     connected: boolean;
-    connectionId: string | false;
+    connectionId: string | null;
     deviceDescription: BluetoothDeviceProfile | null;
     bitrate: number;
     bytesSent: number;
@@ -82,7 +82,7 @@ class TauriBle extends EventTarget {
         super();
 
         this.connected = false;
-        this.connectionId = false;
+        this.connectionId = null;
         this.deviceDescription = null;
 
         this.bitrate = 0;
@@ -251,7 +251,7 @@ class TauriBle extends EventTarget {
             this.removeEventListener("receive", this.handleReceiveBytes);
             this.deviceDescription = null;
             this._connectedDevice = null;
-            this.connectionId = false;
+            this.connectionId = null;
             this.bt11_crc_corruption_logged = false;
             this.dispatchEvent(new CustomEvent("disconnect", { detail: true }));
             return true;

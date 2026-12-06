@@ -148,7 +148,6 @@ vi.mock("../../src/js/device_handler", () => ({
     default: {
         initialize: vi.fn(),
         devicePickerDisabled: false,
-        portAvailable: false,
         isKnownDevicePath: vi.fn(() => false),
         // The reboot window captures which device it waits for; the cycle asks whether it is back.
         describeDevice: vi.fn((path) => ({ path, vendorId: 1155, productId: 22336 })),
@@ -242,6 +241,7 @@ import { EventBus } from "../../src/components/eventBus";
 import { __resetConnectionStateForTests, getConnectionState } from "../../src/js/connection_state";
 import { useNavigationStore } from "../../src/stores/navigation";
 import { useConnectionStore } from "../../src/stores/connection";
+import { useDevicesStore } from "../../src/stores/devices";
 
 // Reset all mock state and bring the module to a known DISCONNECTED state
 // before each test. Because module-private state (isConnected,
@@ -1203,7 +1203,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         try {
             DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
             DeviceHandler.devicePicker.autoConnect = false;
-            DeviceHandler.portAvailable = true; // other serial ports are present throughout
+            useDevicesStore().setDevices("serial", [{ path: "/dev/ttyUSB1", displayName: "other" }]); // other serial ports are present throughout
             vi.mocked(DeviceHandler.isKnownDevicePath).mockReturnValue(true); // and one shares our path shape
             vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined); // but ours is away
             connectionStore.connectionValid = true;
@@ -1221,7 +1221,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             expect(getConnectionState().isRebootWindowOpen).toBe(false);
             expect(serial.connect).not.toHaveBeenCalled(); // nothing auto-reconnects
         } finally {
-            DeviceHandler.portAvailable = false;
+            useDevicesStore().clear();
             vi.mocked(DeviceHandler.isKnownDevicePath).mockReturnValue(false);
             vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined);
             vi.useRealTimers();

@@ -189,7 +189,7 @@ describe("TauriBle.disconnect", () => {
         expect(await ble.disconnect()).toBe(true);
 
         expect(ble.connected).toBe(false);
-        expect(ble.connectionId).toBe(false);
+        expect(ble.connectionId).toBeNull();
         expect(ble.getConnectedDevice()).toBeNull();
         expect(disconnects).toEqual([true]);
     });

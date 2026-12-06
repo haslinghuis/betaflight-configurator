@@ -58,6 +58,7 @@ import { defineComponent, computed, ref } from "vue";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { useConnectionStore } from "../../stores/connection";
 import { useConnectionBookmarksStore, type ConnectionBookmark } from "../../stores/connectionBookmarks";
+import { useDevicesStore } from "../../stores/devices";
 import DeviceHandler, { type PortDevice } from "../../js/device_handler";
 import { serial } from "../../js/serial";
 import { connectDisconnect, disconnect } from "../../js/serial_backend";
@@ -148,13 +149,14 @@ export default defineComponent({
     setup() {
         const connectionStore = useConnectionStore();
         const bookmarksStore = useConnectionBookmarksStore();
+        const devicesStore = useDevicesStore();
 
         const isConnected = computed(() => connectionStore.connectionValid);
         const connecting = computed(() => Boolean(connectionStore.connectingTo));
         const isVirtualMode = computed(() => connectionStore.virtualMode);
         const connectedTo = computed(() => connectionStore.connectedTo);
 
-        const tcpPorts = computed(() => DeviceHandler.currentTcpPorts);
+        const tcpPorts = computed(() => devicesStore.lists.tcp);
 
         const disconnectLabel = computed(() => {
             if (isVirtualMode.value) {
@@ -176,17 +178,16 @@ export default defineComponent({
         const devicePickerDisabled = computed(() => DeviceHandler.devicePickerDisabled);
 
         const selectedDevice = computed(() => DeviceHandler.devicePicker.selectedDevice);
-        const serialPorts = computed(() => DeviceHandler.currentSerialPorts);
-        const usbPorts = computed(() => DeviceHandler.currentUsbPorts);
-        const bluetoothPorts = computed(() => DeviceHandler.currentBluetoothPorts);
+        const serialPorts = computed(() => devicesStore.lists.serial);
+        const usbPorts = computed(() => devicesStore.lists.usb);
+        const bluetoothPorts = computed(() => devicesStore.lists.bluetooth);
 
         const selectedDisplayName = computed(() => {
             const path = selectedDevice.value;
             if (!path || path === "noselection") {
                 return null;
             }
-            const all = [...serialPorts.value, ...usbPorts.value, ...bluetoothPorts.value, ...tcpPorts.value];
-            return all.find((d) => d.path === path)?.displayName ?? null;
+            return devicesStore.findByPath(path)?.displayName ?? null;
         });
 
         const mainLabel = computed(() => {

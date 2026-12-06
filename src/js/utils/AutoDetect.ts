@@ -30,6 +30,7 @@ import { API_VERSION_1_45, API_VERSION_1_46 } from "../data_storage";
 import { serial } from "../serial";
 import BuildApi from "../BuildApi";
 import { useFlightControllerStore } from "../../stores/fc";
+import { useDevicesStore } from "../../stores/devices";
 
 /**
  *
@@ -82,7 +83,7 @@ class AutoDetect {
     }
 
     canAttemptConnection(): boolean {
-        if (!DeviceHandler.portAvailable) {
+        if (!useDevicesStore().available.serial) {
             gui_log(i18n.getMessage("firmwareFlasherNoValidPort"));
             return false;
         }

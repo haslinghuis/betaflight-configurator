@@ -127,6 +127,7 @@ vi.mock("../../src/js/utils/checkCompatibility", () => ({
 }));
 
 import DeviceHandler from "../../src/js/device_handler";
+import { useDevicesStore } from "../../src/stores/devices";
 import { getConnectionState, __resetConnectionStateForTests } from "../../src/js/connection_state";
 
 // "Reconnect in progress" is now the connection state being in REBOOTING/RECONNECTING
@@ -138,6 +139,8 @@ function pinReconnectTarget(path: string) {
     getConnectionState().requestReboot();
 }
 
+const devices = useDevicesStore();
+
 function resetPortHandler() {
     vi.clearAllMocks();
     __resetConnectionStateForTests();
@@ -147,11 +150,7 @@ function resetPortHandler() {
     dfuProtocol.usbDevice = null;
     isExpertModeEnabled.mockReturnValue(true);
     isAndroid.mockReturnValue(false);
-    DeviceHandler.currentSerialPorts = [];
-    DeviceHandler.currentUsbPorts = [];
-    DeviceHandler.currentBluetoothPorts = [];
-    DeviceHandler.currentTcpPorts = [];
-    DeviceHandler.tcpAvailable = false;
+    devices.clear();
     DeviceHandler.showVirtualMode = false;
     DeviceHandler.showManualMode = false;
     DeviceHandler.devicePicker.selectedDevice = "noselection";
@@ -169,9 +168,9 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
     it("does NOT select 'virtual' when the real port is transiently gone during a reboot (expert + showVirtualMode on)", () => {
         // Reboot in progress: the real serial device has briefly dropped off the list, and the
         // connection state is in the reconnect window aimed at the device we are reconnecting to.
-        DeviceHandler.currentSerialPorts = [];
-        DeviceHandler.currentUsbPorts = [];
-        DeviceHandler.currentBluetoothPorts = [];
+        devices.setDevices("serial", []);
+        devices.setDevices("usb", []);
+        devices.setDevices("bluetooth", []);
         pinReconnectTarget("/dev/ttyACM0");
 
         // Expert mode + virtual mode are both enabled (the regression's precondition).
@@ -190,7 +189,7 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
     // expert-mode fallback still surfaces "virtual". This pins that the guard is scoped to the
     // reconnect window and does not break ordinary virtual-mode selection.
     it("still falls back to 'virtual' on normal startup (no reconnect pinned)", () => {
-        DeviceHandler.currentSerialPorts = [];
+        devices.setDevices("serial", []);
         __resetConnectionStateForTests(); // IDLE => not reconnecting
         isExpertModeEnabled.mockReturnValue(true);
         DeviceHandler.showVirtualMode = true;
@@ -203,7 +202,7 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
 
     // The same guard applies to the "manual" fallback during a reconnect.
     it("does NOT select 'manual' while a reconnect is pinned (expert + showManualMode on)", () => {
-        DeviceHandler.currentSerialPorts = [];
+        devices.setDevices("serial", []);
         pinReconnectTarget("bluetooth-0011");
         isExpertModeEnabled.mockReturnValue(true);
         DeviceHandler.showManualMode = true;
@@ -215,7 +214,7 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
     });
 
     it("does NOT select 'virtual' when expert mode is off (even if showVirtualMode is on)", () => {
-        DeviceHandler.currentSerialPorts = [];
+        devices.setDevices("serial", []);
         isExpertModeEnabled.mockReturnValue(false);
         DeviceHandler.showVirtualMode = true;
 
@@ -242,18 +241,18 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
     it("still selects a permitted serial port on Android", () => {
         isAndroid.mockReturnValue(true);
         DeviceHandler.showVirtualMode = true;
-        DeviceHandler.currentSerialPorts = [{ path: "capacitor-1155:22336:2002", displayName: "Betaflight STM32" }];
+        devices.setDevices("serial", [{ path: "capacitor-1155:22336:2002", displayName: "Betaflight STM32" }]);
 
         expect(DeviceHandler.selectActivePort()).toBe("capacitor-1155:22336:2002");
     });
 
     // Regression for the connected-device highlight: getConnectedDevice() returns
     // transport-specific values (raw Web Serial ports, native handles, strings) that never
-    // equal the wrapper objects in currentSerialPorts, so the old object-identity match was
+    // equal the wrapper objects in the serial list, so the old object-identity match was
     // dead for every transport. Matching on the stable connectionId (== device path) fixes it.
     it("selects the connected serial device by connectionId, not object identity", () => {
         const connected = { path: "/dev/ttyACM0", displayName: "Betaflight STM32" };
-        DeviceHandler.currentSerialPorts = [{ path: "/dev/ttyUSB9", displayName: "other" }, connected];
+        devices.setDevices("serial", [{ path: "/dev/ttyUSB9", displayName: "other" }, connected]);
         serial.connected = true;
         serial.connectionId = "/dev/ttyACM0";
         serial.protocol = "serial";
@@ -265,11 +264,11 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
         expect(selected).toBe("/dev/ttyACM0");
     });
 
-    // BLE-connected devices live in currentBluetoothPorts, not currentSerialPorts, but
+    // BLE-connected devices live in the bluetooth list, not the serial one, but
     // still carry connectionId == path. The connection type picks the list.
     it("selects the connected Bluetooth device by connectionId", () => {
         const connected = { path: "bluetooth_ab12", displayName: "Betaflight BLE" };
-        DeviceHandler.currentBluetoothPorts = [connected];
+        devices.setDevices("bluetooth", [connected]);
         serial.connected = true;
         serial.connectionId = "bluetooth_ab12";
         serial.protocol = "bluetooth";
@@ -280,10 +279,10 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
         expect(selected).toBe("bluetooth_ab12");
     });
 
-    // Bridges found over mDNS live in currentTcpPorts under a tcp:// path.
+    // Bridges found over mDNS live in the tcp list under a tcp:// path.
     it("selects the connected bridge by connectionId", () => {
         const connected = { path: "tcp://10.1.1.208:5761", displayName: "betaflight-bridge-f8a260" };
-        DeviceHandler.currentTcpPorts = [connected];
+        devices.setDevices("tcp", [connected]);
         serial.connected = true;
         serial.connectionId = "tcp://10.1.1.208:5761";
         serial.protocol = "tcp";
@@ -308,7 +307,7 @@ describe("DeviceHandler.selectActivePort — stale addedDevice suggestion", () =
         const ghost = { path: "serial_5", displayName: "Betaflight STM Electronics" };
         const real = { path: "serial_6", displayName: "Betaflight STM Electronics" };
         // The refresh removed the first port. The list holds the second port only.
-        DeviceHandler.currentSerialPorts = [real];
+        devices.setDevices("serial", [real]);
 
         const selected = DeviceHandler.selectActivePort(ghost);
 
@@ -318,7 +317,7 @@ describe("DeviceHandler.selectActivePort — stale addedDevice suggestion", () =
 
     it("still honours a suggested device that is present in the refreshed lists", () => {
         const real = { path: "serial_6", displayName: "Betaflight STM Electronics" };
-        DeviceHandler.currentSerialPorts = [real];
+        devices.setDevices("serial", [real]);
 
         const selected = DeviceHandler.selectActivePort(real);
 
@@ -330,7 +329,7 @@ describe("DeviceHandler.selectActivePort — stale addedDevice suggestion", () =
     // match. The check on the suggestion must not apply that filter too.
     it("honours a present suggestion whose displayName does not match the device filter", () => {
         const odd = { path: "serial_7", displayName: "Betaflight VID:1234 PID:5678" };
-        DeviceHandler.currentSerialPorts = [odd];
+        devices.setDevices("serial", [odd]);
 
         const selected = DeviceHandler.selectActivePort(odd);
 
@@ -338,7 +337,7 @@ describe("DeviceHandler.selectActivePort — stale addedDevice suggestion", () =
     });
 
     it("falls through to 'noselection' when the only suggestion is a ghost", () => {
-        DeviceHandler.currentSerialPorts = [];
+        devices.setDevices("serial", []);
         isExpertModeEnabled.mockReturnValue(false);
 
         const ghost = { path: "serial_5", displayName: "Betaflight STM" };
@@ -357,12 +356,12 @@ describe("DeviceHandler.isSerialDevicePath", () => {
     });
 
     it("accepts every listed serial port, whatever the transport calls it", () => {
-        DeviceHandler.currentSerialPorts = [
+        devices.setDevices("serial", [
             { path: "serial_1", displayName: "Betaflight STM Electronics" },
             { path: "/dev/ttyACM0", displayName: "Betaflight STM Electronics" },
             { path: "COM8", displayName: "Betaflight STM Electronics" },
             { path: "capacitor-1155:22336:2002", displayName: "Betaflight STM32" },
-        ];
+        ]);
 
         for (const path of ["serial_1", "/dev/ttyACM0", "COM8", "capacitor-1155:22336:2002"]) {
             expect(DeviceHandler.isSerialDevicePath(path)).toBe(true);
@@ -370,8 +369,8 @@ describe("DeviceHandler.isSerialDevicePath", () => {
     });
 
     it("rejects a port that is not listed as serial, and no selection", () => {
-        DeviceHandler.currentSerialPorts = [{ path: "/dev/ttyACM0", displayName: "Betaflight STM Electronics" }];
-        DeviceHandler.currentUsbPorts = [{ path: "usb_316B387E3331", displayName: "Betaflight DFU" }];
+        devices.setDevices("serial", [{ path: "/dev/ttyACM0", displayName: "Betaflight STM Electronics" }]);
+        devices.setDevices("usb", [{ path: "usb_316B387E3331", displayName: "Betaflight DFU" }]);
 
         expect(DeviceHandler.isSerialDevicePath("usb_316B387E3331")).toBe(false);
         expect(DeviceHandler.isSerialDevicePath("/dev/ttyACM1")).toBe(false);
@@ -392,7 +391,7 @@ describe("DeviceHandler reboot-target identity", () => {
     const other = { path: "serial_2", displayName: "Betaflight CP210", vendorId: 4292, productId: 60000 };
 
     it("describes a listed device, and nothing for one that is not listed", () => {
-        DeviceHandler.currentSerialPorts = [fc];
+        devices.setDevices("serial", [fc]);
 
         expect(DeviceHandler.describeDevice("serial_6")).toEqual({
             path: "serial_6",
@@ -404,7 +403,7 @@ describe("DeviceHandler reboot-target identity", () => {
 
     it("finds the device again under a new path, by make", () => {
         const target = { path: "serial_6", vendorId: 1155, productId: 22336 };
-        DeviceHandler.currentSerialPorts = [other, { ...fc, path: "serial_13" }];
+        devices.setDevices("serial", [other, { ...fc, path: "serial_13" }]);
 
         expect(DeviceHandler.findDescribedDevice(target)?.path).toBe("serial_13");
     });
@@ -414,14 +413,14 @@ describe("DeviceHandler reboot-target identity", () => {
         // ports (built-in COM, Bluetooth SPP) both carry undefined, and undefined === undefined
         // would pair them up.
         const target = { path: "serial_6", vendorId: undefined, productId: undefined };
-        DeviceHandler.currentSerialPorts = [{ path: "serial_1", displayName: "COM3" }];
+        devices.setDevices("serial", [{ path: "serial_1", displayName: "COM3" }]);
 
         expect(DeviceHandler.findDescribedDevice(target)).toBeUndefined();
     });
 
     it("does not mistake another device for it", () => {
         const target = { path: "serial_6", vendorId: 1155, productId: 22336 };
-        DeviceHandler.currentSerialPorts = [other];
+        devices.setDevices("serial", [other]);
 
         expect(DeviceHandler.findDescribedDevice(target)).toBeUndefined();
         expect(DeviceHandler.findDescribedDevice(null)).toBeUndefined();
@@ -430,7 +429,7 @@ describe("DeviceHandler reboot-target identity", () => {
     it("selectActivePort prefers the rebooted device over another that just appeared", () => {
         // The burst case: our FC comes back as serial_13 while an unrelated device is added
         // too. Without the preference the selection follows whichever event arrived last.
-        DeviceHandler.currentSerialPorts = [other, { ...fc, path: "serial_13" }];
+        devices.setDevices("serial", [other, { ...fc, path: "serial_13" }]);
         getConnectionState().requestReboot(10000, { path: "serial_6", vendorId: 1155, productId: 22336 });
 
         const selected = DeviceHandler.selectActivePort(other);
@@ -441,7 +440,7 @@ describe("DeviceHandler reboot-target identity", () => {
     it("is a preference, not a lock: an unrecognised return still gets selected", () => {
         // A board that comes back as something else (different USB descriptor) must not be
         // locked out — the normal rules still apply when the target is not found.
-        DeviceHandler.currentSerialPorts = [other];
+        devices.setDevices("serial", [other]);
         getConnectionState().requestReboot(10000, { path: "serial_6", vendorId: 1155, productId: 22336 });
 
         expect(DeviceHandler.selectActivePort(other)).toBe("serial_2");
@@ -527,15 +526,15 @@ describe("createDfuProtocol routing", () => {
     });
 });
 
-// The connect menu reads the bridge list through a computed over DeviceHandler. The module
-// default-exports reactive(DeviceHandler), so a refresh must invalidate that computed.
-describe("DeviceHandler.currentTcpPorts reactivity", () => {
+// The connect menu reads the bridge list through a computed over the devices store, so a
+// refresh must invalidate that computed.
+describe("devices store tcp list reactivity", () => {
     beforeEach(() => {
         resetPortHandler();
     });
 
-    it("invalidates a computed over currentTcpPorts when a refresh finds a bridge", async () => {
-        const tcpPorts = computed(() => DeviceHandler.currentTcpPorts);
+    it("invalidates a computed over the tcp list when a refresh finds a bridge", async () => {
+        const tcpPorts = computed(() => devices.lists.tcp);
         expect(tcpPorts.value).toHaveLength(0);
 
         serial.getDevices.mockResolvedValue([
@@ -544,6 +543,6 @@ describe("DeviceHandler.currentTcpPorts reactivity", () => {
         await DeviceHandler.updateDeviceList("tcp");
 
         expect(tcpPorts.value).toHaveLength(1);
-        expect(DeviceHandler.tcpAvailable).toBe(true);
+        expect(devices.available.tcp).toBe(true);
     });
 });

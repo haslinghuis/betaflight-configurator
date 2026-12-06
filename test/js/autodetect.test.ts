@@ -20,10 +20,12 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+import { useDevicesStore } from "../../src/stores/devices";
 
 const serial = vi.hoisted(() => ({
     connected: false,
-    connectionId: false,
+    connectionId: null,
     connect: vi.fn(),
     disconnect: vi.fn(async () => true),
     addEventListener: vi.fn(),
@@ -34,7 +36,7 @@ vi.mock("../../src/js/serial", () => ({ serial }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/device_handler", () => ({
-    default: { portAvailable: true, devicePicker: { selectedDevice: "tcp://10.0.0.1:5761", selectedBauds: 115200 } },
+    default: { devicePicker: { selectedDevice: "tcp://10.0.0.1:5761", selectedBauds: 115200 } },
 }));
 vi.mock("../../src/js/BuildApi", () => ({
     default: class {
@@ -48,6 +50,9 @@ vi.mock("../../src/js/msp", () => ({
 const { default: AutoDetect } = await import("../../src/js/utils/AutoDetect");
 
 beforeEach(() => {
+    setActivePinia(createPinia());
+    // canAttemptConnection() needs a listed serial port.
+    useDevicesStore().setDevices("serial", [{ path: "/dev/ttyACM0", displayName: "STM32" }]);
     serial.connect.mockReset();
     serial.disconnect.mockClear();
     vi.spyOn(console, "error").mockImplementation(() => {});

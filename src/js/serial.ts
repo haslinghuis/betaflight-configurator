@@ -97,7 +97,7 @@ export interface SerialProtocol extends EventTarget {
     /** Unset on Android when the native plugin is missing: the constructor returns early. */
     connected?: boolean;
     /** The path the transport is connected to; false or null when it is not connected. */
-    connectionId?: string | false | null;
+    connectionId?: string | null;
     /** Traffic counters, read by port_usage. */
     bitrate?: number;
     bytesSent?: number;

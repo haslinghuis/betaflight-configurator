@@ -185,6 +185,7 @@ import SubtabNav from "../elements/SubtabNav.vue";
 import { applyExpertMode } from "../../js/utils/applyExpertMode";
 import { useConnectionStore } from "../../stores/connection";
 import { useNavigationStore } from "../../stores/navigation";
+import { useDevicesStore } from "../../stores/devices";
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -209,6 +210,7 @@ export default defineComponent({
     setup() {
         const connectionStore = useConnectionStore();
         const navigationStore = useNavigationStore();
+        const devicesStore = useDevicesStore();
         // Get $t from Vue i18n if available, otherwise use fallback
         const $t = inject<Translate>("$t", (key, params) => i18n.getMessage(key, params));
         const dialog = useDialog();
@@ -283,7 +285,7 @@ export default defineComponent({
         const updateDfuExitButtonState = () => {
             const selectedDevice = DeviceHandler.devicePicker?.selectedDevice || "";
             const hasDfuPortSelected = typeof selectedDevice === "string" && selectedDevice.startsWith("usb");
-            enableDfuExitButton(DeviceHandler.dfuAvailable || hasDfuPortSelected);
+            enableDfuExitButton(devicesStore.available.usb || hasDfuPortSelected);
         };
 
         const flashingMessage = (message: string | null, type: string) => {
@@ -1108,7 +1110,7 @@ export default defineComponent({
             const callBackWhenPortAvailable = function () {
                 const startTime = Date.now();
                 const interval = setInterval(() => {
-                    if (DeviceHandler.portAvailable) {
+                    if (devicesStore.available.serial) {
                         clearInterval(interval);
                         callback();
                     } else if (Date.now() - startTime > 5000) {
@@ -1466,8 +1468,8 @@ export default defineComponent({
                 firmwareType: state.firmware_type,
                 filename: state.filename,
                 flashOnConnect: state.flashOnConnect,
-                portAvailable: DeviceHandler.portAvailable,
-                dfuAvailable: DeviceHandler.dfuAvailable,
+                portAvailable: devicesStore.available.serial,
+                dfuAvailable: devicesStore.available.usb,
                 preservePreFlashingState,
                 enableFlashButton,
                 enableDfuExitButton,

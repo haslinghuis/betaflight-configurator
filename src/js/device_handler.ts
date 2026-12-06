@@ -21,13 +21,17 @@
 
 import { get as getConfig } from "./ConfigStorage";
 import { EventBus } from "../components/eventBus";
-import { serial, type SerialConnectionType } from "./serial";
+import { serial } from "./serial";
 import { getConnectionState } from "./connection_state";
 import defaultDfu, { UsbDfuProtocol } from "./protocols/usbdfu";
 import CapacitorDfuTransport from "./protocols/CapacitorDfuTransport";
 import TauriDfuTransport from "./protocols/TauriDfuTransport";
 import { isExpertModeEnabled } from "./utils/isExpertModeEnabled";
 import { reactive } from "vue";
+// Imported for its side effect: it makes the app's Pinia active, so the devices store resolves
+// even when a device event arrives before Vue has installed Pinia.
+import "./pinia_instance";
+import { useDevicesStore, isDeviceType, type DeviceType, type PortDevice } from "../stores/devices";
 import {
     checkCompatibility,
     checkBluetoothSupport,
@@ -64,13 +68,7 @@ function createDfuProtocol() {
 
 const dfuProtocol = createDfuProtocol();
 
-/** A listed port, as the serial facade and the DFU protocol report it. */
-export interface PortDevice {
-    path: string;
-    displayName: string;
-    vendorId?: unknown;
-    productId?: unknown;
-}
+export type { DeviceType, PortDevice };
 
 /** From describeDevice(): the USB ids let a rebooted device be matched under a new path. */
 export interface DeviceDescriptor {
@@ -78,8 +76,6 @@ export interface DeviceDescriptor {
     vendorId: unknown;
     productId: unknown;
 }
-
-export type DeviceType = "serial" | "bluetooth" | "usb" | "tcp";
 
 function deviceTypeForPath(path: string): DeviceType {
     if (path.startsWith("bluetooth")) {
@@ -108,13 +104,19 @@ function samePaths(a: PortDevice[], b: PortDevice[]) {
     return a.length === b.length && a.every((device, index) => device.path === b[index].path);
 }
 
+// What updateDeviceList() calls each list in the log.
+const LIST_LABELS: Record<DeviceType, string> = {
+    serial: "serial",
+    usb: "DFU",
+    bluetooth: "bluetooth",
+    tcp: "bridge",
+};
+
+// The serial and Bluetooth lists: the ones a rebooting flight controller comes back in.
+const RECONNECT_TYPES: readonly DeviceType[] = ["serial", "bluetooth"];
+
 class DeviceHandler {
     logHead = "[DEVICEHANDLER]";
-
-    currentSerialPorts: PortDevice[] = [];
-    currentUsbPorts: PortDevice[] = [];
-    currentBluetoothPorts: PortDevice[] = [];
-    currentTcpPorts: PortDevice[] = [];
 
     // "Reconnect in progress" is the connection state being in REBOOTING/RECONNECTING,
     // read in selectActivePort() via getConnectionState().isReconnecting; the
@@ -129,11 +131,6 @@ class DeviceHandler {
     };
 
     devicePickerDisabled = false;
-
-    bluetoothAvailable = false;
-    dfuAvailable = false;
-    portAvailable = false;
-    tcpAvailable = false;
 
     showBluetoothOption: boolean;
     showSerialOption: boolean;
@@ -345,7 +342,7 @@ class DeviceHandler {
      * @returns {?{path: string, vendorId: *, productId: *}} null when the path is not listed
      */
     describeDevice(path: string): DeviceDescriptor | null {
-        const device = [...this.currentSerialPorts, ...this.currentBluetoothPorts].find((port) => port.path === path);
+        const device = useDevicesStore().findByPath(path, RECONNECT_TYPES);
 
         return device ? { path: device.path, vendorId: device.vendorId, productId: device.productId } : null;
     }
@@ -365,14 +362,16 @@ class DeviceHandler {
             return undefined;
         }
 
-        const devices = [...this.currentSerialPorts, ...this.currentBluetoothPorts];
-        const byPath = devices.find((device) => device.path === target.path);
+        const { lists, findByPath } = useDevicesStore();
+        const byPath = findByPath(target.path, RECONNECT_TYPES);
 
         if (byPath || target.vendorId === undefined || target.productId === undefined) {
             return byPath;
         }
 
-        return devices.find((device) => device.vendorId === target.vendorId && device.productId === target.productId);
+        return RECONNECT_TYPES.flatMap((type) => lists[type]).find(
+            (device) => device.vendorId === target.vendorId && device.productId === target.productId,
+        );
     }
 
     /**
@@ -384,7 +383,7 @@ class DeviceHandler {
      * @returns true when the serial list holds this path
      */
     isSerialDevicePath(path: string | null | undefined): boolean {
-        return !!path && this.currentSerialPorts.some((device) => device.path === path);
+        return !!useDevicesStore().findByPath(path, ["serial"]);
     }
 
     /**
@@ -392,13 +391,7 @@ class DeviceHandler {
      * @returns {boolean} true when the serial, Bluetooth or USB list holds this path
      */
     isKnownDevicePath(path: string | null | undefined): boolean {
-        if (!path) {
-            return false;
-        }
-
-        return [this.currentSerialPorts, this.currentBluetoothPorts, this.currentUsbPorts, this.currentTcpPorts].some(
-            (devices) => devices.some((device) => device.path === path),
-        );
+        return !!useDevicesStore().findByPath(path);
     }
 
     /**
@@ -406,25 +399,20 @@ class DeviceHandler {
      * its device is not listed.
      */
     private connectedDevice(): PortDevice | undefined {
+        const devices = useDevicesStore();
         let device: PortDevice | undefined;
 
         // Match on the stable connectionId (which every transport sets to the device path on
         // connect) rather than object identity — getConnectedDevice() returns transport-specific
         // values (raw handles, strings) that never equal the wrapper objects held in the device
-        // lists. The connection type says which list the device is in.
+        // lists. The connection type names the list the device is in; "virtual" has none.
         const protocol = serial.protocol;
-        if (serial.connected && protocol) {
-            const lists: Partial<Record<SerialConnectionType, PortDevice[]>> = {
-                serial: this.currentSerialPorts,
-                bluetooth: this.currentBluetoothPorts,
-                tcp: this.currentTcpPorts,
-            };
-            device = lists[protocol]?.find((port) => port.path === serial.connectionId);
+        if (serial.connected && isDeviceType(protocol)) {
+            device = devices.findByPath(serial.connectionId, [protocol]);
         }
 
         if (dfuProtocol.usbDevice) {
-            const connectedPortPath = dfuProtocol.getConnectedDevice();
-            device = this.currentUsbPorts.find((port) => port.path === connectedPortPath);
+            device = devices.findByPath(dfuProtocol.getConnectedDevice(), ["usb"]);
         }
 
         return device;
@@ -435,6 +423,7 @@ class DeviceHandler {
      * last rule's (falsy) result, exactly as the sequential checks did.
      */
     private fallbackDevicePath(suggestedDevice: { path: string } | false | null | undefined): string | undefined {
+        const { lists } = useDevicesStore();
         const recognised =
             // Mid-reboot, prefer the device that was rebooted. A plug-in raises a burst of events
             // and another device can be added while the FC is away; without this the selection
@@ -448,9 +437,9 @@ class DeviceHandler {
             // Auto-connect fails if the selection holds a path that the transport does not list.
             (suggestedDevice && this.isKnownDevicePath(suggestedDevice.path) ? suggestedDevice.path : undefined) ||
             // Otherwise some USB, then serial, then Bluetooth port that the filter recognises.
-            firstRecognisedPath(this.currentUsbPorts) ||
-            firstRecognisedPath(this.currentSerialPorts) ||
-            firstRecognisedPath(this.currentBluetoothPorts);
+            firstRecognisedPath(lists.usb) ||
+            firstRecognisedPath(lists.serial) ||
+            firstRecognisedPath(lists.bluetooth);
 
         if (recognised) {
             return recognised;
@@ -530,81 +519,43 @@ class DeviceHandler {
         });
     }
 
+    /** Whether this platform offers the given connection type at all. */
+    private offers(deviceType: DeviceType): boolean {
+        const offered: Record<DeviceType, boolean> = {
+            serial: this.showSerialOption,
+            usb: this.showUsbOption,
+            bluetooth: this.showBluetoothOption,
+            tcp: this.showTcpOption,
+        };
+        return offered[deviceType];
+    }
+
     /**
-     * Update device list with common implementation
-     * @param {string} deviceType - Type of device ('serial', 'bluetooth', 'usb')
-     * @returns {Promise} - Promise that resolves after updating the ports list
+     * Read one connection type's devices from its transport and store them, sorted.
+     * @param deviceType - the list to refresh
+     * @returns the stored list
      */
     async updateDeviceList(deviceType: DeviceType): Promise<PortDevice[]> {
-        let ports: PortDevice[] = [];
+        if (!isDeviceType(deviceType)) {
+            console.warn(`${this.logHead} Unknown device type: ${deviceType}`);
+            return [];
+        }
 
         try {
-            switch (deviceType) {
-                case "bluetooth":
-                    if (this.showBluetoothOption) {
-                        ports = await serial.getDevices("bluetooth");
-                    }
-                    break;
-                case "usb":
-                    if (this.showUsbOption) {
-                        ports = await dfuProtocol.getDevices();
-                    }
-                    break;
-                case "serial":
-                    if (this.showSerialOption) {
-                        ports = await serial.getDevices("serial");
-                    }
-                    break;
-                case "tcp":
-                    if (this.showTcpOption) {
-                        ports = await serial.getDevices("tcp");
-                    }
-                    break;
-                default:
-                    console.warn(`${this.logHead} Unknown device type: ${deviceType}`);
-                    return [];
+            let ports: PortDevice[] = [];
+            if (this.offers(deviceType)) {
+                ports = await (deviceType === "usb" ? dfuProtocol.getDevices() : serial.getDevices(deviceType));
             }
 
-            // Sort the ports
             const orderedPorts = this.sortPorts(ports);
 
-            // Update the appropriate properties based on device type
-            let previousPorts;
-            let label;
-
-            switch (deviceType) {
-                case "bluetooth":
-                    previousPorts = this.currentBluetoothPorts;
-                    label = "bluetooth";
-                    this.bluetoothAvailable = orderedPorts.length > 0;
-                    this.currentBluetoothPorts = [...orderedPorts];
-                    break;
-                case "usb":
-                    previousPorts = this.currentUsbPorts;
-                    label = "DFU";
-                    this.dfuAvailable = orderedPorts.length > 0;
-                    this.currentUsbPorts = [...orderedPorts];
-                    break;
-                case "serial":
-                    previousPorts = this.currentSerialPorts;
-                    label = "serial";
-                    this.portAvailable = orderedPorts.length > 0;
-                    this.currentSerialPorts = [...orderedPorts];
-                    break;
-                case "tcp":
-                    previousPorts = this.currentTcpPorts;
-                    label = "bridge";
-                    this.tcpAvailable = orderedPorts.length > 0;
-                    this.currentTcpPorts = [...orderedPorts];
-                    break;
-                default:
-                    console.warn(`${this.logHead} Unknown device type for updating ports: ${deviceType}`);
-                    return [];
-            }
+            const devices = useDevicesStore();
+            const previousPorts = devices.lists[deviceType];
+            devices.setDevices(deviceType, orderedPorts);
 
             // A burst of device events refreshes the same list many times. Log it only on a change.
             if (!samePaths(orderedPorts, previousPorts)) {
-                console.log(`${this.logHead} Found ${label} port(s)`, orderedPorts);
+                console.log(`${this.logHead} Found ${LIST_LABELS[deviceType]} port(s)`, orderedPorts);
             }
 
             return orderedPorts;
@@ -615,6 +566,6 @@ class DeviceHandler {
     }
 }
 
-// We need to explicit make it reactive. If not, Vue3 does not detect correctly changes in array properties
-// like currentSerialPorts, currentUsbPorts, currentBluetoothPorts
+// Reactive so that components reading devicePicker and the show* options update. The device
+// lists themselves live in the devices store (src/stores/devices.ts).
 export default reactive(new DeviceHandler());

@@ -37,7 +37,7 @@ export interface VirtualDevice {
  */
 class VirtualSerial extends EventTarget {
     connected: boolean;
-    connectionId: typeof VIRTUAL | false;
+    connectionId: typeof VIRTUAL | null;
     bitrate: number;
     bytesReceived: number;
     bytesSent: number;
@@ -49,7 +49,7 @@ class VirtualSerial extends EventTarget {
     constructor() {
         super();
         this.connected = false;
-        this.connectionId = false;
+        this.connectionId = null;
         this.bitrate = 0;
         this.bytesReceived = 0;
         this.bytesSent = 0;
@@ -72,7 +72,7 @@ class VirtualSerial extends EventTarget {
         this.outputBuffer = [];
         this.transmitting = false;
         if (this.connectionId) {
-            this.connectionId = false;
+            this.connectionId = null;
             this.bitrate = 0;
             // Virtual disconnect is always intentional (no link to lose) -> CLOSED.
             this.dispatchEvent(new CustomEvent("disconnect", { detail: true }));
@@ -80,7 +80,7 @@ class VirtualSerial extends EventTarget {
         }
         return false;
     }
-    getConnectedDevice(): typeof VIRTUAL | false {
+    getConnectedDevice(): typeof VIRTUAL | null {
         return this.connectionId;
     }
     getDevices(): Promise<VirtualDevice[]> {

@@ -532,6 +532,9 @@ class TauriSerial extends SerialTransport {
         path: string,
         { baudRate = 115200, dataBits, parityBit, parity, stopBits, flowControl }: TauriSerialConnectOptions = {},
     ): Promise<boolean> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         if (this.openRequested) {
             console.log(`${logHead} Connection already requested`);
             return false;
@@ -830,7 +833,12 @@ class TauriSerial extends SerialTransport {
         }
     }
 
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         // If an open is in flight (still awaiting the plugin), signal
         // cancellation so the connect() coroutine aborts after its current
         // await and closes the port it just opened — rather than letting it

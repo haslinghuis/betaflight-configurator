@@ -299,6 +299,9 @@ class WebSerial extends SerialTransport {
     }
 
     async connect(path: string, options: WebSerialOptions = DEFAULT_CONNECT_OPTIONS): Promise<boolean> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         // Prevent double connections
         if (this.connected) {
             console.log(`${logHead} Already connected, not connecting again`);
@@ -392,8 +395,12 @@ class WebSerial extends SerialTransport {
         }
     }
 
-    // Update disconnect method
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         // If already disconnected, just return
         if (!this.connected) {
             return true;

@@ -350,6 +350,9 @@ class CapacitorSerial extends SerialTransport {
     }
 
     async connect(path: string, options?: SerialConnectOptions): Promise<boolean> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         const baudRate = options?.baudRate ?? 115200;
         // Prevent double connections
         if (this.connected) {
@@ -446,7 +449,12 @@ class CapacitorSerial extends SerialTransport {
         }
     }
 
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         if (!this.connected) {
             return true;
         }

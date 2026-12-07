@@ -325,12 +325,25 @@ describe("serial.connect and takeNativePort — opened with the address's path",
     it("hands over the native port, closing the transport's own connection first", async () => {
         const serialSlot = transportIn("serial");
         const nativePort = { readable: null };
-        const disconnect = vi.fn(async () => true);
-        Object.assign(serialSlot, { connected: true, disconnect, getNativePort: vi.fn(() => nativePort) });
+        const steps: string[] = [];
+        const disconnect = vi.fn(async () => {
+            steps.push("disconnect");
+            return true;
+        });
+        const waitForClose = vi.fn(async () => {
+            steps.push("waitForClose");
+        });
+        Object.assign(serialSlot, {
+            connected: true,
+            disconnect,
+            waitForClose,
+            getNativePort: vi.fn(() => nativePort),
+        });
 
         await expect(serial.takeNativePort({ type: "serial", id: "serial_0" })).resolves.toBe(nativePort);
         expect(serialSlot.getNativePort).toHaveBeenCalledWith("serial_0");
-        expect(disconnect).toHaveBeenCalled();
+        // The tool opens the port itself, so the close must have ended.
+        expect(steps).toEqual(["disconnect", "waitForClose"]);
     });
 
     it("hands over nothing, and closes nothing, for an address without a native port", async () => {

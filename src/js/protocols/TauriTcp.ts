@@ -217,6 +217,9 @@ class TauriTcp extends SerialTransport {
     }
 
     async connect(path: string, _options?: unknown): Promise<boolean> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         try {
             const { host, port } = this._parseAddress(path);
 
@@ -262,7 +265,12 @@ class TauriTcp extends SerialTransport {
         }
     }
 
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         this.connected = false;
         this.connectionId = null;
         this.bytesReceived = 0;

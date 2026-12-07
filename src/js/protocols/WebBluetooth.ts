@@ -104,7 +104,6 @@ class WebBluetooth extends SerialTransport {
     lastWrite: null;
     devices: WebBluetoothPort[];
     device: BleDevice | null;
-    _teardown: Promise<boolean> | null;
     logHead: string;
     bluetooth: BluetoothApi | undefined;
     bt11_crc_corruption_logged: boolean;
@@ -130,9 +129,6 @@ class WebBluetooth extends SerialTransport {
 
         this.devices = [];
         this.device = null;
-        // Resolved (never-rejecting) promise of an in-flight disconnect teardown;
-        // connect() awaits it so open and close can never interleave.
-        this._teardown = null;
 
         this.logHead = "[BLUETOOTH]";
 
@@ -309,13 +305,9 @@ class WebBluetooth extends SerialTransport {
         });
     }
 
-    async connect(path: string, options: SerialConnectOptions): Promise<void> {
-        // Serialize behind an in-flight teardown: a connect started mid-teardown would
-        // reset closeRequested under it and have its device/characteristics torn down
-        // by the resumed cleanup. The teardown promise never rejects.
-        if (this._teardown) {
-            await this._teardown;
-            this._teardown = null;
+    async connect(path: string, options: SerialConnectOptions): Promise<boolean | void> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
         }
 
         this.openRequested = true;
@@ -463,7 +455,12 @@ class WebBluetooth extends SerialTransport {
         return this.readCharacteristic.startNotifications();
     }
 
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         // If a GATT connect is still in flight, signal cancellation so the
         // connect() coroutine tears down on completion instead of resurrecting a
         // closed session with a late `connect` event (mirrors TauriSerial). Do
@@ -490,9 +487,8 @@ class WebBluetooth extends SerialTransport {
         // event it triggers is recognized by handleDisconnect as our own teardown, not an unplug.
         this.closeRequested = true;
 
-        // Publish the teardown so connect() can serialize behind it.
-        this._teardown = this._performTeardown();
-        return this._teardown;
+        // disconnect() keeps this promise, so that the next connect() waits for the teardown.
+        return this._performTeardown();
     }
 
     async _performTeardown(): Promise<boolean> {

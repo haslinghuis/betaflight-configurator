@@ -192,7 +192,10 @@ class CapacitorTcp extends SerialTransport {
         return [];
     }
 
-    async connect(path: string, _options?: unknown): Promise<void> {
+    async connect(path: string, _options?: unknown): Promise<boolean | void> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         try {
             await this._listening;
             const url = new URL(path);
@@ -228,7 +231,12 @@ class CapacitorTcp extends SerialTransport {
         }
     }
 
-    async disconnect(): Promise<void> {
+    disconnect(): Promise<void> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<void> {
         this.connected = false;
         this.connectionId = null;
         this.bytesReceived = 0;

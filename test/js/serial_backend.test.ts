@@ -71,6 +71,7 @@ const {
             connect: vi.fn(),
             // The real facade always returns a promise.
             disconnect: vi.fn(async () => true),
+            cancelPendingOpen: vi.fn(),
             forceClose: vi.fn(),
         },
         unmountVueTab: vi.fn(),
@@ -617,6 +618,8 @@ describe("serial_backend disconnect convergence", () => {
         const watchdog = vi.mocked(timers.addTimeout).mock.calls.find(([name]) => name === "connectAttempt");
         watchdog![1]();
         expect(connectionStore.connectingTo).toBeNull();
+        // The open can still wait for the old close. It must not open later.
+        expect(serial.cancelPendingOpen).toHaveBeenCalled();
     });
 
     it("a FAILED open does not mark the module connected (reconnect retries keep working)", () => {

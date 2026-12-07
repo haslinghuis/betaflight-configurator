@@ -167,6 +167,9 @@ class CapacitorBle extends SerialTransport {
     }
 
     async connect(path: string, options?: SerialConnectOptions): Promise<boolean> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         if (!plugin) return false;
 
         // Ensure latest device list
@@ -211,7 +214,12 @@ class CapacitorBle extends SerialTransport {
         }
     }
 
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         if (!plugin) return false;
         if (!this.connected) return true;
 

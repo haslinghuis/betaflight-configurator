@@ -169,6 +169,9 @@ class TauriBle extends SerialTransport {
     }
 
     async connect(path: string, _options?: unknown): Promise<boolean> {
+        if (this.closing && !(await this.waitForCloseBeforeOpen())) {
+            return false;
+        }
         try {
             const device = this.devices.find((d) => d.path === path);
             const id = device ? device.port.id : path.replace(/^bluetooth_/, "");
@@ -223,7 +226,12 @@ class TauriBle extends SerialTransport {
         return { path: `bluetooth_${id}`, displayName: id, vendorId: "unknown", productId: id, port: { id } };
     }
 
-    async disconnect(): Promise<boolean> {
+    disconnect(): Promise<boolean> {
+        return this.trackClose(this.closeLink());
+    }
+
+    /** Closes the link. disconnect() keeps the close, so that the next open waits for it. */
+    private async closeLink(): Promise<boolean> {
         this.connected = false;
         this.bytesReceived = 0;
         this.bytesSent = 0;

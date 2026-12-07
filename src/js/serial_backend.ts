@@ -850,6 +850,9 @@ function abortConnection(messageKey?: string) {
     }
 
     resetConnection();
+    // The transport can still wait for an earlier close before it opens. Cancel that open:
+    // otherwise the port opens later with nobody listening, and stays held.
+    serial.cancelPendingOpen();
     closeRejectedLink();
 }
 

@@ -171,7 +171,7 @@ import { useDisplayUnits } from "@/composables/useDisplayUnits";
 import { get as getConfig, set as setConfig } from "../../js/ConfigStorage";
 import { applyUiScale, sanitizeUiScale, DEFAULT_UI_SCALE, MIN_UI_SCALE, MAX_UI_SCALE } from "../../js/UiScale";
 import { i18n } from "../../js/localization";
-import DeviceHandler from "../../js/device_handler";
+import { useDevicesStore } from "../../stores/devices";
 import CliAutoComplete from "../../js/CliAutoComplete";
 import DarkTheme, { setDarkTheme } from "../../js/DarkTheme";
 import { checkSetupAnalytics } from "../../js/Analytics";
@@ -281,16 +281,14 @@ watch(
 watch(
     () => settings.showManualMode,
     (value) => {
-        setConfig({ showManualMode: value });
-        DeviceHandler.setShowManualMode(value);
+        useDevicesStore().setShowManualMode(value);
     },
 );
 
 watch(
     () => settings.showVirtualMode,
     (value) => {
-        setConfig({ showVirtualMode: value });
-        DeviceHandler.setShowVirtualMode(value);
+        useDevicesStore().setShowVirtualMode(value);
     },
 );
 
@@ -356,8 +354,7 @@ watch(
 watch(
     () => settings.showAllSerialDevices,
     (value) => {
-        setConfig({ showAllSerialDevices: value });
-        DeviceHandler.setShowAllSerialDevices(value);
+        useDevicesStore().setShowAllSerialDevices(value);
     },
 );
 

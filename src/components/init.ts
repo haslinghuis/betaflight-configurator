@@ -27,7 +27,6 @@ import { createApp, reactive } from "vue";
 import ui from "@nuxt/ui/vue-plugin";
 import I18NextVue from "i18next-vue";
 import { publishLog } from "../js/log_window";
-import DeviceHandler from "../js/device_handler";
 import PortUsage from "../js/port_usage";
 import { BetaflightComponents } from "../js/vue_components";
 import { getNuxtUiRouter } from "../js/nuxt_ui_router";
@@ -45,14 +44,12 @@ const CONNECTION = reactive({
  but these instance would eventually have more children
  which would find the use for those extra properties.
 
- Members that their own module mutates (DeviceHandler, ...) are made
- reactive in that module: the reactive() below only tracks writes made through this
- proxy, not writes through the module's own reference. FC is not on this model: the
- flightController Pinia store owns that state, so read it with useFlightControllerStore().
+ The reactive() below only tracks writes made through this proxy, not writes through a
+ module's own reference. FC and the device lists are not on this model: their Pinia stores
+ own that state, so read them with useFlightControllerStore() and useDevicesStore().
 */
 const betaflightModel = reactive({
     PortUsage,
-    DeviceHandler,
     CONNECTION,
     // Reactive expert mode flag to drive tab visibility via Vue
     // Load from ConfigStorage on init

@@ -21,7 +21,6 @@
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import DeviceHandler from "../js/device_handler";
 import { getLockManager } from "../js/lock_manager";
 
 /**
@@ -75,8 +74,6 @@ export const useConnectionStore = defineStore("connection", () => {
     const cliActive = ref(false);
     const cliValid = ref(false);
 
-    const selectedDevice = computed(() => DeviceHandler.devicePicker.selectedDevice);
-
     // MSP CRC errors this session. msp.ts counts through MSP.packet_error, which delegates
     // here so the status bar re-renders on every bad packet.
     const packetErrors = ref(0);
@@ -104,7 +101,6 @@ export const useConnectionStore = defineStore("connection", () => {
         cliActive,
         cliValid,
         clearMspQueue,
-        selectedDevice,
         packetErrors,
         liveDataPaused,
         pauseLiveData,

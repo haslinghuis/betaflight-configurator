@@ -54,6 +54,7 @@ vi.mock("../../src/js/protocols/TauriTcp", () => ({ default: stub("TauriTcp") })
 vi.mock("../../src/js/protocols/TauriBle", () => ({ default: stub("TauriBle") }));
 
 let serial: typeof import("../../src/js/serial").serial;
+type SerialProtocol = import("../../src/js/serial").SerialProtocol;
 
 /** The class name of the transport a path routes to, or undefined for a missing slot. */
 const slot = (path: string): string | undefined => serial.selectProtocol(path)?.constructor.name;
@@ -207,5 +208,46 @@ describe("serial.canOpen — which manual targets a platform understands", () =>
         it("accepts a raw tcp:// target, which has a real transport here", () => {
             expect(serial.canOpen("tcp://192.168.4.1:5761")).toBe(true);
         });
+    });
+});
+
+describe("serial.shouldBypassCrc — the checksum rule comes from the connected transport", () => {
+    usePlatform();
+
+    /** Makes a fake transport the active one, as connect() does. */
+    const activate = (transport: Partial<SerialProtocol>): void => {
+        serial._protocol = transport as SerialProtocol;
+    };
+
+    it("never bypasses before any connection", () => {
+        serial._protocol = undefined;
+        expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
+    });
+
+    it("asks the connected transport, with the received and the computed checksum", () => {
+        const rule = vi.fn(() => true);
+        activate({ connected: true, shouldBypassCrc: rule });
+
+        expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(true);
+        expect(rule).toHaveBeenCalledWith(0xff, 0x12);
+    });
+
+    it("passes on the transport's refusal", () => {
+        activate({ connected: true, shouldBypassCrc: () => false });
+        expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
+    });
+
+    it("never bypasses for a transport without the rule", () => {
+        activate({ connected: true });
+        expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
+    });
+
+    // CapacitorBle checks the device but not the link; the facade covers every transport.
+    it("never bypasses once the transport is disconnected", () => {
+        const rule = vi.fn(() => true);
+        activate({ connected: false, shouldBypassCrc: rule });
+
+        expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
+        expect(rule).not.toHaveBeenCalled();
     });
 });

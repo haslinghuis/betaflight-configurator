@@ -19,7 +19,6 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import DeviceHandler from "../device_handler";
 import { gui_log } from "../gui_log";
 import { i18n } from "../localization";
 import MspHelper from "../msp/MSPHelper";
@@ -30,6 +29,7 @@ import { API_VERSION_1_45, API_VERSION_1_46 } from "../data_storage";
 import { serial } from "../serial";
 import BuildApi from "../BuildApi";
 import { useFlightControllerStore } from "../../stores/fc";
+import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
 
 /**
  *
@@ -82,7 +82,7 @@ class AutoDetect {
     }
 
     canAttemptConnection(): boolean {
-        if (!DeviceHandler.portAvailable) {
+        if (!useDevicesStore().available("serial")) {
             gui_log(i18n.getMessage("firmwareFlasherNoValidPort"));
             return false;
         }
@@ -102,7 +102,7 @@ class AutoDetect {
     }
 
     async verifyBoard(onBoardDetected: BoardDetectedCallback): Promise<void> {
-        const port = DeviceHandler.devicePicker.selectedDevice;
+        const port = useDevicesStore().selectedDevice;
         if (port.startsWith("virtual")) {
             return;
         }
@@ -127,7 +127,7 @@ class AutoDetect {
             console.log("Connecting to serial port", port);
             gui_log(i18n.getMessage("firmwareFlasherDetectBoardQuery"));
             const result = await serial.connect(port, {
-                baudRate: DeviceHandler.devicePicker.selectedBauds || 115200,
+                baudRate: DEFAULT_BAUDS,
             });
             // Only an explicit false is a failure here. WebSocket resolves with no value and
             // reports the outcome through its connect event, which onConnect handles.

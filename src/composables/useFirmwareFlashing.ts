@@ -32,6 +32,7 @@ import { getConnectionState } from "../js/connection_state";
 import type { ParsedHex } from "../js/workers/hex_parser";
 import type { STM32FlashOptions } from "../js/protocols/webstm32";
 import { useConnectionStore } from "../stores/connection";
+import { DEFAULT_BAUDS, useDevicesStore } from "../stores/devices";
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 type FlashingMessage = (message: string | null, type: string) => unknown;
@@ -403,7 +404,7 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
             flashing_options.erase_chip = true;
         }
 
-        const port = DeviceHandler.devicePicker.selectedDevice;
+        const port = useDevicesStore().selectedDevice;
         const isSerial = DeviceHandler.isSerialDevicePath(port);
         const isDFU = port.startsWith("usb");
 
@@ -419,7 +420,7 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
             if (noRebootSequence) {
                 flashing_options.no_reboot = true;
             } else {
-                flashing_options.reboot_baud = DeviceHandler.devicePicker.selectedBauds;
+                flashing_options.reboot_baud = DEFAULT_BAUDS;
             }
 
             let baud = 115200;
@@ -473,7 +474,7 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
         // Let ESP32.connect() own environment gating (Web Serial only) and port
         // validation, so the correct message is shown on Tauri/Capacitor and when
         // no port is selected.
-        const port = DeviceHandler.devicePicker.selectedDevice;
+        const port = useDevicesStore().selectedDevice;
 
         // esptool-js connects at the ROM baud (115200) and bumps to this rate after the stub loads.
         const ESP_FLASH_BAUD = 460800;

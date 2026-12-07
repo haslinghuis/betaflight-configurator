@@ -20,7 +20,7 @@
  */
 
 import { set as setConfig } from "../ConfigStorage";
-import DeviceHandler from "../device_handler";
+import { useDevicesStore } from "../../stores/devices";
 
 /** Whether to back up the configuration before flashing: 0 = disabled, 1 = enabled, 2 = ask. */
 export type BackupOnFlash = 0 | 1 | 2;
@@ -57,23 +57,26 @@ export const ENABLED_DEVELOPMENT_OPTIONS: Required<DevelopmentOptions> = {
 };
 
 /**
- * Apply development options to config and DeviceHandler. Options left undefined keep
- * their DeviceHandler state.
+ * Apply development options to config and the device store. Options left undefined keep
+ * their current state.
  */
 export function applyDevelopmentOptions(options: DevelopmentOptions): void {
     // Save to config storage
     setConfig(options);
 
-    // Update DeviceHandler reactive properties using setter methods
+    // The device store holds the picker's copy (already saved above, so patch it rather than
+    // call its saving setters); DeviceHandler reselects when it changes.
+    const patch: Partial<Record<"showVirtualMode" | "showManualMode" | "showAllSerialDevices", boolean>> = {};
     if (options.showVirtualMode !== undefined) {
-        DeviceHandler.setShowVirtualMode(options.showVirtualMode);
+        patch.showVirtualMode = options.showVirtualMode;
     }
     if (options.showManualMode !== undefined) {
-        DeviceHandler.setShowManualMode(options.showManualMode);
+        patch.showManualMode = options.showManualMode;
     }
     if (options.showAllSerialDevices !== undefined) {
-        DeviceHandler.setShowAllSerialDevices(options.showAllSerialDevices);
+        patch.showAllSerialDevices = options.showAllSerialDevices;
     }
+    useDevicesStore().$patch(patch);
 }
 
 /**

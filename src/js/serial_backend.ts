@@ -37,7 +37,7 @@ import { have_sensor } from "./sensor_helpers";
 import { gui_log } from "./gui_log";
 import { updateTabList } from "./utils/updateTabList";
 import { applyExpertMode } from "./utils/applyExpertMode";
-import { get as getConfig, set as setConfig } from "./ConfigStorage";
+import { get as getConfig } from "./ConfigStorage";
 import { parseConnectDeeplink } from "./utils/connectDeeplink";
 import { getTracking } from "./Analytics";
 import semver from "semver";
@@ -51,6 +51,7 @@ import { ispConnected } from "./utils/connection";
 import { unmountVueTab } from "./vue_tab_mounter";
 import { selectDefaultTabWhenConnected, switchTab } from "./tab_switch";
 import { useConnectionStore } from "../stores/connection";
+import { DEFAULT_BAUDS, useDevicesStore } from "../stores/devices";
 import { useDialogStore } from "../stores/dialog";
 import { isMspCancelled } from "./msp/mspErrors";
 import { TABS, tabSwitchCleanup } from "./tab_adapters";
@@ -158,7 +159,7 @@ function linkSurvivesReboot(port: string): boolean {
  * @returns {number} window in milliseconds
  */
 function rebootConnectWindowMs() {
-    return isDrivenRebootTarget(DeviceHandler.devicePicker.selectedDevice)
+    return isDrivenRebootTarget(useDevicesStore().selectedDevice)
         ? REBOOT_CONNECT_MAX_TIME_DRIVEN_MS
         : REBOOT_CONNECT_MAX_TIME_MS;
 }
@@ -210,9 +211,8 @@ function connectFromDeeplink() {
 
     console.log(`${logHead} Connecting from deeplink: ${target}`);
 
-    DeviceHandler.devicePicker.portOverride = target;
-    setConfig({ portOverride: target });
-    DeviceHandler.devicePicker.selectedDevice = "manual";
+    useDevicesStore().setPortOverride(target);
+    useDevicesStore().select("manual");
 
     connectDisconnect();
 }
@@ -237,7 +237,7 @@ export function initializeSerialBackend() {
             // connection and taking the port would end it. The reconnect cycle has its own,
             // wider rule — it runs when a reboot has already ended that session.
             !["cli", "firmware_flasher"].includes(useNavigationStore().activeTab ?? "") &&
-            DeviceHandler.devicePicker.autoConnect &&
+            useDevicesStore().autoConnect &&
             !isCliOnlyMode() &&
             (connectionTimestamp === null || connectionTimestamp > 0)
         ) {
@@ -319,7 +319,7 @@ function flasherOwnsPort() {
  * @returns {boolean}
  */
 function rebootReconnectAllowed() {
-    return DeviceHandler.devicePicker.autoConnect && !flasherOwnsPort();
+    return useDevicesStore().autoConnect && !flasherOwnsPort();
 }
 
 function stopRebootReconnect() {
@@ -479,18 +479,13 @@ function beginConnect(selectedDevice: string, automatic: boolean) {
     // resetting here keeps a stale flag from downgrading a later unexpected disconnect.
     getConnectionState().clearIntentionalDisconnect();
 
-    // prevent connection when we do not have permission
-    if (selectedDevice.startsWith("requestpermission")) {
-        return;
-    }
-
-    const deviceName = selectedDevice === "manual" ? DeviceHandler.devicePicker.portOverride : selectedDevice;
+    const deviceName = selectedDevice === "manual" ? useDevicesStore().portOverride : selectedDevice;
 
     console.log(`${logHead} Connecting to: ${deviceName}`);
     connectionStore.connectingTo = deviceName;
 
     // lock port select & baud while we are connecting / connected
-    DeviceHandler.devicePickerDisabled = true;
+    useDevicesStore().setPickerDisabled(true);
 
     // Safety net for the pre-open phase: some protocols (e.g. a ws:// endpoint that errors
     // before onopen) never emit a "connect" event, so onOpen never runs to clear connecting_to
@@ -524,7 +519,7 @@ function beginConnect(selectedDevice: string, automatic: boolean) {
 
     void serial.connect(
         deviceName,
-        { baudRate: DeviceHandler.devicePicker.selectedBauds },
+        { baudRate: DEFAULT_BAUDS },
         selectedDevice === "virtual" ? onOpenVirtual : undefined,
     );
     console.log("Press Ctrl+I to open CLI panel");
@@ -574,7 +569,7 @@ export function connectDisconnect({ automatic = false } = {}) {
     if (isConnected()) {
         beginDisconnect();
     } else {
-        const selectedDevice = DeviceHandler.devicePicker.selectedDevice;
+        const selectedDevice = useDevicesStore().selectedDevice;
         if (!canStartConnectionAction(selectedDevice)) {
             return;
         }
@@ -677,7 +672,7 @@ function finishClose() {
     document.getElementById("dialogReportProblems-closebtn")?.click();
 
     // unlock port select & baud
-    DeviceHandler.devicePickerDisabled = false;
+    useDevicesStore().setPickerDisabled(false);
 
     if (wasConnected) {
         // close cliPanel if left open; dismiss Pinia dialogs (e.g. InteractiveDialog, or
@@ -793,7 +788,7 @@ function resetConnection() {
     // from this one and mis-classify a fresh link as still-alive in handleConnectionTimeout.
     MSP.last_received_timestamp = null;
 
-    if (DeviceHandler.devicePicker.selectedDevice !== "virtual") {
+    if (useDevicesStore().selectedDevice !== "virtual") {
         serial.removeEventListener("receive", read_serial_adapter);
         serial.removeEventListener("connect", connectHandler);
         serial.removeEventListener("disconnect", disconnectHandler);
@@ -808,7 +803,7 @@ function resetConnection() {
     connectionStore.cliActive = false;
 
     // unlock port select & baud
-    DeviceHandler.devicePickerDisabled = false;
+    useDevicesStore().setPickerDisabled(false);
 }
 
 function abortConnection(messageKey?: string) {
@@ -824,8 +819,7 @@ function abortConnection(messageKey?: string) {
     // network-appropriate failure rather than the misleading serial one.
     const connectionStore = useConnectionStore();
     const connectingTo = connectionStore.connectingTo || "";
-    const isManualTarget =
-        DeviceHandler.devicePicker.selectedDevice === "manual" || /^(tcp|ws|wss):\/\//i.test(connectingTo);
+    const isManualTarget = useDevicesStore().selectedDevice === "manual" || /^(tcp|ws|wss):\/\//i.test(connectingTo);
     const effectiveKey =
         messageKey ?? (connectionStore.connectedTo || isManualTarget ? "connectionFailed" : "serialPortOpenFail");
     const message = i18n.getMessage(effectiveKey);
@@ -910,7 +904,7 @@ function onOpen(openInfo: unknown) {
         // the bounded "connecting" timeout below dispatches FAIL on a stall.
         getConnectionState().setPhase(ConnPhase.HANDSHAKING);
 
-        gui_log(i18n.getMessage("serialPortOpened", [DeviceHandler.devicePicker.selectedDevice]));
+        gui_log(i18n.getMessage("serialPortOpened", [useDevicesStore().selectedDevice]));
 
         // reset expert mode
         applyExpertMode(Boolean(getConfig("expertMode")?.expertMode), { persist: false });
@@ -983,7 +977,7 @@ function onOpenVirtual() {
 
     connectionStore.connectionValid = true;
     connectionStore.virtualMode = true;
-    connectionStore.virtualApiVersion = DeviceHandler.devicePicker.virtualMspVersion;
+    connectionStore.virtualApiVersion = useDevicesStore().virtualApiVersion;
 
     getConnectionState().setLinkOpen(true);
 
@@ -1307,7 +1301,7 @@ function initFeaturesOnConnect() {
     const connectionStore = useConnectionStore();
     const fcStore = useFlightControllerStore();
     if (fcStore.config.flightControllerVersion !== "" && !isCliOnlyMode()) {
-        if (!connectionStore.virtualMode && DeviceHandler.devicePicker.selectedDevice !== "virtual") {
+        if (!connectionStore.virtualMode && useDevicesStore().selectedDevice !== "virtual") {
             fcStore.features.features = new Features(fcStore.config);
             fcStore.beepers.beepers = new Beepers(fcStore.config);
             fcStore.beepers.dshotBeaconConditions = new Beepers(fcStore.config, ["RX_LOST", "RX_SET"]);
@@ -1538,7 +1532,7 @@ export function reinitializeConnection() {
     // follows the toggle instead of being declared CONNECTED before the reconnect runs.
     if (connectionStore.virtualMode) {
         connectDisconnect();
-        if (DeviceHandler.devicePicker.autoConnect) {
+        if (useDevicesStore().autoConnect) {
             setTimeout(() => connectDisconnect({ automatic: true }), 500);
         }
         return;
@@ -1549,7 +1543,7 @@ export function reinitializeConnection() {
     // now while that device is still listed.
     getConnectionState().requestReboot(
         rebootConnectWindowMs(),
-        DeviceHandler.describeDevice(DeviceHandler.devicePicker.selectedDevice),
+        DeviceHandler.describeDevice(useDevicesStore().selectedDevice),
     );
 
     // requestReboot() above sets the connection state to REBOOTING. selectActivePort() then
@@ -1590,7 +1584,7 @@ export function reinitializeConnection() {
 export function scheduleRebootReconnect() {
     getConnectionState().requestReboot(
         rebootConnectWindowMs(),
-        DeviceHandler.describeDevice(DeviceHandler.devicePicker.selectedDevice),
+        DeviceHandler.describeDevice(useDevicesStore().selectedDevice),
     );
     rebootReconnect();
 }
@@ -1628,7 +1622,7 @@ function rebootReconnect() {
     stopRebootReconnect();
 
     rebootReconnectTimerId = setTimeout(() => {
-        const driven = isDrivenRebootTarget(DeviceHandler.devicePicker.selectedDevice);
+        const driven = isDrivenRebootTarget(useDevicesStore().selectedDevice);
 
         // Only a driven link is dropped here. It survives the reboot — just the MCU restarts —
         // and gets no disconnect event, so without this the app holds a dead connection. A
@@ -1639,10 +1633,10 @@ function rebootReconnect() {
         // GATT session (softResetForReboot), because re-establishing it produces deaf sessions
         // on Linux/BlueZ. A serial port behind a USB-UART bridge also survives the reboot (the
         // bridge does not re-enumerate), so it is closed and reopened like a manual link.
-        const target = DeviceHandler.devicePicker.selectedDevice;
+        const target = useDevicesStore().selectedDevice;
         if ((driven || linkSurvivesReboot(target)) && isConnected()) {
             const keepBleLink =
-                typeof target === "string" && target.startsWith("bluetooth") && DeviceHandler.devicePicker.autoConnect;
+                typeof target === "string" && target.startsWith("bluetooth") && useDevicesStore().autoConnect;
             if (keepBleLink) {
                 softResetForReboot();
             } else {
@@ -1690,7 +1684,7 @@ function rebootReconnect() {
             const target = state.rebootTarget;
             const ourDeviceBack = target
                 ? Boolean(DeviceHandler.findDescribedDevice(target))
-                : DeviceHandler.isKnownDevicePath(DeviceHandler.devicePicker.selectedDevice);
+                : DeviceHandler.isKnownDevicePath(useDevicesStore().selectedDevice);
             // A tab that owns the port ends the window at once rather than waiting for the
             // device: holding it open keeps selectActivePort pinned to the serial selection,
             // which is exactly what stops the flasher from picking up the board.

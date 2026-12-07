@@ -19,7 +19,6 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import DeviceHandler from "../device_handler";
 import { gui_log } from "../gui_log";
 import { i18n } from "../localization";
 import MspHelper from "../msp/MSPHelper";
@@ -31,6 +30,7 @@ import semver from "semver";
 import { useFlightControllerStore } from "../../stores/fc";
 import { addTimeout, removeTimeout } from "../timers";
 import { useConnectionStore } from "../../stores/connection";
+import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 2000;
 const CONNECT_TIMEOUT_MS = 10000;
@@ -308,8 +308,8 @@ class AutoRestore {
 
         // The board is already booted and the port is available when restore is invoked,
         // so connect directly — no need to wait for the port.
-        const port = DeviceHandler.devicePicker.selectedDevice;
-        const baud = DeviceHandler.devicePicker.selectedBauds;
+        const port = useDevicesStore().selectedDevice;
+        const baud = DEFAULT_BAUDS;
 
         try {
             serial.addEventListener("connect", this.boundHandleConnect, { once: true });

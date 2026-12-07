@@ -29,7 +29,6 @@ const { handler, serialConnect, guiLog } = vi.hoisted(() => {
     const listed = ["serial_1", "/dev/ttyACM0", "COM8"];
     return {
         handler: {
-            devicePicker: { selectedDevice: "noselection", selectedBauds: 115200 },
             isSerialDevicePath: (path: string) => listed.includes(path),
         },
         serialConnect: vi.fn(async () => true),
@@ -49,16 +48,19 @@ vi.mock("../../src/js/gui_log", () => ({ gui_log: guiLog }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/FileSystem", () => ({ default: {} }));
 
+import { createPinia, setActivePinia } from "pinia";
+import { useDevicesStore } from "../../src/stores/devices";
 import AutoBackup from "../../src/js/utils/AutoBackup";
 
 describe("AutoBackup.execute port routing", () => {
     beforeEach(() => {
+        setActivePinia(createPinia());
         serialConnect.mockClear();
         guiLog.mockClear();
     });
 
     it.each(["serial_1", "/dev/ttyACM0", "COM8"])("connects to the listed serial port %s", (port) => {
-        handler.devicePicker.selectedDevice = port;
+        useDevicesStore().select(port);
         const callback = vi.fn();
 
         AutoBackup.execute(callback);
@@ -68,7 +70,7 @@ describe("AutoBackup.execute port routing", () => {
     });
 
     it("skips the backup on an Android port and lets the flash go ahead", () => {
-        handler.devicePicker.selectedDevice = "capacitor-usb-1";
+        useDevicesStore().select("capacitor-usb-1");
         const callback = vi.fn();
 
         AutoBackup.execute(callback);
@@ -78,7 +80,7 @@ describe("AutoBackup.execute port routing", () => {
     });
 
     it("reports a port that is not a serial port and calls back, so Flash does not hang", () => {
-        handler.devicePicker.selectedDevice = "usb_316B387E3331";
+        useDevicesStore().select("usb_316B387E3331");
         const callback = vi.fn();
 
         AutoBackup.execute(callback);

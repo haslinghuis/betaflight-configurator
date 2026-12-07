@@ -33,7 +33,6 @@ const { dfuConnect, dfuRequestPermission, stm32Connect, handler } = vi.hoisted((
         dfuRequestPermission: vi.fn(async () => null),
         stm32Connect: vi.fn(),
         handler: {
-            devicePicker: { selectedDevice: "noselection", selectedBauds: 115200 },
             isSerialDevicePath: (path: string) => listed.includes(path),
         },
     };
@@ -49,6 +48,7 @@ vi.mock("../../src/js/device_handler", () => ({
 }));
 
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";
+import { useDevicesStore } from "../../src/stores/devices";
 import type { ParsedHex } from "../../src/js/workers/hex_parser";
 
 const firmware: ParsedHex = {
@@ -59,7 +59,7 @@ const firmware: ParsedHex = {
 };
 
 function flash(port: string) {
-    handler.devicePicker.selectedDevice = port;
+    useDevicesStore().select(port);
     const flashing = useFirmwareFlashing({
         flashingMessage: vi.fn(),
         flashProgress: vi.fn(),

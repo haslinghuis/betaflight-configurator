@@ -218,17 +218,10 @@ const MSP = {
         if (this.message_checksum === expectedChecksum) {
             // message received, store dataview
             this.dataView = new MspDataView(this.message_buffer, 0, this.message_length_expected);
-        } else if (
-            (
-                serial._protocol as {
-                    shouldBypassCrc?: (expectedChecksum: number, computedChecksum: number) => boolean;
-                } | null
-            )?.shouldBypassCrc?.(expectedChecksum, this.message_checksum)
-        ) {
-            // Capability check: only the Bluetooth protocols implement shouldBypassCrc,
-            // for BT-11/CC2541 bridges that corrupt the MSP checksum to 0xff. The
-            // transport owns that rule, so this asks it rather than checking
-            // serial.protocol === "bluetooth".
+        } else if (serial.shouldBypassCrc(expectedChecksum, this.message_checksum)) {
+            // BT-11/CC2541 bridges corrupt the MSP checksum to 0xff. The connected transport
+            // owns that rule (per device and per frame), so MSP asks the facade rather than
+            // checking serial.protocol === "bluetooth".
             this.dataView = new MspDataView(this.message_buffer, 0, this.message_length_expected);
             this.crcError = false; // Override the CRC error for this specific case
         } else {

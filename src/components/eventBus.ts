@@ -28,10 +28,6 @@ export interface EventBusEvents {
     "autocomplete:build:start": [];
     "autocomplete:build:stop": [];
     "expert-mode-change": [enabled: boolean];
-    "ports-input:change": [port: string];
-    "ports-input:request-permission-bluetooth": [];
-    "ports-input:request-permission-serial": [];
-    "ports-input:request-permission-usb": [];
     "device-handler:auto-select-serial-device": [path: string];
     // `undefined` when the DFU event carried no device and no port was selected either:
     // `selectedDevice === device?.path` in device_handler then holds for two `undefined`s.

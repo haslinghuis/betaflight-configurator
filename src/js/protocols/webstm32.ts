@@ -47,6 +47,7 @@ import { get as getConfig } from "../ConfigStorage";
 import { MspBuffer } from "../msp/mspBytes";
 import { addInterval, removeInterval } from "../timers";
 import { useConnectionStore } from "../../stores/connection";
+import { DEFAULT_BAUDS } from "../../stores/devices";
 
 /** One contiguous block from the Intel HEX parser (`workers/hex_parser.ts`). */
 interface HexBlock {
@@ -393,7 +394,7 @@ class STM32Protocol {
         // The reboot runs over MSP, so without an explicit rate use the one picked for MSP.
         this.mspOptions = {
             no_reboot: false,
-            reboot_baud: options.reboot_baud || DeviceHandler.devicePicker.selectedBauds,
+            reboot_baud: options.reboot_baud || DEFAULT_BAUDS,
             erase_chip: false,
         };
 

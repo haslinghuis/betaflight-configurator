@@ -21,17 +21,15 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { setConfig, handler } = vi.hoisted(() => ({
-    setConfig: vi.fn(),
-    handler: {
-        setShowVirtualMode: vi.fn(),
-        setShowManualMode: vi.fn(),
-        setShowAllSerialDevices: vi.fn(),
-    },
+const { setConfig } = vi.hoisted(() => ({ setConfig: vi.fn() }));
+
+vi.mock("../../../src/js/ConfigStorage", () => ({
+    set: setConfig,
+    get: (key: string, fallback: unknown) => ({ [key]: fallback }),
 }));
 
-vi.mock("../../../src/js/ConfigStorage", () => ({ set: setConfig }));
-vi.mock("../../../src/js/device_handler", () => ({ default: handler }));
+import { createPinia, setActivePinia } from "pinia";
+import { useDevicesStore } from "../../../src/stores/devices";
 
 import {
     DEFAULT_DEVELOPMENT_OPTIONS,
@@ -43,10 +41,11 @@ import {
 
 describe("developmentOptions", () => {
     beforeEach(() => {
+        setActivePinia(createPinia());
         vi.clearAllMocks();
     });
 
-    it("saves the options and passes each one to the device handler", () => {
+    it("saves the options once and passes each one to the device store", () => {
         applyDevelopmentOptions({
             showVirtualMode: true,
             showManualMode: false,
@@ -60,18 +59,23 @@ describe("developmentOptions", () => {
             showAllSerialDevices: false,
             backupOnFlash: 2,
         });
-        expect(handler.setShowVirtualMode).toHaveBeenCalledWith(true);
-        expect(handler.setShowManualMode).toHaveBeenCalledWith(false);
-        expect(handler.setShowAllSerialDevices).toHaveBeenCalledWith(false);
+        expect(setConfig).toHaveBeenCalledTimes(1);
+        const devices = useDevicesStore();
+        expect(devices.showVirtualMode).toBe(true);
+        expect(devices.showManualMode).toBe(false);
+        expect(devices.showAllSerialDevices).toBe(false);
     });
 
-    it("leaves the device handler alone for options that are not given", () => {
+    it("leaves the device store alone for options that are not given", () => {
+        const devices = useDevicesStore();
+        devices.$patch({ showVirtualMode: true, showAllSerialDevices: true });
+
         applyDevelopmentOptions({ showManualMode: true, backupOnFlash: 0 });
 
         expect(setConfig).toHaveBeenCalledWith({ showManualMode: true, backupOnFlash: 0 });
-        expect(handler.setShowManualMode).toHaveBeenCalledWith(true);
-        expect(handler.setShowVirtualMode).not.toHaveBeenCalled();
-        expect(handler.setShowAllSerialDevices).not.toHaveBeenCalled();
+        expect(devices.showManualMode).toBe(true);
+        expect(devices.showVirtualMode).toBe(true);
+        expect(devices.showAllSerialDevices).toBe(true);
     });
 
     it("resets to the defaults and enables the development set", () => {

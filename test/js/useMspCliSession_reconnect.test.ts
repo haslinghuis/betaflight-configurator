@@ -83,19 +83,21 @@ vi.mock("../../src/js/msp", () => ({
 
 import { scheduleReconnect, cancelScheduledReconnect, saveAndReconnect } from "../../src/composables/useMspCliSession";
 import MSP from "../../src/js/msp";
-import DeviceHandler from "../../src/js/device_handler";
+import { createPinia, setActivePinia } from "pinia";
+import { useDevicesStore } from "../../src/stores/devices";
 import { __resetConnectionStateForTests } from "../../src/js/connection_state";
 
 describe("useMspCliSession.scheduleReconnect", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.clearAllMocks();
+        setActivePinia(createPinia());
         timers._timers.clear();
         __resetConnectionStateForTests();
         // Auto-Connect on is the reconnect path these cases characterize; the off case is
         // covered explicitly below. A real selected port is needed for the reconnect window.
-        DeviceHandler.devicePicker.selectedDevice = "serial_0";
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().select("serial_0");
+        useDevicesStore().autoConnect = true;
     });
 
     afterEach(() => {
@@ -105,7 +107,7 @@ describe("useMspCliSession.scheduleReconnect", () => {
     it.each(["serial_0", "bluetooth_x81jPGap0DdYcGTJyKZWyw==", "manual"])(
         "hands %s to the one reconnect cycle",
         (target) => {
-            DeviceHandler.devicePicker.selectedDevice = target;
+            useDevicesStore().select(target);
 
             scheduleReconnect();
 
@@ -120,7 +122,7 @@ describe("useMspCliSession.scheduleReconnect", () => {
     it("hands over with Auto-Connect off too — the cycle reads it live and ends the window", () => {
         // Previously this path skipped the window entirely when Auto-Connect was off, which
         // left the dialog and selectActivePort with nothing to settle them.
-        DeviceHandler.devicePicker.autoConnect = false;
+        useDevicesStore().autoConnect = false;
 
         scheduleReconnect();
 
@@ -137,7 +139,7 @@ describe("useMspCliSession.scheduleReconnect", () => {
     });
 
     it("treats a save-reboot connection-closed drain as success, not an error", async () => {
-        DeviceHandler.devicePicker.autoConnect = false;
+        useDevicesStore().autoConnect = false;
         const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         // `save` reboots the FC: the port closes before it replies, so the in-flight command is
         // drained with the tagged connection-closed error.
@@ -153,7 +155,7 @@ describe("useMspCliSession.scheduleReconnect", () => {
     });
 
     it("still reports a genuine save failure", async () => {
-        DeviceHandler.devicePicker.autoConnect = false;
+        useDevicesStore().autoConnect = false;
         const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         vi.mocked(MSP.send_cli_command).mockImplementation((_cmd, cb) => {
             cb?.([], new Error("###ERROR: bad command"));

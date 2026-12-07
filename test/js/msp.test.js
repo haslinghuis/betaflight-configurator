@@ -88,9 +88,8 @@ describe("MSP", () => {
     });
 
     describe("_dispatch_message CRC bypass (BT-11/CC2541 corruption)", () => {
-        // The bypass is a CAPABILITY check on the active protocol: only the Bluetooth
-        // protocols implement shouldBypassCrc. The transport owns the rule, so the
-        // check asks it instead of comparing `serial.protocol` to "bluetooth".
+        // MSP asks the facade (serial.shouldBypassCrc), which asks the connected transport:
+        // only the Bluetooth transports implement the rule, per device and per frame.
         function primeMessage() {
             MSP.message_buffer = new ArrayBuffer(2);
             MSP.message_length_expected = 2;
@@ -106,7 +105,7 @@ describe("MSP", () => {
             let seenCrcError = null;
             const listener = (msp) => (seenCrcError = msp.crcError);
             try {
-                serial._protocol = { shouldBypassCrc: (expected) => expected === 0xff };
+                serial._protocol = { connected: true, shouldBypassCrc: (expected) => expected === 0xff };
                 MSP.listen(listener);
                 primeMessage();
 
@@ -125,7 +124,7 @@ describe("MSP", () => {
             const savedProtocol = serial._protocol;
             const shouldBypassCrc = vi.fn(() => false);
             try {
-                serial._protocol = { shouldBypassCrc };
+                serial._protocol = { connected: true, shouldBypassCrc };
                 primeMessage();
 
                 MSP._dispatch_message(0xff);
@@ -133,6 +132,26 @@ describe("MSP", () => {
                 expect(shouldBypassCrc).toHaveBeenCalledWith(0xff, 0x12);
             } finally {
                 serial._protocol = savedProtocol;
+            }
+        });
+
+        it("counts a CRC error when the transport declines the bypass", () => {
+            const savedProtocol = serial._protocol;
+            let seenCrcError = null;
+            const listener = (msp) => (seenCrcError = msp.crcError);
+            try {
+                serial._protocol = { connected: true, shouldBypassCrc: () => false };
+                MSP.listen(listener);
+                primeMessage();
+
+                MSP._dispatch_message(0xff);
+
+                expect(seenCrcError).toBe(true);
+                expect(MSP.dataView.byteLength).toBe(0);
+                expect(MSP.packet_error).toBe(1);
+            } finally {
+                serial._protocol = savedProtocol;
+                MSP.clearListeners();
             }
         });
     });

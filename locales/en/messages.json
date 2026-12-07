@@ -93,10 +93,6 @@
         "message": "Disconnect (Bluetooth)",
         "description": "Disconnect button label shown when connected via Bluetooth."
     },
-    "portsSelectNoSelection": {
-        "message": "Select your device",
-        "description": "Text for the option to select a device in the port selection dropdown"
-    },
     "portsSelectManual": {
         "message": "Manual Selection"
     },
@@ -241,12 +237,6 @@
     },
     "copyToClipboard": {
         "message": "Copy to Clipboard"
-    },
-    "autoConnectEnabled": {
-        "message": "Auto-Connect: Enabled - App automatically tries to connect when new port is detected"
-    },
-    "autoConnectDisabled": {
-        "message": "Auto-Connect: Disabled - User needs to select the correct serial port and click \"Connect\" button on its own"
     },
     "expertMode": {
         "message": "Enable Expert Mode"

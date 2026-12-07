@@ -147,19 +147,10 @@ vi.mock("../../src/js/device_handler", () => ({
     __esModule: true,
     default: {
         initialize: vi.fn(),
-        devicePickerDisabled: false,
-        portAvailable: false,
         isKnownDevicePath: vi.fn(() => false),
         // The reboot window captures which device it waits for; the cycle asks whether it is back.
         describeDevice: vi.fn((path) => ({ path, vendorId: 1155, productId: 22336 })),
         findDescribedDevice: vi.fn(() => undefined),
-        devicePicker: {
-            selectedDevice: "/dev/ttyACM0",
-            portOverride: "/dev/ttyACM0",
-            selectedBauds: 115200,
-            autoConnect: false,
-            virtualMspVersion: "1.46.0",
-        },
     },
 }));
 
@@ -234,6 +225,7 @@ import {
     reinitializeConnection,
 } from "../../src/js/serial_backend";
 import DeviceHandler from "../../src/js/device_handler";
+import { useDevicesStore } from "../../src/stores/devices";
 import { set as setConfig } from "../../src/js/ConfigStorage";
 import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
@@ -266,9 +258,13 @@ function resetMocks() {
     navigationStore.allowedTabs = [];
     serial.connected = false;
     dialogStore.activeDialog = null;
-    // Restore the port picker (the reboot test mutates these).
-    DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
-    DeviceHandler.devicePicker.autoConnect = false;
+    // The port picker the tests start from (the reboot tests mutate it).
+    useDevicesStore().$patch({
+        selectedDevice: "/dev/ttyACM0",
+        portOverride: "/dev/ttyACM0",
+        autoConnect: false,
+        virtualApiVersion: "1.46.0",
+    });
     // Restore the connection flags the reboot/virtual tests mutate.
     connectionStore.virtualMode = false;
     connectionStore.connectionValid = false;
@@ -296,7 +292,7 @@ function establishConnection() {
 // module isConnected = true (and the connection store's virtualMode).
 function establishVirtualConnection() {
     const connectionStore = useConnectionStore();
-    DeviceHandler.devicePicker.selectedDevice = "virtual";
+    useDevicesStore().selectedDevice = "virtual";
     connectionStore.virtualMode = true;
     serial.connect.mockImplementationOnce((_port, _opts, onOpenVirtual) => {
         onOpenVirtual?.();
@@ -342,12 +338,12 @@ describe("serial_backend connectDisconnect — attempt already in flight", () =>
 describe("serial_backend connectDisconnect — manual target", () => {
     beforeEach(() => {
         resetMocks();
-        DeviceHandler.devicePicker.portOverride = "/dev/rfcomm0";
+        useDevicesStore().portOverride = "/dev/rfcomm0";
     });
 
     it("opens the remembered address rather than the picker's device path", () => {
-        DeviceHandler.devicePicker.selectedDevice = "manual";
-        DeviceHandler.devicePicker.portOverride = "tcp://192.168.4.1:5761";
+        useDevicesStore().selectedDevice = "manual";
+        useDevicesStore().portOverride = "tcp://192.168.4.1:5761";
 
         connectDisconnect();
 
@@ -370,11 +366,11 @@ describe("serial_backend connect deeplink", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
-        DeviceHandler.devicePicker.selectedDevice = "noselection";
-        DeviceHandler.devicePicker.portOverride = "/dev/rfcomm0";
+        useDevicesStore().selectedDevice = "noselection";
+        useDevicesStore().portOverride = "/dev/rfcomm0";
         // Auto-Connect on is the adverse case: a discovered serial port would auto-select and
         // connect if the deeplink attempt did not already own the connection.
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
         // Put the target in the URL exactly as a shared link would; connectFromDeeplink reads
         // window.location.search and then strips the parameter via history.replaceState.
         window.history.replaceState(null, "", `/?connect=${DEEPLINK_TARGET}`);
@@ -386,8 +382,8 @@ describe("serial_backend connect deeplink", () => {
         // Persisted so the connect UI labels it and a manual reconnect can reuse it.
         expect(setConfig).toHaveBeenCalledWith({ portOverride: DEEPLINK_TARGET });
         // Opened via the "manual" pseudo-device: the picker holds "manual", the address rides portOverride.
-        expect(DeviceHandler.devicePicker.selectedDevice).toBe("manual");
-        expect(DeviceHandler.devicePicker.portOverride).toBe(DEEPLINK_TARGET);
+        expect(useDevicesStore().selectedDevice).toBe("manual");
+        expect(useDevicesStore().portOverride).toBe(DEEPLINK_TARGET);
         // The transport is opened on the deeplink address, not the picker's device path.
         expect(serial.connect).toHaveBeenCalledTimes(1);
         expect(serial.connect.mock.calls[0][0]).toBe(DEEPLINK_TARGET);
@@ -409,7 +405,7 @@ describe("serial_backend connect deeplink", () => {
 
         // No competing open, and the selection is still the manual deeplink target.
         expect(serial.connect).not.toHaveBeenCalled();
-        expect(DeviceHandler.devicePicker.selectedDevice).toBe("manual");
+        expect(useDevicesStore().selectedDevice).toBe("manual");
     });
 });
 
@@ -588,7 +584,7 @@ describe("serial_backend connect-failure dialog", () => {
 
     it("still shows the dialog for a user-initiated failure while Auto-Connect is ON", () => {
         // A port held by another application fails every time; no device event retries it.
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
 
         connectDisconnect();
         serialHandlers.connect({ detail: false });
@@ -598,7 +594,7 @@ describe("serial_backend connect-failure dialog", () => {
 
     it("stays silent when an app-initiated open fails, and recovers on the next device event", () => {
         // The port vanished between the list refresh and the open (issue #5368).
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
 
         connectDisconnect({ automatic: true });
         expect(serial.connect).toHaveBeenCalled();
@@ -608,7 +604,7 @@ describe("serial_backend connect-failure dialog", () => {
         expect(infoDialogCount()).toBe(0);
         // Torn down, so the next event can attempt again and the UI is not stuck mid-connect.
         expect(connectionStore.connectingTo).toBe(false);
-        expect(DeviceHandler.devicePickerDisabled).toBe(false);
+        expect(useDevicesStore().pickerDisabled).toBe(false);
 
         serial.connect.mockClear();
         connectDisconnect({ automatic: true });
@@ -620,7 +616,7 @@ describe("serial_backend connect-failure dialog", () => {
 
     it("reports an app-initiated failure AFTER the link opened (handshake rejected)", () => {
         // A handshake rejected after the open is terminal, whoever started the attempt.
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
 
         connectDisconnect({ automatic: true });
         serialHandlers.connect({ detail: true }); // opened -> linkOpen, HANDSHAKING
@@ -635,7 +631,7 @@ describe("serial_backend connect-failure dialog", () => {
     it("reports a handshake rejected synchronously, inside onOpen", () => {
         // MSP.send_message calls back synchronously when the link dropped again, so
         // abortConnection runs before connectHandler returns.
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
 
         connectDisconnect({ automatic: true });
         dialogStore.open.mockClear();
@@ -654,7 +650,7 @@ describe("serial_backend connect-failure dialog", () => {
 
     it("stays silent when a reboot reconnect's open fails (the loop retries)", () => {
         // The retry loop drives the attempt, so a premature open is expected and silent.
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
         getConnectionState().reconnectStarted(); // RECONNECTING
         dialogStore.open.mockClear();
 
@@ -676,13 +672,13 @@ describe("serial_backend connect-failure dialog", () => {
             .mock.calls.find((c) => c[0] === "device-handler:auto-select-serial-device")?.[1];
         expect(autoSelect).toBeTypeOf("function");
 
-        DeviceHandler.devicePicker.autoConnect = false;
+        useDevicesStore().autoConnect = false;
         serial.connect.mockClear();
         autoSelect!();
         expect(serial.connect).not.toHaveBeenCalled();
 
         // With it on the same listener connects, and its failure stays silent.
-        DeviceHandler.devicePicker.autoConnect = true;
+        useDevicesStore().autoConnect = true;
         dialogStore.open.mockClear();
         autoSelect!();
         expect(serial.connect).toHaveBeenCalled();
@@ -701,8 +697,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
     it("keeps the BLE link open at the flush delay (soft reset) and re-handshakes on it (auto-connect on)", () => {
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = true;
             establishConnection();
 
             serial.disconnect.mockClear();
@@ -733,8 +729,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = true;
             establishConnection();
             // A BLE link survives the reboot command, so connectionValid is still true when
             // the reboot starts. If left stale-true, the reboot dialog's check-timer would
@@ -754,8 +750,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
     it("does not auto-reconnect when auto-connect is off (clean disconnect only)", () => {
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = false;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = false;
             establishConnection();
 
             serial.disconnect.mockClear();
@@ -779,8 +775,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = true;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
 
@@ -802,8 +798,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = false;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = false;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
 
@@ -820,8 +816,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = true;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
 
@@ -840,8 +836,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = true;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
 
@@ -883,8 +879,8 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
     it("an intentional disconnect during the reboot window cancels the reconnect retry", () => {
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "bluetooth_1";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().autoConnect = true;
             establishConnection();
 
             reinitializeConnection(); // schedules the reboot reconnect
@@ -1007,8 +1003,8 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         vi.useFakeTimers();
         try {
             // Plain USB/serial path: not bluetooth, not manual, not virtual.
-            DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().autoConnect = true;
             connectionStore.virtualMode = false;
             connectionStore.connectionValid = true; // established before the reboot
             establishConnection();
@@ -1056,7 +1052,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             vi.useFakeTimers();
             try {
                 describeAs(0x10c4, 0xea60); // CP210x
-                DeviceHandler.devicePicker.autoConnect = true;
+                useDevicesStore().autoConnect = true;
                 connectionStore.connectionValid = true;
                 establishConnection();
                 serial.disconnect.mockClear();
@@ -1083,7 +1079,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             vi.useFakeTimers();
             try {
                 describeAs(0x0403, 0xbeef); // FTDI, a product id not in any filter list
-                DeviceHandler.devicePicker.autoConnect = true;
+                useDevicesStore().autoConnect = true;
                 connectionStore.connectionValid = true;
                 establishConnection();
                 serial.disconnect.mockClear();
@@ -1102,7 +1098,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             vi.useFakeTimers();
             try {
                 describeAs(0x04d8, 0x000a); // Microchip, but a PIC with native USB CDC
-                DeviceHandler.devicePicker.autoConnect = true;
+                useDevicesStore().autoConnect = true;
                 connectionStore.connectionValid = true;
                 establishConnection();
                 serial.disconnect.mockClear();
@@ -1127,7 +1123,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
                     path: "/dev/ttyACM0",
                     displayName: "/dev/ttyACM0",
                 });
-                DeviceHandler.devicePicker.autoConnect = false;
+                useDevicesStore().autoConnect = false;
                 connectionStore.connectionValid = true;
                 establishConnection();
                 serial.disconnect.mockClear();
@@ -1154,8 +1150,8 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().autoConnect = true;
             connectionStore.connectionValid = true;
             establishConnection();
 
@@ -1175,8 +1171,8 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().autoConnect = true;
             connectionStore.connectionValid = true;
             establishConnection();
 
@@ -1201,9 +1197,9 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
-            DeviceHandler.devicePicker.autoConnect = false;
-            DeviceHandler.portAvailable = true; // other serial ports are present throughout
+            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().autoConnect = false;
+            useDevicesStore().setDevices("serial", [{ path: "/dev/ttyUSB1", displayName: "other" }]); // other serial ports are present throughout
             vi.mocked(DeviceHandler.isKnownDevicePath).mockReturnValue(true); // and one shares our path shape
             vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined); // but ours is away
             connectionStore.connectionValid = true;
@@ -1221,7 +1217,6 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             expect(getConnectionState().isRebootWindowOpen).toBe(false);
             expect(serial.connect).not.toHaveBeenCalled(); // nothing auto-reconnects
         } finally {
-            DeviceHandler.portAvailable = false;
             vi.mocked(DeviceHandler.isKnownDevicePath).mockReturnValue(false);
             vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined);
             vi.useRealTimers();
@@ -1234,8 +1229,8 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.selectedDevice = "/dev/ttyACM0";
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().autoConnect = true;
             connectionStore.connectionValid = true;
             establishConnection();
 
@@ -1263,7 +1258,7 @@ describe("serial_backend reinitializeConnection — virtualMode reboot path", ()
     it("toggles immediately then reconnects after 500ms when auto-connect is on (no MSP_REBOOT)", () => {
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.autoConnect = true;
+            useDevicesStore().autoConnect = true;
             establishVirtualConnection();
 
             vi.mocked(MSP.send_message).mockClear();
@@ -1297,7 +1292,7 @@ describe("serial_backend reinitializeConnection — virtualMode reboot path", ()
     it("toggles once and schedules no reconnect when auto-connect is off", () => {
         vi.useFakeTimers();
         try {
-            DeviceHandler.devicePicker.autoConnect = false;
+            useDevicesStore().autoConnect = false;
             establishVirtualConnection();
 
             serial.disconnect.mockClear();

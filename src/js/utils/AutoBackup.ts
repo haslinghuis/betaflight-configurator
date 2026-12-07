@@ -26,6 +26,7 @@ import { generateFilename } from "./generate_filename";
 import { gui_log } from "../gui_log";
 import { i18n } from "../localization";
 import { serial } from "../serial";
+import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
 
 /**
  *
@@ -390,8 +391,8 @@ class AutoBackup {
         this.callback = callback;
         this.cleanupListeners();
 
-        const port = DeviceHandler.devicePicker.selectedDevice;
-        const baud = DeviceHandler.devicePicker.selectedBauds;
+        const port = useDevicesStore().selectedDevice;
+        const baud = DEFAULT_BAUDS;
 
         if (port.startsWith("capacitor-")) {
             // Skip backup on Android (serial disconnect causes device loss), proceed with flashing

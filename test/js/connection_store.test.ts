@@ -41,13 +41,11 @@ vi.mock("../../src/js/msp", () => ({ default: { callbacks_cleanup: mspCleanup } 
 
 import { useConnectionStore } from "../../src/stores/connection";
 import { __resetLockManagerForTests } from "../../src/js/lock_manager";
-import DeviceHandler from "../../src/js/device_handler";
 
 beforeEach(() => {
     setActivePinia(createPinia());
     __resetLockManagerForTests();
     mspCleanup.mockClear();
-    DeviceHandler.devicePicker.selectedDevice = "noselection";
 });
 
 afterEach(() => {
@@ -124,17 +122,6 @@ describe("store owns the connection flags (was CONFIGURATOR)", () => {
 
         expect(connectionStore.connectionValid).toBe(false);
         expect(connectionStore.virtualApiVersion).toBe("0.0.1");
-    });
-});
-
-describe("selectedDevice", () => {
-    it("is a read-only view of the device picker", () => {
-        const store = useConnectionStore();
-        expect(store.selectedDevice).toBe("noselection");
-
-        DeviceHandler.devicePicker.selectedDevice = "serial_1";
-
-        expect(store.selectedDevice).toBe("serial_1");
     });
 });
 

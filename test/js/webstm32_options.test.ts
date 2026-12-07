@@ -9,7 +9,7 @@ vi.mock("../../src/js/serial", () => ({
 
 import STM32 from "../../src/js/protocols/webstm32";
 import { serial } from "../../src/js/serial";
-import DeviceHandler from "../../src/js/device_handler";
+import { DEFAULT_BAUDS } from "../../src/stores/devices";
 
 const hex = { data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }], bytes_total: 4 };
 
@@ -75,15 +75,14 @@ describe("webstm32 honours the flashing options", () => {
         expect(serial.connect).not.toHaveBeenCalled();
     });
 
-    it("reboots at the baud rate picked for MSP when no reboot rate is given", () => {
+    it("reboots at the MSP baud rate when no reboot rate is given", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
-        DeviceHandler.devicePicker.selectedBauds = 57600;
 
-        STM32.connect("serial_1", 115200, hex as never, { no_reboot: false, erase_chip: false });
+        STM32.connect("serial_1", 57600, hex as never, { no_reboot: false, erase_chip: false });
 
         expect(mspConnect).toHaveBeenCalledWith(
             "serial_1",
-            57600,
+            DEFAULT_BAUDS,
             expect.any(Function),
             expect.any(Function),
             expect.any(Function),

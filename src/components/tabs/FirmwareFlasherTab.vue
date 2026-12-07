@@ -156,6 +156,7 @@ import BuildApi from "../../js/BuildApi";
 import { hasCustomDefaultsArea } from "../../js/ConfigInserter";
 import { getTracking } from "../../js/Analytics";
 import DeviceHandler from "../../js/device_handler";
+import { useDevicesStore } from "../../stores/devices";
 import { gui_log } from "../../js/gui_log";
 import semver from "semver";
 import FileSystem from "../../js/FileSystem";
@@ -281,9 +282,9 @@ export default defineComponent({
         };
 
         const updateDfuExitButtonState = () => {
-            const selectedDevice = DeviceHandler.devicePicker?.selectedDevice || "";
+            const selectedDevice = useDevicesStore().selectedDevice || "";
             const hasDfuPortSelected = typeof selectedDevice === "string" && selectedDevice.startsWith("usb");
-            enableDfuExitButton(DeviceHandler.dfuAvailable || hasDfuPortSelected);
+            enableDfuExitButton(useDevicesStore().available("usb") || hasDfuPortSelected);
         };
 
         const flashingMessage = (message: string | null, type: string) => {
@@ -1108,7 +1109,7 @@ export default defineComponent({
             const callBackWhenPortAvailable = function () {
                 const startTime = Date.now();
                 const interval = setInterval(() => {
-                    if (DeviceHandler.portAvailable) {
+                    if (useDevicesStore().available("serial")) {
                         clearInterval(interval);
                         callback();
                     } else if (Date.now() - startTime > 5000) {
@@ -1466,8 +1467,8 @@ export default defineComponent({
                 firmwareType: state.firmware_type,
                 filename: state.filename,
                 flashOnConnect: state.flashOnConnect,
-                portAvailable: DeviceHandler.portAvailable,
-                dfuAvailable: DeviceHandler.dfuAvailable,
+                portAvailable: useDevicesStore().available("serial"),
+                dfuAvailable: useDevicesStore().available("usb"),
                 preservePreFlashingState,
                 enableFlashButton,
                 enableDfuExitButton,

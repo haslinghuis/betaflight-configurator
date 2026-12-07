@@ -125,6 +125,17 @@ export interface SerialProtocol extends EventTarget {
     shouldBypassCrc?(expectedChecksum: number, computedChecksum: number): boolean;
 }
 
+/** The longest time a connect waits for the close before it. */
+const CLOSE_WAIT_LIMIT_MS = 2000;
+
+/** A close that is still running. */
+interface PendingClose {
+    protocol: SerialProtocol;
+    done: Promise<boolean | void>;
+    /** A connect was started after this close. The events of the close are then stale. */
+    superseded: boolean;
+}
+
 interface ProtocolSlot {
     name: SerialProtocolName;
     instance: SerialProtocol;
@@ -144,11 +155,14 @@ class Serial extends EventTarget {
     logHead: string;
     _hasRawTcp: boolean;
     _protocols: ProtocolSlot[];
+    /** The close that disconnect() started, while it runs. */
+    _closing: PendingClose | null;
 
     constructor() {
         super();
         this._protocol = null;
         this._eventHandlers = {};
+        this._closing = null;
 
         this.logHead = "[SERIAL]";
 
@@ -216,8 +230,9 @@ class Serial extends EventTarget {
 
             for (const eventType of [...deviceEvents, ...lifecycleEvents]) {
                 instance.addEventListener(eventType, (event: Event) => {
-                    // Drop lifecycle events arriving from a non-active transport.
-                    if (lifecycleEvents.has(eventType) && instance !== this._protocol) {
+                    // Drop lifecycle events arriving from a non-active transport, or from a close
+                    // that a newer connect has replaced. Each is about a link that is gone.
+                    if (lifecycleEvents.has(eventType) && this._isStale(instance)) {
                         return;
                     }
 
@@ -230,6 +245,46 @@ class Serial extends EventTarget {
                     );
                 });
             }
+        }
+    }
+
+    /**
+     * Whether a lifecycle event of a transport is about a link that is gone.
+     * @param instance - the transport that sent the event
+     */
+    _isStale(instance: SerialProtocol): boolean {
+        if (instance !== this._protocol) {
+            return true;
+        }
+        return this._closing?.protocol === instance && this._closing.superseded;
+    }
+
+    /**
+     * Waits for a close that is still running, for at most CLOSE_WAIT_LIMIT_MS. A transport can
+     * then open the port again, and the events of the close are dropped (see _isStale).
+     */
+    async _waitForClose(): Promise<void> {
+        const closing = this._closing;
+        if (!closing) {
+            return;
+        }
+        closing.superseded = true;
+        let limit: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<void>((resolve) => {
+            limit = setTimeout(() => {
+                console.warn(`${this.logHead} Close did not finish in ${CLOSE_WAIT_LIMIT_MS} ms. Connecting anyway.`);
+                resolve();
+            }, CLOSE_WAIT_LIMIT_MS);
+        });
+        // A failed close also ends the wait. Serial.disconnect logs the error.
+        await Promise.race([closing.done.catch(() => undefined), timeout]);
+        clearTimeout(limit);
+        // Forget the close here, also after the limit: the next link can use the same transport, and its own
+        // events must not be dropped. A close that passes the limit can then still send a late
+        // event to the next link. #5889 task 4 removes that case: a transport waits for its own
+        // close before it opens.
+        if (this._closing === closing) {
+            this._closing = null;
         }
     }
 
@@ -312,6 +367,8 @@ class Serial extends EventTarget {
     ): Promise<boolean | void> {
         let result: boolean | void = false;
         try {
+            // A transport cannot open a port that it is still closing. Wait for the close first.
+            await this._waitForClose();
             this._protocol = this.selectProtocol(address);
             // An address with no slot on this platform throws here, and is logged below.
             result = await this._protocol!.connect(connectionPath(address), options);
@@ -348,8 +405,20 @@ class Serial extends EventTarget {
      */
     async disconnect(callback?: (result: boolean | void) => void): Promise<boolean | void> {
         let result: boolean | void = false;
+        const protocol = this._protocol;
         try {
-            result = (await this._protocol?.disconnect()) ?? false;
+            // Keep the close while it runs, so that a connect waits for it.
+            const closing: PendingClose | null = protocol
+                ? { protocol, done: Promise.resolve(protocol.disconnect()), superseded: false }
+                : null;
+            this._closing = closing ?? this._closing;
+            try {
+                result = (await closing?.done) ?? false;
+            } finally {
+                if (closing && this._closing === closing) {
+                    this._closing = null;
+                }
+            }
         } catch (error) {
             console.error(`${this.logHead} Error during disconnect:`, error);
         }

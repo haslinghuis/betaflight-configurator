@@ -69,7 +69,8 @@ const {
             }),
             removeEventListener: vi.fn(),
             connect: vi.fn(),
-            disconnect: vi.fn(),
+            // The real facade always returns a promise.
+            disconnect: vi.fn(async () => true),
             forceClose: vi.fn(),
         },
         unmountVueTab: vi.fn(),
@@ -593,6 +594,31 @@ describe("serial_backend disconnect convergence", () => {
         expect(switchTab.mock.calls).toHaveLength(switchTabCallsAfterIntentional);
     });
 
+    it("finishes the old link's teardown when a connect starts before its close event", () => {
+        const connectionStore = useConnectionStore();
+        establishConnection();
+        connectionStore.connectionValid = true;
+        mspHelperInstance.enableArming.mockClear();
+        disconnect();
+        mspHelperInstance.enableArming.mock.calls[0][0](); // finishClose
+        const switchTabCalls = switchTab.mock.calls.length;
+
+        // A connect before the close event. The facade drops that event, so the backend
+        // must not wait for it.
+        serial.connect.mockClear();
+        vi.mocked(timers.addTimeout).mockClear();
+        connectDisconnect();
+        expect(serial.connect).toHaveBeenCalledTimes(1);
+        expect(connectionStore.connectionValid).toBe(false);
+        // The teardown counts as intentional: no second UI teardown.
+        expect(switchTab.mock.calls).toHaveLength(switchTabCalls);
+
+        // The open stalls. The watchdog ends the attempt.
+        const watchdog = vi.mocked(timers.addTimeout).mock.calls.find(([name]) => name === "connectAttempt");
+        watchdog![1]();
+        expect(connectionStore.connectingTo).toBeNull();
+    });
+
     it("a FAILED open does not mark the module connected (reconnect retries keep working)", () => {
         connectDisconnect();
         expect(serial.connect).toHaveBeenCalled();
@@ -605,6 +631,35 @@ describe("serial_backend disconnect convergence", () => {
         serial.connect.mockClear();
         connectDisconnect();
         expect(serial.connect).toHaveBeenCalled();
+    });
+});
+
+// A handshake rejected after the open must close the link it opened. A failure before the open
+// has no link to close, and must not disconnect a transport that is still opening.
+describe("serial_backend rejected handshake", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        resetMocks();
+    });
+
+    it("closes the transport when the API version is rejected after the open", () => {
+        connectDisconnect();
+        serialHandlers.connect({ detail: true }); // opened -> linkOpen, HANDSHAKING
+
+        useFlightControllerStore().config.apiVersion = "0.0.0";
+        const apiVersionCall = vi.mocked(MSP.send_message).mock.calls.find((c) => c[0] === MSPCodes.MSP_API_VERSION);
+        expect(apiVersionCall).toBeDefined();
+        (apiVersionCall?.[3] as (() => void) | undefined)?.(); // MSP_API_VERSION callback -> abortConnection
+
+        expect(serial.disconnect).toHaveBeenCalledTimes(1);
+        expect(getConnectionState().linkOpen).toBe(false);
+    });
+
+    it("does not disconnect the transport when the open fails", () => {
+        connectDisconnect();
+        serialHandlers.connect({ detail: false }); // open failed -> onOpen(false) -> abortConnection
+
+        expect(serial.disconnect).not.toHaveBeenCalled();
     });
 });
 
@@ -1421,6 +1476,34 @@ describe("serial_backend MSP unresponsive-FC teardown", () => {
         expect(dialogStore.open).toHaveBeenCalledWith(
             "InformationDialog",
             expect.objectContaining({ title: "connectionLostTitle", text: "connectionLostUnresponsive" }),
+            expect.anything(),
+        );
+    });
+
+    it("shows the dead-link notice once when a connect replaces the close", () => {
+        establishConnection();
+        getConnectionState().setLinkOpen(true);
+        MSP.last_received_timestamp = Date.now() - 10_000;
+        MSP.onTimeout!(MSPCodes.MSP_ANALOG);
+        expect(serial.disconnect).toHaveBeenCalled();
+        dialogStore.open.mockClear();
+
+        // The user connects again before the close ends. The facade drops the old close's
+        // "disconnect" event, so the connect finishes the old link's teardown and shows the notice.
+        serial.connect.mockClear();
+        establishConnection();
+        expect(dialogStore.open).toHaveBeenCalledWith(
+            "InformationDialog",
+            expect.objectContaining({ text: "connectionLostUnresponsive" }),
+            expect.anything(),
+        );
+        dialogStore.open.mockClear();
+
+        // The new link closes normally: no second notice.
+        serialHandlers.disconnect({ detail: true });
+        expect(dialogStore.open).not.toHaveBeenCalledWith(
+            "InformationDialog",
+            expect.objectContaining({ text: "connectionLostUnresponsive" }),
             expect.anything(),
         );
     });

@@ -479,11 +479,16 @@ function canStartConnectionAction(address: ResolvedAddress | null): address is C
  */
 function beginConnect(address: ConnectableAddress, automatic: boolean) {
     const connectionStore = useConnectionStore();
-    // Clear the intentional-disconnect guard on every connect attempt. A protocol whose
-    // disconnect() short-circuits (e.g. WebBluetooth when closeRequested is already set)
-    // may never dispatch the "disconnect" event that would otherwise consume the flag, so
-    // resetting here keeps a stale flag from downgrading a later unexpected disconnect.
-    getConnectionState().clearIntentionalDisconnect();
+    // Finish the teardown of the old link first, as if its close had already ended. The mark
+    // means that we started a close and its "disconnect" event did not reach onClosed yet:
+    // - the close is still running, and serial.connect drops its event (the close is replaced);
+    // - the transport returned early and sends no event (e.g. WebBluetooth when closeRequested
+    //   is already set).
+    // onClosed consumes the mark. Do this before the new attempt sets connectingTo or adds its
+    // listeners, so that onClosed does not see the new attempt.
+    if (getConnectionState().intentionalDisconnect) {
+        onClosed(true);
+    }
 
     console.log(`${logHead} Connecting to: ${describeAddress(address)}`);
     // The address as connected: a later edit of the manual target or virtual version does not
@@ -827,9 +832,9 @@ function abortConnection(messageKey?: string) {
         messageKey ?? (connectionStore.connectedTo || isManualTarget ? "connectionFailed" : "serialPortOpenFail");
     const message = i18n.getMessage(effectiveKey);
 
-    // A failed handshake (invalid/garbage API version) is a HANDSHAKING ->
-    // FAILED edge before teardown. notifyClosed (via resetConnection's close path)
-    // settles to IDLE.
+    // A failed handshake (invalid/garbage API version) is a HANDSHAKING -> FAILED edge.
+    // onClosed does not run for this attempt (resetConnection removes its listener), so the
+    // phase stays FAILED until the next attempt moves it to CONNECTING.
     getConnectionState().setPhase(ConnPhase.FAILED);
 
     connectionStore.connectedTo = null;
@@ -845,6 +850,25 @@ function abortConnection(messageKey?: string) {
     }
 
     resetConnection();
+    closeRejectedLink();
+}
+
+/**
+ * A handshake that fails after the open (for example, an API version that cannot be parsed) leaves
+ * the link open. Close it, or the port stays held and the next connect cannot open it. Call this
+ * after resetConnection: it removes the disconnect listener, so onClosed does not tear down twice.
+ * Do not use finishClose or connectDisconnect here: finishClose compares the API version with
+ * semver, which throws on the unparseable versions that this path rejects.
+ */
+function closeRejectedLink() {
+    const connectionState = getConnectionState();
+    if (!connectionState.linkOpen) {
+        return;
+    }
+    connectionState.setLinkOpen(false);
+    // A real close ends a BLE link kept through a reboot, as in onClosed.
+    rebootLinkKept = false;
+    void serial.disconnect();
 }
 
 // Surface a connection failure to the user with a dismissible dialog, not just a log line

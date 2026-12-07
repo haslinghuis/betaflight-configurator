@@ -172,6 +172,11 @@ export class LoopbackFc extends EventTarget {
     readonly requests: LoopbackRequest[] = [];
     /** Replies that take precedence over the handshake ones; null means no reply. */
     readonly overrides = new Map<number, Responder>();
+    /**
+     * How long a close takes. The disconnect event comes at the end of it, before disconnect()
+     * resolves, as on a Bluetooth link that stops its notifications first.
+     */
+    closeDelayMs = 0;
     /** Goes up on each connect and disconnect. A request queued in an earlier session gets no answer. */
     private session = 0;
 
@@ -188,6 +193,7 @@ export class LoopbackFc extends EventTarget {
         this.identity = structuredClone(DEFAULT_IDENTITY);
         this.overrides.clear();
         this.requests.length = 0;
+        this.closeDelayMs = 0;
     }
 
     async /* NOSONAR: implements the async SerialProtocol interface */ connect(
@@ -212,6 +218,9 @@ export class LoopbackFc extends EventTarget {
         this.connected = false;
         this.connectionId = null;
         this.bitrate = 0;
+        if (this.closeDelayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, this.closeDelayMs));
+        }
         this.dispatchEvent(new CustomEvent("disconnect", { detail: true }));
         return true;
     }

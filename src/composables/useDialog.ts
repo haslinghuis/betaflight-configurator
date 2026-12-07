@@ -21,6 +21,7 @@
 
 import type { RadioGroupItem, RadioGroupValue } from "@nuxt/ui";
 import { useDialogStore, type DialogListeners, type DialogProps, type DialogType } from "@/stores/dialog";
+import { i18n } from "@/js/localization";
 
 /** A dialog button handler; callers pass null or omit it when the button only closes. */
 type DialogCallback = (() => void) | null | undefined;
@@ -77,8 +78,8 @@ export function useDialog() {
             {
                 title,
                 text,
-                yesText: options.yesText || "Yes",
-                noText: options.noText || "No",
+                yesText: options.yesText || i18n.getMessage("yes"),
+                noText: options.noText || i18n.getMessage("no"),
                 ...options,
             },
             {
@@ -104,7 +105,7 @@ export function useDialog() {
             {
                 title,
                 text,
-                confirmText: options.confirmText || "OK",
+                confirmText: options.confirmText || i18n.getMessage("OK"),
                 ...options,
             },
             {
@@ -124,7 +125,7 @@ export function useDialog() {
             {
                 title,
                 showCancel: !!onCancel,
-                cancelText: options.cancelText || "Cancel",
+                cancelText: options.cancelText || i18n.getMessage("cancel"),
                 ...options,
             },
             {
@@ -144,8 +145,8 @@ export function useDialog() {
         options: RadioGroupItem[],
         onConfirm?: ((selectedValue: RadioGroupValue | null) => void) | null,
         onCancel?: DialogCallback,
-        confirmText = "OK",
-        cancelText = "Cancel",
+        confirmText = i18n.getMessage("OK"),
+        cancelText = i18n.getMessage("cancel"),
     ) => {
         store.open(
             "ProfileSelectionDialog",

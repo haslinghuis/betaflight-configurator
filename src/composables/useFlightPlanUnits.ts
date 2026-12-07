@@ -23,7 +23,7 @@ import { computed } from "vue";
 import { useDisplayUnits, type DisplayUnitSystem } from "./useDisplayUnits";
 
 export type FlightPlanUnitSystem = DisplayUnitSystem;
-const { unitSystem, usesMetricLength, isMetric, setUnitSystem } = useDisplayUnits();
+const { unitSystem, usesMetricLength, isMetric } = useDisplayUnits();
 const FEET_TO_METERS = 0.3048;
 const KNOTS_TO_KMH = 1.852;
 const KNOTS_TO_MPH = 1.150779448;
@@ -86,7 +86,6 @@ export function useFlightPlanUnits() {
         isMetric,
         altitudeUnit,
         speedUnit,
-        setUnitSystem,
         altitudeToDisplay,
         altitudeFromDisplay,
         speedToDisplay,

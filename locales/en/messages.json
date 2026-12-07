@@ -9018,7 +9018,7 @@
         "message": "Rain %"
     },
     "displayUnitsHelp": {
-        "message": "Controls app displays and Flight Plan. Flight-controller settings and OSD units are configured separately."
+        "message": "Controls app displays, Flight Plan and the blackbox viewer. Flight-controller settings and OSD units are configured separately."
     },
     "displayUnits": {
         "message": "Display units"

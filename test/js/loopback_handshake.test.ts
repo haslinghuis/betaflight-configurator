@@ -1,0 +1,151 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+
+// The loopback takes the facade's serial slot. The facade, MSP, MSPHelper and serial_backend are real.
+vi.mock("../../src/js/protocols/WebSerial", async () => ({
+    default: (await import("./loopbackFc")).LoopbackFc,
+}));
+// Opening the default tab mounts Vue tabs, which is not under test here.
+vi.mock("../../src/js/tab_switch", () => ({
+    selectDefaultTabWhenConnected: vi.fn(),
+    switchTab: vi.fn(),
+}));
+
+const { DEFAULT_IDENTITY, LoopbackFc } = await import("./loopbackFc");
+const { serial } = await import("../../src/js/serial");
+const { connectDisconnect } = await import("../../src/js/serial_backend");
+const { default: MSP } = await import("../../src/js/msp");
+const { default: MSPCodes } = await import("../../src/js/msp/MSPCodes");
+const { getConnectionState, State } = await import("../../src/js/connection_state");
+const { useConnectionStore } = await import("../../src/stores/connection");
+const { useDevicesStore } = await import("../../src/stores/devices");
+const { useFlightControllerStore } = await import("../../src/stores/fc");
+
+const LOOPBACK = { type: "serial", id: "loopback_1" } as const;
+
+function loopback() {
+    const fc = LoopbackFc.last;
+    if (!fc) {
+        throw new Error("the facade did not make a loopback transport");
+    }
+    return fc;
+}
+
+beforeEach(() => {
+    setActivePinia(createPinia());
+    const devices = useDevicesStore();
+    devices.setDevices("serial", [{ path: LOOPBACK.id, displayName: "Loopback FC" }]);
+    devices.select(LOOPBACK);
+    loopback().reset();
+});
+
+afterEach(async () => {
+    await serial.disconnect();
+    MSP.clearListeners();
+    MSP.disconnect_cleanup();
+    getConnectionState().shutdown();
+});
+
+describe("loopback mock FC", () => {
+    it("is the transport in the facade's serial slot", () => {
+        expect(serial.selectProtocol(LOOPBACK)).toBe(loopback());
+    });
+
+    it("completes the serial_backend handshake through the facade", async () => {
+        connectDisconnect();
+
+        const connection = useConnectionStore();
+        await vi.waitFor(() => expect(connection.connectionValid).toBe(true), { timeout: 2000 });
+
+        expect(serial.connected).toBe(true);
+        expect(serial.protocol).toBe("serial");
+        expect(serial.connectionId).toBe(LOOPBACK.id);
+        expect(connection.connectedTo).toEqual(LOOPBACK);
+        expect(getConnectionState().state).toBe(State.CONNECTED);
+
+        const fc = useFlightControllerStore();
+        expect(fc.config.apiVersion).toBe("1.47.0");
+        expect(fc.config.flightControllerIdentifier).toBe("BTFL");
+        expect(fc.config.flightControllerVersion).toBe("4.5.0");
+        expect(fc.config.boardIdentifier).toBe("S405");
+        expect(fc.config.targetName).toBe("STM32F405");
+        expect(fc.config.craftName).toBe("loopback");
+        expect(fc.config.deviceIdentifier).toBe("111111112222222233333333");
+
+        // The handshake order, up to the step that marks the connection valid.
+        const codes = loopback().requestCodes;
+        const handshake = [
+            MSPCodes.MSP_API_VERSION,
+            MSPCodes.MSP_FC_VARIANT,
+            MSPCodes.MSP_FC_VERSION,
+            MSPCodes.MSP_BUILD_INFO,
+            MSPCodes.MSP_BOARD_INFO,
+            MSPCodes.MSP_STATUS,
+            MSPCodes.MSP_UID,
+            MSPCodes.MSP2_GET_TEXT, // build key
+            MSPCodes.MSP2_GET_TEXT, // craft name
+            MSPCodes.MSP2_GET_TEXT, // pilot name
+            MSPCodes.MSP_SET_ARMING_DISABLED,
+            MSPCodes.MSP_SET_RTC,
+        ];
+        expect(codes.slice(0, handshake.length)).toEqual(handshake);
+    });
+
+    it("aborts the handshake when the FC reports an API version it cannot parse", async () => {
+        loopback().overrides.set(MSPCodes.MSP_API_VERSION, () => []);
+
+        connectDisconnect();
+
+        await vi.waitFor(() => expect(getConnectionState().state).toBe(State.FAILED));
+        const connection = useConnectionStore();
+        expect(connection.connectionValid).toBe(false);
+        expect(connection.connectedTo).toBeNull();
+        expect(loopback().requestCodes).toEqual([MSPCodes.MSP_API_VERSION]);
+    });
+
+    it("gives no answer to a request from an earlier session", async () => {
+        const fc = loopback();
+        const received = vi.fn();
+        fc.addEventListener("receive", received);
+        await fc.connect("loopback_1");
+        await fc.send(Uint8Array.from([36, 77, 60, 0, MSPCodes.MSP_API_VERSION, MSPCodes.MSP_API_VERSION]));
+        await fc.disconnect();
+        await fc.connect("loopback_1");
+
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        fc.removeEventListener("receive", received);
+        expect(fc.requests).toEqual([]);
+        expect(received).not.toHaveBeenCalled();
+    });
+
+    it("keeps an identity change local to one instance until reset", () => {
+        const fc = loopback();
+        fc.identity.apiVersion[1] = 46;
+
+        expect(DEFAULT_IDENTITY.apiVersion).toEqual([1, 47]);
+        fc.reset();
+        expect(fc.identity.apiVersion).toEqual([1, 47]);
+    });
+});

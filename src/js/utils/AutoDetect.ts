@@ -27,7 +27,7 @@ import MSPCodes, { MSP2TextType } from "../msp/MSPCodes";
 import semver from "semver";
 import { API_VERSION_1_45, API_VERSION_1_46 } from "../data_storage";
 import { serial } from "../serial";
-import { describeAddress, isConnectable } from "../device_address";
+import { describeAddress, isConnectable, isListedAddress, type ConnectableAddress } from "../device_address";
 import BuildApi from "../BuildApi";
 import { useFlightControllerStore } from "../../stores/fc";
 import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
@@ -82,8 +82,12 @@ class AutoDetect {
         }
     }
 
-    canAttemptConnection(): boolean {
-        if (!useDevicesStore().available("serial")) {
+    /**
+     * Whether the probe can open the selected device now.
+     * @param address - the resolved selection
+     */
+    canAttemptConnection(address: ConnectableAddress): boolean {
+        if (!this.isAvailable(address)) {
             gui_log(i18n.getMessage("firmwareFlasherNoValidPort"));
             return false;
         }
@@ -102,6 +106,17 @@ class AutoDetect {
         return true;
     }
 
+    /**
+     * A listed device must still be in its list. A manual target must not be empty.
+     * @param address - the resolved selection
+     */
+    private isAvailable(address: ConnectableAddress): boolean {
+        if (isListedAddress(address)) {
+            return !!useDevicesStore().findDevice(address);
+        }
+        return address.type !== "manual" || address.target.trim() !== "";
+    }
+
     async verifyBoard(onBoardDetected: BoardDetectedCallback): Promise<void> {
         const address = useDevicesStore().resolvedSelection();
         // Nothing selected, virtual mode or a DFU device: there is no board to ask over MSP.
@@ -114,7 +129,7 @@ class AutoDetect {
             return;
         }
 
-        if (!this.canAttemptConnection()) {
+        if (!this.canAttemptConnection(address)) {
             return;
         }
 

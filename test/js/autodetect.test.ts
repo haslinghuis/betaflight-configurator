@@ -96,3 +96,76 @@ describe("AutoDetect.verifyBoard", () => {
         expect(serial.disconnect).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("AutoDetect target selection", () => {
+    beforeEach(() => {
+        const devices = useDevicesStore();
+        devices.setDevices("serial", []);
+        serial.connect.mockResolvedValue(undefined);
+    });
+
+    it("probes a listed Bluetooth device when no serial port is listed", async () => {
+        const devices = useDevicesStore();
+        devices.setDevices("bluetooth", [{ path: "bluetooth_1", displayName: "HM-10" }]);
+        devices.select({ type: "bluetooth", id: "bluetooth_1" });
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).toHaveBeenCalledWith({ type: "bluetooth", id: "bluetooth_1" }, expect.anything());
+    });
+
+    it("probes a listed bridge when no serial port is listed", async () => {
+        const devices = useDevicesStore();
+        devices.setDevices("tcp", [{ path: "tcp://10.0.0.2:5761", displayName: "Bridge" }]);
+        devices.select({ type: "tcp", id: "tcp://10.0.0.2:5761" });
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).toHaveBeenCalledWith({ type: "tcp", id: "tcp://10.0.0.2:5761" }, expect.anything());
+    });
+
+    it("probes a manual target when no serial port is listed", async () => {
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).toHaveBeenCalledWith({ type: "manual", target: "ws://10.0.0.1:81" }, expect.anything());
+    });
+
+    it("does not probe an empty manual target", async () => {
+        useDevicesStore().portOverride = "  ";
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+
+    it("does not probe a selected device that is no longer listed", async () => {
+        const devices = useDevicesStore();
+        devices.setDevices("serial", [{ path: "serial_2", displayName: "Other" }]);
+        devices.select({ type: "serial", id: "serial_1" });
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+
+    it("does not probe a DFU device", async () => {
+        const devices = useDevicesStore();
+        devices.setDevices("serial", [{ path: "serial_1", displayName: "STM32" }]);
+        devices.setDevices("usb", [{ path: "usb_1", displayName: "DFU" }]);
+        devices.select({ type: "usb", id: "usb_1" });
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+
+    it("does not probe when nothing is selected", async () => {
+        const devices = useDevicesStore();
+        devices.setDevices("serial", [{ path: "serial_1", displayName: "STM32" }]);
+        devices.select(null);
+
+        await AutoDetect.verifyBoard(() => true);
+
+        expect(serial.connect).not.toHaveBeenCalled();
+    });
+});

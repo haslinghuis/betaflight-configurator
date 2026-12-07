@@ -7055,6 +7055,14 @@
         "message": "<span class=\"message-negative\">Atenció:</span> Encara no hi ha cap VTX que respongui. Trieu el protocol que pronuncia el VTX i l'UART al qual està connectat a continuació i, a continuació, deseu-ho; la resta de configuracions apareixeran un cop el dispositiu respongui.",
         "description": "Message to show when the VTX is not supported in the VTX tab"
     },
+    "vtxMessageNotSupportedPortsTab": {
+        "message": "<span class=\"message-negative\">Atenció:</span> El vostre VTX no està configurat o no és compatible. Per tant, no podeu modificar els valors VTX d'aquí. Això només serà possible si el controlador de vol està unit a la VTX mitjançant algun protocol com Tramp o SmartAudio i està configurat correctament a la pestanya $t(tabPorts.message) si es necessita.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the firmware has no VTX protocol and port settings of its own, so they are set on the Ports tab"
+    },
+    "vtxMessageNotSupportedPortUnreadable": {
+        "message": "<span class=\"message-negative\">Atenció:</span> No respon cap VTX, i el controlador de vol no ha comunicat la configuració del protocol ni del port del VTX. És possible que el microprogramari s'hagi compilat sense compatibilitat amb VTX; si no és el cas, torneu a connectar-vos i torneu a obrir aquesta pestanya.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the vtx_uart setting could not be read on firmware that keeps the VTX port in its own setting"
+    },
     "vtxMessageTableNotConfigured": {
         "message": "<span class=\"message-negative\">Atenció:</span>Heu de configurar i desar PRIMER la taula VTX a la part inferior per poder fer ús dels camps $t(vtxSelectedMode.message).",
         "description": "Message to show when the VTX is not supported in the VTX tab"

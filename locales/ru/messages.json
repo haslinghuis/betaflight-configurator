@@ -204,6 +204,21 @@
     "save": {
         "message": "Сохранить"
     },
+    "saveAndReboot": {
+        "message": "Сохранить и перезагрузить"
+    },
+    "refresh": {
+        "message": "Обновить"
+    },
+    "saveToFile": {
+        "message": "Сохранить в файл"
+    },
+    "loadFromFile": {
+        "message": "Загрузить из файла"
+    },
+    "copyToClipboard": {
+        "message": "Копировать в буфер"
+    },
     "autoConnectEnabled": {
         "message": "Автоматическое подключение: Включено - конфигуратор будет подключаться при обнаружении нового порта"
     },
@@ -339,6 +354,10 @@
     },
     "tabOptions": {
         "message": "Настройки"
+    },
+    "sidebarSettingsMenu": {
+        "message": "Настройки",
+        "description": "Accessible label for the gear button in the sidebar footer that opens the settings menu (Options, Log, dark mode, expert mode)."
     },
     "sidebarToggleDarkMode": {
         "message": " Переключить тёмный / светлый режим",
@@ -613,6 +632,10 @@
     "tabAuxiliary": {
         "message": "Режимы"
     },
+    "logActionOpenWindow": {
+        "message": "Открыть в новом окне",
+        "description": "Opens the activity log in a separate window that can be moved independently of the app."
+    },
     "tabLog": {
         "message": "Лог"
     },
@@ -873,6 +896,10 @@
     "statusbar_connection_time": {
         "message": "Подключение:",
         "description": "Connection time text shown in the status bar"
+    },
+    "statusbar_expand": {
+        "message": "Показать сведения о статусе",
+        "description": "Accessible label for the status bar expand button on the compact phone layout"
     },
     "dfu_erased_kilobytes": {
         "message": "<span class=\"message-positive\">Успешно</span> стёрто $1 kB flash-памяти"
@@ -1194,7 +1221,7 @@
         "message": "GPS"
     },
     "initialSetupGPSHeadHelp": {
-        "message": "Показывает информацию о GPS только если все правильно настроено во вкладках Порты, Конфигурация и GPS",
+        "message": "Отображает информацию о GPS только если все правильно настроено во вкладках Порты, Конфигурация и GPS",
         "description": "Message that pops up to describe the GPS section"
     },
     "initialSetupSonarHead": {

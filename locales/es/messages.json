@@ -470,11 +470,20 @@
     "autotuneBandwidth": {
         "message": "Ancho de banda"
     },
+    "autotuneCrossover": {
+        "message": "Cruce de ganancia"
+    },
     "autotunePhaseMargin": {
         "message": "Margen de fase"
     },
+    "autotuneTargetCrossover": {
+        "message": "Límite de cruce"
+    },
     "autotuneMaxPhaseMargin": {
         "message": "Margen de fase máximo"
+    },
+    "autotunePredictedSensitivity": {
+        "message": "Pico de sens. previsto"
     },
     "autotuneLoopDelay": {
         "message": "Retardo del bucle"
@@ -493,6 +502,9 @@
     },
     "autotuneTargetUnreachable": {
         "message": "$1: este modelo no puede alcanzar $2° de margen de fase (su límite es aproximadamente $3), por lo que se mantiene la ganancia en lugar de estimarla. Elige un objetivo inferior o añade D para aumentar el límite."
+    },
+    "autotuneGainClamped": {
+        "message": "$1: la medición pide un cambio de ganancia de $2×, pero una sola pasada está limitada a $3×. No se alcanza el límite de cruce mostrado: aplica, vuela otro chirp y repite."
     },
     "autotuneSensitivityBinds": {
         "message": "$1: en este caso, la ganancia está limitada por la sensibilidad máxima, no por el margen de fase. El bucle pasa cerca de −1 por encima de la frecuencia de cruce, por lo que la recomendación no alcanza el margen objetivo."
@@ -865,6 +877,21 @@
     "tabSwitchWaitForOperation": {
         "message": "<span class=\"message-negative\">No</span> puedes hacer esto ahora mismo, espere a que la operación actual finalice..."
     },
+    "unsavedChangesTitle": {
+        "message": "Cambios sin guardar"
+    },
+    "unsavedChangesText": {
+        "message": "Esta pestaña tiene cambios que todavía no se han guardado."
+    },
+    "unsavedChangesSave": {
+        "message": "Guardar cambios"
+    },
+    "unsavedChangesLeave": {
+        "message": "Salir sin guardar"
+    },
+    "unsavedChangesStay": {
+        "message": "Permanecer en la pestaña"
+    },
     "tabSwitchUpgradeRequired": {
         "message": "Necesitas <strong>actualizar</strong> tu firmware a la última versión de Betaflight antes de que puedas usar el apartado $1."
     },
@@ -947,6 +974,9 @@
     "dfu_hex_address_errors": {
         "message": "La imagen del firmware contiene direcciones no encontradas en el dispositivo de destino"
     },
+    "dfu_hex_alt_switch_unsupported": {
+        "message": "La imagen de firmware abarca memorias flash entre las que esta aplicación no puede cambiar en este dispositivo"
+    },
     "eeprom_saved_ok": {
         "message": "EEPROM  <span class=\"message-positive\">guardada</span>"
     },
@@ -963,7 +993,7 @@
         "message": "Software"
     },
     "defaultSoftwareText": {
-        "message": "Nuestro visor de registros Blackbox está integrado en esta aplicación. Abre la pestaña <strong>Visor Blackbox</strong> para analizar tus registros de vuelo.<br /><br />Nuestra colección de <a href=\"https://github.com/betaflight/betaflight-tx-lua-scripts/releases\" target=\"_blank\" rel=\"noopener noreferrer\">scripts Lua para emisoras</a> está disponible en GitHub.<br /><br />Puedes descargar el <a href=\"https://github.com/betaflight\" target=\"_blank\" rel=\"noopener noreferrer\">código fuente</a> del firmware y de esta aplicación desde GitHub."
+        "message": "Nuestro visor de registros de Caja Negra está integrado en esta aplicación. Abre la pestaña <strong>Visor de Caja Negra</strong> para analizar tus registros de vuelo.<br /><br />Nuestra colección de <a href=\"https://github.com/betaflight/betaflight-tx-lua-scripts/releases\" target=\"_blank\" rel=\"noopener noreferrer\">scripts Lua para emisoras</a> está disponible en GitHub.<br /><br />Puedes descargar el <a href=\"https://github.com/betaflight\" target=\"_blank\" rel=\"noopener noreferrer\">código fuente</a> del firmware y de esta aplicación desde GitHub."
     },
     "defaultContributingHead": {
         "message": "Contribuir"
@@ -1656,6 +1686,27 @@
     },
     "boardAlignmentWizard-Error-no_gravity": {
         "message": "El acelerómetro no detecta la gravedad. Asegúrate de que el controlador de vuelo esté conectado y no se esté moviendo."
+    },
+    "boardAlignmentWizard-Error-no_pitch_tilt": {
+        "message": "No se ha detectado el movimiento de pitch. Inténtalo de nuevo e inclina más el morro hacia abajo."
+    },
+    "boardAlignmentWizard-Error-no_roll_tilt": {
+        "message": "No se ha detectado el movimiento de roll. Inténtalo de nuevo e inclina más el lado derecho hacia abajo."
+    },
+    "boardAlignmentWizard-Error-gesture_direction_mismatch": {
+        "message": "Uno de los movimientos de inclinación se ha hecho en la dirección incorrecta. Comprueba las direcciones de pitch y roll e inténtalo de nuevo."
+    },
+    "boardAlignmentWizard-StepFlat": {
+        "message": "Plano"
+    },
+    "boardAlignmentWizard-StepPitch": {
+        "message": "Pitch"
+    },
+    "boardAlignmentWizard-StepRoll": {
+        "message": "Roll"
+    },
+    "boardAlignmentWizard-StepYaw": {
+        "message": "Yaw"
     },
     "boardAlignmentWizard-Confirmed": {
         "message": "¡Capturado!"
@@ -2461,6 +2512,26 @@
     "pidTuningPhysicalUnitI": {
         "message": "Tiempo de integración ms",
         "description": "Unit label for I in physical units"
+    },
+    "pidTuningPhysicalUnitIHelp": {
+        "message": "Tiempo de reinicio. Tiempo que tarda I en producir la misma salida que P cuando el error de velocidad angular es constante. Un tiempo menor produce una I más fuerte.",
+        "description": "Help for I in physical units"
+    },
+    "pidTuningPhysicalUnitD": {
+        "message": "anticipación ms",
+        "description": "Unit label for D and D Max in physical units"
+    },
+    "pidTuningPhysicalUnitDHelp": {
+        "message": "Tiempo de anticipación. Tiempo que D se anticipa a la velocidad angular del giro para proporcionar amortiguación. Un tiempo mayor produce más amortiguación.",
+        "description": "Help for D in physical units"
+    },
+    "pidTuningPhysicalUnitF": {
+        "message": "anticipación ms",
+        "description": "Unit label for Feedforward in physical units"
+    },
+    "pidTuningPhysicalUnitFHelp": {
+        "message": "Tiempo de anticipación. Tiempo que la prealimentación adelanta los motores respecto a la palanca. Un tiempo mayor produce una respuesta más rápida a la palanca.",
+        "description": "Help for Feedforward in physical units"
     },
     "pidTuningMaxRateWarning": {
         "message": "<span class=\"message-negative\"><b>Atención:</b></span> tasas muy altas pueden causar desincronizaciones en deceleraciones rápidas."
@@ -3720,6 +3791,15 @@
     "sensorsMagTitle": {
         "message": "Magnetómetro"
     },
+    "sensorsAltitudeDisplayTitle": {
+        "message": "Altitud - {{unit}}"
+    },
+    "sensorsSonarDisplayTitle": {
+        "message": "Sonar - {{unit}}"
+    },
+    "sensorsPitotDisplayTitle": {
+        "message": "Velocidad del aire - {{unit}}"
+    },
     "sensorsAltitudeTitle": {
         "message": "Altitud - metros"
     },
@@ -4460,6 +4540,14 @@
     "ledStripBlinkAlwaysOverlay": {
         "message": "Parpadear siempre"
     },
+    "ledStripThrottleHue": {
+        "message": "Tono según acelerador",
+        "description": "Label of throttle hue modifier switch on LED Strip tab"
+    },
+    "ledStripThrottleHueChannel": {
+        "message": "Canal del tono según acelerador",
+        "description": "Accessible label for the aux-channel select next to the throttle hue switch"
+    },
     "ledStripRainbowOverlay": {
         "message": "Arcoiris",
         "description": "Label of rainbow effect switch on LED Strip tab"
@@ -5037,6 +5125,10 @@
     "failsafeChannelFallbackSettingsTitle": {
         "message": "Etapa 1 - Ajustes de Seguridad del Canal"
     },
+    "failsafeChannelServoBadge": {
+        "message": "Servo {{servo}} {{min}}–{{max}}",
+        "description": "Badge on a failsafe channel that a servo forwards, with the servo's output range in µs"
+    },
     "failsafeChannelFallbackSettingsValueAuto": {
         "message": "Auto",
         "description": "Text for Auto option"
@@ -5578,6 +5670,10 @@
     "osdSetupFontTypeImpactMini": {
         "message": "Impacto Mini",
         "description": "Font Impact Mini"
+    },
+    "osdSetupFontTypeFBSmallOne": {
+        "message": "FB Pequeña",
+        "description": "First small font for FB OSD"
     },
     "osdSetupVideoFormatTitle": {
         "message": "Formato de Video"
@@ -6932,6 +7028,9 @@
     "osdButtonSaved": {
         "message": "Guardado"
     },
+    "osdPitotAirSpeed": {
+        "message": "Velocidad del aire"
+    },
     "vtxHelp": {
         "message": "Aquí puedes configurar los valores de tu transmisor de vídeo (VTX). Puedes ver y cambiar los valores de transmisión, incluidas las tablas VTX, si el controlador de vuelo y el VTX lo permiten.<br>Para configurar tu VTX sigue estos pasos:<br>1. Ve a <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://betaflight.com/docs/wiki/guides/current/VTX#vtx-tables\">esta</a> página;<br>2. Busca y descarga el archivo de configuración VTX adecuado para tu país y tu modelo de VTX;<br>3. Haz clic en '$t(loadFromFile.message)' abajo, selecciona el archivo de configuración VTX y cárgalo;<br>4. Comprueba que los ajustes sean correctos;<br>5. Haz clic en '$t(save.message)' para guardar los ajustes VTX en el controlador de vuelo.<br>6. Opcionalmente, haz clic en '$t(vtxButtonSaveLua.message)' para guardar un archivo de configuración Lua que puedes usar con los scripts Lua de Betaflight (más información <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://github.com/betaflight/betaflight-tx-lua-scripts/\">aquí</a>.)",
         "description": "Introduction message in the VTX tab"
@@ -6943,6 +7042,10 @@
     "vtxMessageTableNotConfigured": {
         "message": "<span class=\"message-negative\">Atención:</span> Necesitas configurar y guardar PRIMERO la Tabla VTX de abajo antes de que puedas hacer uso de los campos de $t(vtxSelectedMode.message).",
         "description": "Message to show when the VTX is not supported in the VTX tab"
+    },
+    "vtxMessageFactoryBandsNotSupported": {
+        "message": "<span class=\"message-negative\">Atención:</span> El tipo de VTX seleccionado no admite el ajuste 'factory' para las bandas, pero algunas de tus bandas lo tienen. Haz clic en '$t(save.message)' para corregirlo.",
+        "description": "Message to show when the configured VTX type does not support factory bands, but one or more of the configured bands are of this type"
     },
     "vtxMessageVerifyTable": {
         "message": "<span class=\"message-negative\">Atención:</span> Los valores de la tabla VTX se han cargado, pero todavía no se han guardado en el controlador de vuelo. Debes comprobar y modificar los valores para asegurarte de que son válidos y legales en tu país y después pulsar el botón $t(save.message) para guardarlos en el controlador de vuelo.",
@@ -7358,11 +7461,20 @@
     "magCalibrationLegacyStarting": {
         "message": "Iniciando..."
     },
+    "magCalibrationLegacyCountdown": {
+        "message": "Calibrando... {{seconds}}s"
+    },
     "magCalibrationCheck": {
         "message": "Comprobar"
     },
     "magCalibrationCheckTitle": {
         "message": "Comprobando calibración"
+    },
+    "magCalibrationCheckInstruction": {
+        "message": "Confirma la orientación y la calibración del magnetómetro. Coloca la aeronave nivelada respecto al horizonte, apunta el morro hacia un punto conocido de la brújula (puedes usar un teléfono para saber dónde está el norte) y comprueba que aparecen nuevos puntos en la posición esperada de la vista 3D. Los valores de intensidad de campo de cada eje y la esfericidad de los puntos indican la precisión de la calibración. Si los puntos aparecen en lugares completamente erróneos, es probable que la orientación del magnetómetro sea incorrecta."
+    },
+    "magCalibrationCalValues": {
+        "message": "Valores de calibración"
     },
     "magCalibrationSaveValues": {
         "message": "Guardar valores"
@@ -7372,6 +7484,18 @@
     },
     "magCalibrationSaveError": {
         "message": "Error al guardar los valores de calibración"
+    },
+    "magCalibrationFull": {
+        "message": "Calibrar y detectar alineación"
+    },
+    "magCalibrationFullDesc": {
+        "message": "Gira la aeronave en todas las direcciones para calibrar el sensor y detectar automáticamente su orientación de montaje."
+    },
+    "magCalibrationFullTitle": {
+        "message": "Calibrar y detectar alineación"
+    },
+    "magCalibrationFullInstruction": {
+        "message": "Sigue los pasos indicados abajo, manteniendo la aeronave estable durante cada giro completo. El número de zonas aumenta al alcanzar nuevos ángulos: intenta cubrir las 20."
     },
     "magCalibrationFullStepCounter": {
         "message": "Paso {{n}} de {{total}}"
@@ -7445,6 +7569,9 @@
     "magCalibrationManualLocationTitle": {
         "message": "Se necesita la ubicación para la calibración"
     },
+    "magCalibrationManualLocationPrompt": {
+        "message": "Introduce manualmente la latitud y la longitud eligiéndolas en Google Maps. Tu dron no tiene posición GPS y tu dispositivo no ha podido proporcionar datos de ubicación. La ubicación es necesaria para calibrar el magnetómetro."
+    },
     "magCalibrationManualLocationPlaceholder": {
         "message": "p. ej. 63.728263, -68.446117"
     },
@@ -7465,6 +7592,12 @@
     },
     "magCalibrationFullApplied": {
         "message": "Calibración aplicada y guardada"
+    },
+    "magVizPointCloud": {
+        "message": "Nube de puntos"
+    },
+    "magVizHeatmap": {
+        "message": "Mapa de calor de vóxeles"
     },
     "magVizProjection": {
         "message": "Proyección Triple"
@@ -7534,6 +7667,15 @@
     },
     "onboardLoggingSerialPort": {
         "message": "Puerto serie"
+    },
+    "onboardLoggingSerialPortHelp": {
+        "message": "UART utilizada cuando el dispositivo de registro es serie. A partir de la API 1.49 se configura en la propia Caja Negra; la pestaña Puertos solo la muestra."
+    },
+    "onboardLoggingSerialBaud": {
+        "message": "Velocidad en baudios del puerto serie"
+    },
+    "onboardLoggingSerialBaudHelp": {
+        "message": "Velocidad en baudios del puerto serie de registro."
     },
     "onboardLoggingRateOfLogging": {
         "message": "Frecuencia de muestreo"
@@ -7814,6 +7956,14 @@
         "message": "Cargar copia de seguridad",
         "description": "Button to load backup from the file"
     },
+    "presetsVirtualModeCliUnsupported": {
+        "message": "Las acciones de aplicar preajustes y de copia de seguridad requieren la CLI, que no está disponible en modo virtual.",
+        "description": "Warning shown when a presets CLI action is attempted in Virtual Mode"
+    },
+    "mspCliFirmwareTooOld": {
+        "message": "Esta acción requiere el firmware Betaflight {{required}} o posterior (actualmente conectado a {{current}}). Actualiza el firmware de tu controlador de vuelo antes de continuar.",
+        "description": "Warning shown when an MSP CLI action is attempted on firmware that does not support MSP CLI"
+    },
     "firmwareFlasherRestoreBackup": {
         "message": "Restaurar copia de seguridad",
         "description": "Button to restore pre-flash backup from flasher tab"
@@ -8005,6 +8155,9 @@
     "firmwareFlasherOptionLabelVerifiedPartner": {
         "message": "✅ Soportada por Betaflight"
     },
+    "firmwareFlasherOptionLabelVendorCommunity": {
+        "message": "⚠️ Con soporte del fabricante"
+    },
     "firmwareFlasherOptionLabelLegacy": {
         "message": "Antiguo"
     },
@@ -8139,6 +8292,13 @@
     },
     "osdDescElementNavMap": {
         "message": "Minimapa que muestra el punto de inicio, el plan de vuelo y la trayectoria recorrida"
+    },
+    "osdTextElementPosHoldReady": {
+        "message": "Mantener posición preparado",
+        "description": "One of the elements of the OSD"
+    },
+    "osdDescElementPosHoldReady": {
+        "message": "Muestra si se cumplen actualmente las condiciones para activar Mantener posición, antes de accionar el interruptor del modo"
     },
     "osdSetupPreviewCheckRulers": {
         "message": "Reglas",
@@ -8433,6 +8593,9 @@
     "deleteAccountDescription": {
         "message": "Elimina permanentemente tu cuenta de Betaflight, incluidos tu perfil, claves de acceso, tokens de inicio de sesión y copias de seguridad en la nube. Esta acción no se puede deshacer."
     },
+    "deleteAccountTypeEmail": {
+        "message": "Escribe tu dirección de correo electrónico para confirmar"
+    },
     "actionDeleteAccount": {
         "message": "Eliminar cuenta"
     },
@@ -8521,6 +8684,9 @@
     },
     "preflightWmoFog": {
         "message": "Niebla"
+    },
+    "preflightWmoRimeFog": {
+        "message": "Niebla con depósito de escarcha"
     },
     "preflightWmoLightDrizzle": {
         "message": "Llovizna ligera"
@@ -8834,6 +9000,24 @@
     "preflightRainProb": {
         "message": "Lluvia %"
     },
+    "displayUnitsHelp": {
+        "message": "Controla las unidades mostradas en la aplicación y en el Plan de vuelo. Los ajustes del controlador de vuelo y las unidades del OSD se configuran por separado."
+    },
+    "displayUnits": {
+        "message": "Unidades de visualización"
+    },
+    "displayUnitsMetric": {
+        "message": "Métrico"
+    },
+    "displayUnitsBritish": {
+        "message": "Británico"
+    },
+    "displayUnitsImperial": {
+        "message": "Imperial"
+    },
+    "preflightWindUnitDynamic": {
+        "message": "Velocidad del viento en {{unit}}. Altitudes sobre el nivel del suelo (AGL)."
+    },
     "preflightWindUnit": {
         "message": "Velocidad del viento en m/s. Altitudes sobre el nivel del suelo (AGL)."
     },
@@ -8879,8 +9063,26 @@
     "preflightMagInclination": {
         "message": "Inclinación magnética"
     },
+    "preflightGNSSPlanner": {
+        "message": "Herramienta de planificación de satélites GNSS"
+    },
     "preflightAirspace": {
         "message": "Espacio aéreo y zonas de exclusión aérea"
+    },
+    "preflightAirspaceNote": {
+        "message": "Comprueba siempre las restricciones locales del espacio aéreo y los NOTAM antes de volar. Las normas varían según el país y la región."
+    },
+    "preflightDroneSafetyMap": {
+        "message": "Mapa de seguridad para drones (Altitude Angel)"
+    },
+    "preflightAirspaceExplorer": {
+        "message": "Carta del espacio aéreo de SkyVector"
+    },
+    "preflightNOTAMs": {
+        "message": "NOTAM de la FAA (EE. UU.)"
+    },
+    "preflightNOTAMsEU": {
+        "message": "NOTAM de EUROCONTROL (UE)"
     },
     "preflightMap": {
         "message": "Mapa de ubicación"
@@ -8990,11 +9192,20 @@
     "preflightNotamProviderFaa": {
         "message": "FAA NOTAM API (EE. UU., clave API requerida)"
     },
+    "preflightNotamProviderOpenaip": {
+        "message": "OpenAIP (espacio aéreo global, requiere clave API)"
+    },
+    "preflightNotamFaaApiKeyLabel": {
+        "message": "Clave API de la FAA (client_id:client_secret)"
+    },
     "preflightNotamOpenAipApiKeyLabel": {
         "message": "Clave API de OpenAIP"
     },
     "preflightNotamRadius": {
         "message": "Radio de búsqueda"
+    },
+    "preflightNotamRadiusUnitNm": {
+        "message": "NM"
     },
     "preflightNotamRadiusUnitKm": {
         "message": "km"
@@ -9026,6 +9237,21 @@
     "preflightNotamExpired": {
         "message": "Caducado"
     },
+    "preflightNotamTypeTfr": {
+        "message": "TFR"
+    },
+    "preflightNotamTypeSua": {
+        "message": "SUA"
+    },
+    "preflightNotamTypeSnow": {
+        "message": "SNOWTAM"
+    },
+    "preflightNotamTypeAsh": {
+        "message": "ASHTAM"
+    },
+    "preflightNotamTypeNotam": {
+        "message": "NOTAM"
+    },
     "preflightNotamAltFrom": {
         "message": "Inferior"
     },
@@ -9047,6 +9273,9 @@
     "pidTuningWingSterm": {
         "message": "Término S"
     },
+    "pidTuningWingSPA": {
+        "message": "SPA"
+    },
     "pidTuningWingSpaMode": {
         "message": "Modo"
     },
@@ -9055,6 +9284,9 @@
     },
     "pidTuningWingSpaCenter": {
         "message": "Centro"
+    },
+    "pidTuningWingSpaCenterHelp": {
+        "message": "Consigna de RPY a la que los PID se reducen al 50% (atenuación de PID por consigna)"
     },
     "pidTuningWingSpaWidth": {
         "message": "Anchura"
@@ -9067,6 +9299,9 @@
     },
     "pidTuningWingSpaModeIFreeze": {
         "message": "CONGELAR I"
+    },
+    "pidTuningWingSpaModeI": {
+        "message": "I"
     },
     "pidTuningWingSpaModePID": {
         "message": "PID"
@@ -9095,8 +9330,140 @@
     "pidTuningWingTpaCurveType": {
         "message": "Tipo de curva"
     },
+    "pidTuningWingTpaCurveTypeHelp": {
+        "message": "La hiperbólica se suele usar en alas. La clásica es para multirrotores y utiliza el TPA estándar."
+    },
+    "pidTuningWingTpaCurveClassic": {
+        "message": "Clásica"
+    },
+    "pidTuningWingTpaCurveHyperbolic": {
+        "message": "Hiperbólica"
+    },
+    "pidTuningWingTpaCurveHyperbolicRefSpeed": {
+        "message": "Hiperbólica por velocidad de ref."
+    },
+    "pidTuningWingTpaBasicSpeedSettings": {
+        "message": "Configuración básica de velocidad"
+    },
+    "pidTuningWingTpaAdvancedSpeedSettings": {
+        "message": "Configuración avanzada de velocidad"
+    },
+    "pidTuningWingTpaPitotSpeedSettings": {
+        "message": "Configuración de velocidad de Pitot"
+    },
+    "pidTuningWingTpaBasicSpeedDelay": {
+        "message": "Retardo"
+    },
+    "pidTuningWingTpaBasicSpeedDelayHelp": {
+        "message": "Retardo de la estimación de velocidad del aire a partir del acelerador, en milisegundos (tiempo en alcanzar el 50% de la velocidad terminal en vuelo horizontal con el acelerador al máximo"
+    },
+    "pidTuningWingTpaBasicSpeedGravity": {
+        "message": "Gravedad"
+    },
+    "pidTuningWingTpaBasicSpeedGravityHelp": {
+        "message": "Efecto de la gravedad en la estimación de la velocidad del aire, en porcentaje"
+    },
+    "pidTuningWingTpaAdvSpeedPropPitch": {
+        "message": "Paso de hélice"
+    },
+    "pidTuningWingTpaAdvSpeedPropPitchHelp": {
+        "message": "Paso de hélice en pulgadas * 100"
+    },
+    "pidTuningWingTpaAdvSpeedMass": {
+        "message": "Masa de la aeronave"
+    },
+    "pidTuningWingTpaAdvSpeedMassHelp": {
+        "message": "Masa de la aeronave en gramos"
+    },
+    "pidTuningWingTpaAdvSpeedDragK": {
+        "message": "K de resistencia"
+    },
+    "pidTuningWingTpaAdvSpeedDragKHelp": {
+        "message": "Coeficiente de resistencia de la aeronave"
+    },
+    "pidTuningWingTpaAdvSpeedThrust": {
+        "message": "Empuje"
+    },
+    "pidTuningWingTpaAdvSpeedThrustHelp": {
+        "message": "Empuje estático en gramos"
+    },
+    "pidTuningWingTpaAdvSpeedMaxVoltage": {
+        "message": "Voltaje máximo de batería"
+    },
+    "pidTuningWingTpaAdvSpeedMaxVoltageHelp": {
+        "message": "Voltaje máximo teórico *100. Se utiliza para escalar el acelerador con el voltaje en la estimación de la velocidad del aire"
+    },
+    "pidTuningWingTpaAdvSpeedMotorKv": {
+        "message": "KV del motor"
+    },
+    "pidTuningWingTpaAdvSpeedMotorKvHelp": {
+        "message": "KV del motor. Cambia este valor en la pestaña Motores."
+    },
+    "pidTuningWingTpaAdvSpeedPitchOffset": {
+        "message": "Offset de pitch"
+    },
+    "pidTuningWingTpaAdvSpeedPitchOffsetHelp": {
+        "message": "Offset de pitch en grados*10 para la estimación de la velocidad de la aeronave"
+    },
+    "pidTuningWingTpaMaxPitotSpeed": {
+        "message": "Velocidad máxima del aire por Pitot"
+    },
+    "pidTuningWingTpaMaxPitotSpeedHelp": {
+        "message": "Velocidad máxima del aire del avión según el sensor Pitot"
+    },
+    "pidTuningWingTpaAdvSpeedCurveSettings": {
+        "message": "Ajustes de la curva hiperbólica"
+    },
+    "pidTuningWingTpaAdvSpeedCurveStallSpeed": {
+        "message": "Velocidad de pérdida, %"
+    },
+    "pidTuningWingTpaAdvSpeedCurveStallSpeedHelp": {
+        "message": "Velocidad a la que los PID deben estar al máximo (velocidad de pérdida), %"
+    },
+    "pidTuningWingTpaAdvSpeedCurvePidThr0": {
+        "message": "PID a velocidad de pérdida"
+    },
+    "pidTuningWingTpaAdvSpeedCurvePidThr0Help": {
+        "message": "Multiplicador de los PID a velocidad de pérdida"
+    },
+    "pidTuningWingTpaAdvSpeedCurvePidThr100": {
+        "message": "PID a velocidad máxima"
+    },
+    "pidTuningWingTpaAdvSpeedCurvePidThr100Help": {
+        "message": "Multiplicador de los PID a velocidad máxima"
+    },
     "pidTuningWingTpaAdvSpeedCurveExpo": {
         "message": "Expo"
+    },
+    "pidTuningWingTpaAdvSpeedCurveExpoHelp": {
+        "message": "Con qué rapidez hacen la transición los PID al aumentar la velocidad"
+    },
+    "pidTuningWingTpaAdvSpeedCurveDetails": {
+        "message": "Gráfico de curvas hiperbólicas"
+    },
+    "pidTuningWingTpaClassicCurvesCaution": {
+        "message": "La curva clásica no se recomienda para alas. Aplica la tasa y el punto de quiebre del TPA de multirrotores a la velocidad del aire estimada en lugar de al acelerador."
+    },
+    "pidTuningWingMiscSettings": {
+        "message": "Ajustes varios"
+    },
+    "pidTuningWingMiscYawType": {
+        "message": "Tipo de yaw"
+    },
+    "pidTuningWingMiscYawTypeHelp": {
+        "message": "Tipo de yaw (timón o empuje diferencial)"
+    },
+    "pidTuningWingYawTypeRudder": {
+        "message": "Timón"
+    },
+    "pidTuningWingYawTypeDiffThrust": {
+        "message": "Empuje dif."
+    },
+    "pidTuningWingMiscPitchOffset": {
+        "message": "Desplazamiento de pitch"
+    },
+    "pidTuningWingMiscPitchOffsetHelp": {
+        "message": "Desplazamiento de pitch para los modos de ángulo, en decigrados. Los valores positivos inclinan el ala hacia abajo"
     },
     "speedCurvesReferenceSpeed": {
         "message": "Velocidad de referencia"

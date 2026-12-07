@@ -536,7 +536,7 @@
         "message": "Guadagni applicati e salvati."
     },
     "autotuneApplyConfirmText": {
-        "message": "Applicando, i cursori di tuning vengono scritti sulla centralina di volo e salvati nella memoria EEPROM. I guadagni consigliati possono rendere instabile il velivolo al primo armamento, quindi preparati a disarmare immediatamente durante il primo test."
+        "message": "Applicando, i cursori di tuning vengono scritti sul controllore di volo e salvati nella memoria EEPROM. I guadagni consigliati possono rendere instabile il velivolo al primo armamento, quindi preparati a disarmare immediatamente durante il primo test."
     },
     "autotuneApplyConfirmTitle": {
         "message": "Applicare i guadagni consigliati?"
@@ -1368,7 +1368,7 @@
         "message": "Cloud Build"
     },
     "initialSetupNoBuildInfo": {
-        "message": "Nessuna informazione per la build disponibile"
+        "message": "Nessuna informazione disponibile"
     },
     "initialSetupNotOnline": {
         "message": "Server non disponibile"
@@ -3257,10 +3257,10 @@
         "message": "Fix 3D:"
     },
     "gpsFixTrue": {
-        "message": "Vero"
+        "message": "Attivo"
     },
     "gpsFixFalse": {
-        "message": "Falso"
+        "message": "Negativo"
     },
     "gpsPositionUnit": {
         "message": "gradi",
@@ -3802,6 +3802,15 @@
     },
     "sensorsMagTitle": {
         "message": "Magnetometro"
+    },
+    "sensorsAltitudeDisplayTitle": {
+        "message": "Altitudine - {{unit}}"
+    },
+    "sensorsSonarDisplayTitle": {
+        "message": "Sonar - {{unit}}"
+    },
+    "sensorsPitotDisplayTitle": {
+        "message": "Velocità Aerea - {{unit}}"
     },
     "sensorsAltitudeTitle": {
         "message": "Altitudine - metri"
@@ -5302,7 +5311,7 @@
         "message": "Sensore ESC"
     },
     "powerBatteryCurrentMeterSource": {
-        "message": "Sorgente Monitor della Corrente"
+        "message": "Sorgente del Monitor Corrente"
     },
     "powerBatteryCurrentMeterTypeNone": {
         "message": "Nessuna"
@@ -7042,6 +7051,14 @@
         "message": "<span class=\"message-negative\">Attenzione:</span> Nessuna VTX sta rispondendo. Seleziona qui sotto il protocollo utilizzato dalla VTX e la UART a cui è collegata, quindi salva; le impostazioni rimanenti appariranno quando il dispositivo risponderà.",
         "description": "Message to show when the VTX is not supported in the VTX tab"
     },
+    "vtxMessageNotSupportedPortsTab": {
+        "message": "<span class=\"message-negative\">Attenzione:</span> Il tuo VTX non è configurato o non è supportato. Quindi, non puoi modificare i valori del VTX da qui. Questo sarà possibile solo se il controllore di volo è collegata al VTX tramite un protocollo come Tramp o SmartAudio e, se necessario, è configurata correttamente nella scheda Porte $t(tabPorts.message).",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the firmware has no VTX protocol and port settings of its own, so they are set on the Ports tab"
+    },
+    "vtxMessageNotSupportedPortUnreadable": {
+        "message": "<span class=\"message-negative\">Attenzione:</span> Nessun VTX sta rispondendo e il controllore di volo non ha comunicato il protocollo VTX né le impostazioni della porta. Il firmware potrebbe essere stato compilato senza il supporto VTX. Se invece il supporto è presente, scollega e ricollega, quindi riapri questa scheda.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the vtx_uart setting could not be read on firmware that keeps the VTX port in its own setting"
+    },
     "vtxMessageTableNotConfigured": {
         "message": "<span class=\"message-negative\">Attenzione:</span> È necessario configurare e salvare la tabella VTX in basso prima di poter utilizzare i campi della $t(vtxSelectedMode.message).",
         "description": "Message to show when the VTX is not supported in the VTX tab"
@@ -8596,6 +8613,9 @@
     "deleteAccountDescription": {
         "message": "Elimina definitivamente il tuo account Betaflight inclusi profilo, passkeys, token di accesso e backup cloud. Questo non può essere annullato."
     },
+    "deleteAccountTypeEmail": {
+        "message": "Digita il tuo indirizzo email per confermare"
+    },
     "actionDeleteAccount": {
         "message": "Elimina account"
     },
@@ -8999,6 +9019,24 @@
     },
     "preflightRainProb": {
         "message": "Pioggia %"
+    },
+    "displayUnitsHelp": {
+        "message": "Controlla i display delle app e il piano di volo. Le impostazioni del controllore di volo e le unità OSD sono configurate separatamente."
+    },
+    "displayUnits": {
+        "message": "Visualizza unità"
+    },
+    "displayUnitsMetric": {
+        "message": "Metrico"
+    },
+    "displayUnitsBritish": {
+        "message": "Britannico"
+    },
+    "displayUnitsImperial": {
+        "message": "Imperiale"
+    },
+    "preflightWindUnitDynamic": {
+        "message": "Velocità del vento in {{unit}}. Altitudini al di sopra del livello del suolo (AGL)."
     },
     "preflightWindUnit": {
         "message": "Velocità del vento in m/s. Altitudini al livello del suolo (AGL)."

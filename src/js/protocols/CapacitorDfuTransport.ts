@@ -38,14 +38,15 @@ class CapacitorDfuTransport extends EventTarget implements DfuTransport {
     logHead: string;
     adapter: CapacitorDfu;
     currentDeviceId: string | null;
-    currentPortPath: string | null;
+    /** Path of the open device (as getDevices() lists it), or null when none is open. */
+    connectionId: string | null;
 
     constructor() {
         super();
         this.logHead = "[Capacitor DFU Transport]";
         this.adapter = new CapacitorDfu();
         this.currentDeviceId = null;
-        this.currentPortPath = null;
+        this.connectionId = null;
 
         // Forward device events from the adapter
         this.adapter.addEventListener("addedDevice", (e) => {
@@ -111,7 +112,7 @@ class CapacitorDfuTransport extends EventTarget implements DfuTransport {
     async open(devicePort: CapacitorDfuPort): Promise<void> {
         const nativeDevice = devicePort.port;
         this.currentDeviceId = nativeDevice.deviceId;
-        this.currentPortPath = devicePort.path;
+        this.connectionId = devicePort.path;
         const result = await this.adapter.openDevice(this.currentDeviceId);
 
         if (!result.success) {
@@ -146,7 +147,7 @@ class CapacitorDfuTransport extends EventTarget implements DfuTransport {
             console.warn(`${this.logHead} Error closing device:`, error);
         }
         this.currentDeviceId = null;
-        this.currentPortPath = null;
+        this.connectionId = null;
     }
 
     async reset(): Promise<void> {
@@ -156,10 +157,6 @@ class CapacitorDfuTransport extends EventTarget implements DfuTransport {
         } catch (error) {
             console.warn(`${this.logHead} Error resetting device:`, error);
         }
-    }
-
-    getConnectedDevice(): string | null {
-        return this.currentPortPath;
     }
 
     // ===== Control Transfers =====

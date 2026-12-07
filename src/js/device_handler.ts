@@ -361,10 +361,9 @@ class DeviceHandler {
         let device: ListedAddress | undefined;
         const store = useDevicesStore();
 
-        // Match on the stable connectionId (which every transport sets to the device path on
-        // connect) rather than object identity — getConnectedDevice() returns transport-specific
-        // values (raw handles, strings) that never equal the wrapper objects held in the device
-        // lists. The connection type says which list the device is in.
+        // Match on the connectionId, which every transport sets to the device path on connect.
+        // Do not compare device objects: getConnectedDevice() gives a native handle, not the
+        // object in the device list. The connection type says which list the device is in.
         const protocol = serial.protocol;
         const connectionId = serial.connectionId;
         if (serial.connected && connectionId && protocol && protocol !== "virtual") {
@@ -372,10 +371,10 @@ class DeviceHandler {
             device = store.findDevice(transportAddress) ? transportAddress : undefined;
         }
 
-        if (dfuProtocol.usbDevice) {
-            const connectedPortPath = dfuProtocol.getConnectedDevice();
-            const dfuAddress = connectedPortPath ? listedAddress("usb", connectedPortPath) : undefined;
-            device = dfuAddress && store.findDevice(dfuAddress) ? dfuAddress : undefined;
+        const dfuConnectionId = dfuProtocol.connectionId;
+        if (dfuConnectionId) {
+            const dfuAddress = listedAddress(dfuProtocol.connectionType, dfuConnectionId);
+            device = store.findDevice(dfuAddress) ? dfuAddress : undefined;
         }
 
         return device;

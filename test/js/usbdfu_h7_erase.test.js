@@ -67,9 +67,7 @@ class MockH7Transport extends EventTarget {
     getDevices() {
         return Promise.resolve([{ path: "usb_h7", port: {} }]);
     }
-    getConnectedDevice() {
-        return "usb_h7";
-    }
+    connectionId = "usb_h7";
     open() {
         return Promise.resolve();
     }

@@ -88,7 +88,8 @@ function toError(error: unknown): Error {
 class TauriDfuTransport extends UsbDfuDescriptors implements DfuTransport {
     ports: TauriDfuPort[];
     currentDeviceName: string | null;
-    currentPortPath: string | null;
+    /** Path of the open device (as getDevices() lists it), or null when none is open. */
+    connectionId: string | null;
     deviceMonitorInterval: ReturnType<typeof setInterval> | null;
     deviceCheckInFlight: boolean;
 
@@ -97,7 +98,7 @@ class TauriDfuTransport extends UsbDfuDescriptors implements DfuTransport {
         this.logHead = "[TAURI DFU]";
         this.ports = [];
         this.currentDeviceName = null;
-        this.currentPortPath = null;
+        this.connectionId = null;
         this.deviceMonitorInterval = null;
         this.deviceCheckInFlight = false;
 
@@ -246,7 +247,7 @@ class TauriDfuTransport extends UsbDfuDescriptors implements DfuTransport {
         for (const removed of removedPorts) {
             if (removed.port.deviceName === this.currentDeviceName) {
                 this.currentDeviceName = null;
-                this.currentPortPath = null;
+                this.connectionId = null;
                 this._invalidateDescriptorCache();
             }
             this.dispatchEvent(new CustomEvent("removedDevice", { detail: removed }));
@@ -264,7 +265,7 @@ class TauriDfuTransport extends UsbDfuDescriptors implements DfuTransport {
         await this._invoke("open", { deviceName });
         this._invalidateDescriptorCache();
         this.currentDeviceName = deviceName;
-        this.currentPortPath = devicePort.path;
+        this.connectionId = devicePort.path;
         console.log(`${this.logHead} DFU device opened: ${devicePort.displayName}`);
     }
 
@@ -295,7 +296,7 @@ class TauriDfuTransport extends UsbDfuDescriptors implements DfuTransport {
             console.log(`${this.logHead} DFU device closed`);
         } finally {
             this.currentDeviceName = null;
-            this.currentPortPath = null;
+            this.connectionId = null;
             this._invalidateDescriptorCache();
         }
     }
@@ -306,10 +307,6 @@ class TauriDfuTransport extends UsbDfuDescriptors implements DfuTransport {
         }
         await this._invoke("reset");
         console.log(`${this.logHead} Reset device`);
-    }
-
-    getConnectedDevice(): string | null {
-        return this.currentPortPath;
     }
 
     // ===== Control Transfers =====

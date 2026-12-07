@@ -116,8 +116,8 @@ export interface DfuTransport extends EventTarget {
     getDevices(): Promise<DfuPort[]>;
     requestPermission(): Promise<DfuPort | null>;
     waitForDfuDevice(timeout: number, interval: number): Promise<DfuPort | null>;
-    /** Path of the open device, or null when none is open. */
-    getConnectedDevice(): string | null;
+    /** Path of the open device (as getDevices() lists it), or null when none is open. */
+    readonly connectionId: string | null;
     open(devicePort: DfuPort): Promise<void>;
     close(): Promise<void>;
     claimInterface(interfaceNumber: number): Promise<void>;
@@ -315,10 +315,12 @@ export class UsbDfuProtocol extends EventTarget {
         });
     }
 
-    // Backward-compatible getter: device_handler.ts checks dfuProtocol.usbDevice
-    // to determine if a DFU device is currently connected.
-    get usbDevice(): true | null {
-        return this.transport.getConnectedDevice() ? true : null;
+    /** The device list that the open device is in. */
+    readonly connectionType = "usb";
+
+    /** Path of the open device (as getDevices() lists it), or null when none is open. */
+    get connectionId(): string | null {
+        return this.transport.connectionId;
     }
 
     getDevices(): Promise<DfuPort[]> {
@@ -348,10 +350,6 @@ export class UsbDfuProtocol extends EventTarget {
         }
         // No already-authorized DFU device found within timeout: caller must ask user
         throw new DFUAuthRequiredError();
-    }
-
-    getConnectedDevice(): string | null {
-        return this.transport.getConnectedDevice();
     }
 
     async connect(

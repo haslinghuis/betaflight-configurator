@@ -67,6 +67,12 @@ function webUsb(): WebUsbApi | undefined {
     return (navigator as (Navigator & { usb?: WebUsbApi }) | undefined)?.usb;
 }
 
+/** The path of a device in the device list. The open device reports the same path. */
+function portPath(device: WebUsbDevice): string {
+    const identifier = device.serialNumber ?? `${device.vendorId}_${device.productId}`;
+    return `usb_${identifier}`;
+}
+
 /**
  * WebUSB transport for DFU protocol.
  * Wraps the browser's navigator.usb API to provide USB device access.
@@ -119,9 +125,8 @@ class WebUsbDfuTransport extends UsbDfuDescriptors implements DfuTransport {
     }
 
     createPort(device: WebUsbDevice): WebUsbDfuPort {
-        const identifier = device.serialNumber ?? `${device.vendorId}_${device.productId}`;
         return {
-            path: `usb_${identifier}`,
+            path: portPath(device),
             displayName: `Betaflight ${device.productName}`,
             vendorId: device.vendorId,
             productId: device.productId,
@@ -249,12 +254,9 @@ class WebUsbDfuTransport extends UsbDfuDescriptors implements DfuTransport {
         }
     }
 
-    getConnectedDevice(): string | null {
-        if (!this.usbDevice) {
-            return null;
-        }
-        const identifier = this.usbDevice.serialNumber ?? `${this.usbDevice.vendorId}_${this.usbDevice.productId}`;
-        return `usb_${identifier}`;
+    /** Path of the open device (as getDevices() lists it), or null when none is open. */
+    get connectionId(): string | null {
+        return this.usbDevice ? portPath(this.usbDevice) : null;
     }
 
     // ===== Control Transfers =====

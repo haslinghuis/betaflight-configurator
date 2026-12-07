@@ -204,7 +204,7 @@ describe("TauriDfuTransport hotplug", () => {
         handlers.dfu_list_devices = () => [];
         await transport._checkDeviceChanges();
 
-        expect(transport.getConnectedDevice()).toBeNull();
+        expect(transport.connectionId).toBeNull();
     });
 
     it("reports a board that re-enumerated under the same serial as removed and added, and forgets the open handle", async () => {
@@ -220,7 +220,7 @@ describe("TauriDfuTransport hotplug", () => {
         await transport._checkDeviceChanges();
 
         expect(events).toEqual(["removed usb_STM32SERIAL", "added usb_STM32SERIAL"]);
-        expect(transport.getConnectedDevice()).toBeNull();
+        expect(transport.connectionId).toBeNull();
     });
 
     it("polls on its own once constructed", async () => {
@@ -265,7 +265,7 @@ describe("TauriDfuTransport device lifecycle", () => {
         const transport = await makeOpenTransport();
 
         expect(argsFor("dfu_open")).toEqual({ deviceName: "001:12" });
-        expect(transport.getConnectedDevice()).toBe("usb_STM32SERIAL");
+        expect(transport.connectionId).toBe("usb_STM32SERIAL");
     });
 
     it("raises a SecurityError when the OS refuses access, which usbdfu turns into the udev notice", async () => {
@@ -279,7 +279,7 @@ describe("TauriDfuTransport device lifecycle", () => {
         expect(error).toBeInstanceOf(Error);
         expect((error as Error).name).toBe("SecurityError");
         expect((error as Error).message).toBe("Permission denied (os error 13)");
-        expect(transport.getConnectedDevice()).toBeNull();
+        expect(transport.connectionId).toBeNull();
     });
 
     it("keeps 'busy' in a failed claim's message, which usbdfu retries on", async () => {
@@ -322,7 +322,7 @@ describe("TauriDfuTransport device lifecycle", () => {
 
         await expect(transport.close()).rejects.toThrow("close failed");
 
-        expect(transport.getConnectedDevice()).toBeNull();
+        expect(transport.connectionId).toBeNull();
     });
 
     it("resets only an open device", async () => {

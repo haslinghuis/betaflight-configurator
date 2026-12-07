@@ -106,7 +106,7 @@ describe("CapacitorDfuTransport lifecycle", () => {
         await transport.open(PORT);
 
         expect(adapter.openDevice).toHaveBeenCalledWith("1155:57105:1003");
-        expect(transport.getConnectedDevice()).toBe("usb_3276");
+        expect(transport.connectionId).toBe("usb_3276");
     });
 
     it("throws when the device does not open", async () => {
@@ -131,7 +131,7 @@ describe("CapacitorDfuTransport lifecycle", () => {
         await expect(transport.reset()).resolves.toBeUndefined();
         await expect(transport.close()).resolves.toBeUndefined();
 
-        expect(transport.getConnectedDevice()).toBeNull();
+        expect(transport.connectionId).toBeNull();
         expect(transport.currentDeviceId).toBeNull();
     });
 });

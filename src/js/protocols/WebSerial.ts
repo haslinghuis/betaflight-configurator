@@ -139,8 +139,8 @@ class WebSerial extends EventTarget {
     closeRequested: boolean;
     transmitting: boolean;
     connectionInfo: WebSerialPortInfo | null;
-    // Unset until the first connect; disconnect() resets it to false, not null.
-    connectionId?: string | false;
+    // The path of the connected port; null when not connected.
+    connectionId: string | null;
 
     bitrate: number;
     bytesSent: number;
@@ -160,6 +160,7 @@ class WebSerial extends EventTarget {
         super();
 
         this.connected = false;
+        this.connectionId = null;
         this.openRequested = false;
         this.openCanceled = false;
         this.closeRequested = false;
@@ -476,7 +477,7 @@ class WebSerial extends EventTarget {
                 `${logHead} Connection with ID: ${this.connectionId} closed, Sent: ${this.bytesSent} bytes, Received: ${this.bytesReceived} bytes`,
             );
 
-            this.connectionId = false;
+            this.connectionId = null;
             this.bitrate = 0;
             this.connectionInfo = null; // Reset connectionInfo
             this.closeRequested = false;
@@ -557,7 +558,7 @@ class WebSerial extends EventTarget {
 
         this.closeRequested = false;
         this.connectionInfo = null;
-        this.connectionId = false;
+        this.connectionId = null;
     }
 
     checkIsNeedBatchWrite(): boolean {

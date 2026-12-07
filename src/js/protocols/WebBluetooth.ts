@@ -112,8 +112,8 @@ class WebBluetooth extends EventTarget {
     logHead: string;
     bluetooth: BluetoothApi | undefined;
     bt11_crc_corruption_logged: boolean;
-    /** Unset until the first connect; a teardown resets it to false, not null. */
-    connectionId?: string | false;
+    /** The path of the connected device; null when not connected. */
+    connectionId: string | null;
     /** Serialises writes; send() chains each write onto it. */
     writeQueue: Promise<void> = Promise.resolve();
     server: BleServer | undefined;
@@ -128,6 +128,7 @@ class WebBluetooth extends EventTarget {
         super();
 
         this.connected = false;
+        this.connectionId = null;
         this.openRequested = false;
         this.openCanceled = false;
         this.closeRequested = false;
@@ -557,7 +558,7 @@ class WebBluetooth extends EventTarget {
                 `${this.logHead} Connection with ID: ${this.connectionId} closed, Sent: ${this.bytesSent} bytes, Received: ${this.bytesReceived} bytes`,
             );
 
-            this.connectionId = false;
+            this.connectionId = null;
             this.bitrate = 0;
             this.dispatchEvent(new CustomEvent<boolean>("disconnect", { detail: true }));
             // Report success explicitly — WebSerial/TauriSerial/VirtualSerial all return

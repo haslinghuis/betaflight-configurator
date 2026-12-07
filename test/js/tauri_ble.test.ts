@@ -123,6 +123,7 @@ describe("TauriBle.connect", () => {
         const ble = new TauriBle();
         await ble.getDevices();
         const connects = eventDetails(ble, "connect");
+        expect(ble.connectionId).toBeNull();
 
         expect(await ble.connect("bluetooth_uuid-1")).toBe(true);
 
@@ -189,7 +190,7 @@ describe("TauriBle.disconnect", () => {
         expect(await ble.disconnect()).toBe(true);
 
         expect(ble.connected).toBe(false);
-        expect(ble.connectionId).toBe(false);
+        expect(ble.connectionId).toBeNull();
         expect(ble.getConnectedDevice()).toBeNull();
         expect(disconnects).toEqual([true]);
     });

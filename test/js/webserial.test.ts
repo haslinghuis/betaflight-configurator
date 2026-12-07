@@ -197,6 +197,7 @@ describe("WebSerial stable device identity", () => {
         const portB = makeFakePort();
         ws.ports = [ws.createPort(portA), ws.createPort(portB)];
         const pathB = ws.ports[1].path;
+        expect(ws.connectionId).toBeNull();
 
         const ok = await ws.connect(pathB, { baudRate: 115200 });
 
@@ -207,6 +208,7 @@ describe("WebSerial stable device identity", () => {
         expect(portA.open).not.toHaveBeenCalled();
 
         await ws.disconnect();
+        expect(ws.connectionId).toBeNull();
     });
 
     it("releases the reader lock when the read loop ends", async () => {

@@ -23,7 +23,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const serial = vi.hoisted(() => ({
     connected: false,
-    connectionId: false,
+    connectionId: null,
     connect: vi.fn(),
     disconnect: vi.fn(async () => true),
     addEventListener: vi.fn(),

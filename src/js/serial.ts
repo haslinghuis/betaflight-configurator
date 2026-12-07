@@ -97,8 +97,8 @@ type ListedDevice = SerialDevice | VirtualDevice;
 export interface SerialProtocol extends EventTarget {
     /** Unset on Android when the native plugin is missing: the constructor returns early. */
     connected?: boolean;
-    /** The path the transport is connected to; false or null when it is not connected. */
-    connectionId?: string | false | null;
+    /** The path the transport is connected to; null when it is not connected. */
+    connectionId?: string | null;
     /** Traffic counters, read by port_usage. */
     bitrate?: number;
     bytesSent?: number;
@@ -538,7 +538,7 @@ class Serial extends EventTarget {
      * so it matches the device's entry in the device lists.
      */
     get connectionId(): string | null {
-        return this._protocol?.connectionId || null;
+        return this._protocol?.connectionId ?? null;
     }
 
     /**

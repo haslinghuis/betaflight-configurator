@@ -217,6 +217,7 @@ describe("WebBluetooth stable device identity", () => {
         bt.getServices = vi.fn(async () => undefined);
         bt.getCharacteristics = vi.fn(async () => undefined);
         bt.startNotifications = vi.fn(async () => undefined);
+        expect(bt.connectionId).toBeNull();
 
         await bt.connect(pathB, { baudRate: 115200 });
 

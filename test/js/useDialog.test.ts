@@ -61,6 +61,12 @@ describe("useDialog", () => {
             });
         });
 
+        it("keeps the translated defaults when a label is passed as undefined", () => {
+            dialog.openYesNo("Title", "Body", null, null, { yesText: undefined, noText: undefined });
+
+            expect(store.activeDialog?.props).toMatchObject({ yesText: "i18n:yes", noText: "i18n:no" });
+        });
+
         it("passes custom labels and destructive through", () => {
             dialog.openYesNo("Title", "Body", null, null, { yesText: "Save", noText: "Back", destructive: true });
 

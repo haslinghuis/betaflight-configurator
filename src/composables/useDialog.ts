@@ -78,9 +78,10 @@ export function useDialog() {
             {
                 title,
                 text,
+                ...options,
+                // After the spread, so an explicit undefined label still gets the translated default.
                 yesText: options.yesText || i18n.getMessage("yes"),
                 noText: options.noText || i18n.getMessage("no"),
-                ...options,
             },
             {
                 yes: () => {
@@ -105,8 +106,8 @@ export function useDialog() {
             {
                 title,
                 text,
-                confirmText: options.confirmText || i18n.getMessage("OK"),
                 ...options,
+                confirmText: options.confirmText || i18n.getMessage("OK"),
             },
             {
                 confirm: () => {
@@ -125,8 +126,8 @@ export function useDialog() {
             {
                 title,
                 showCancel: !!onCancel,
-                cancelText: options.cancelText || i18n.getMessage("cancel"),
                 ...options,
+                cancelText: options.cancelText || i18n.getMessage("cancel"),
             },
             {
                 cancel: () => {

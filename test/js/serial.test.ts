@@ -56,8 +56,16 @@ vi.mock("../../src/js/protocols/TauriBle", () => ({ default: stub("TauriBle") })
 let serial: typeof import("../../src/js/serial").serial;
 type SerialProtocol = import("../../src/js/serial").SerialProtocol;
 
-/** The class name of the transport a path routes to, or undefined for a missing slot. */
-const slot = (path: string): string | undefined => serial.selectProtocol(path)?.constructor.name;
+type ConnectableAddress = import("../../src/js/device_address").ConnectableAddress;
+
+/** A manual target, as the device store resolves it. */
+const manual = (target: string): ConnectableAddress => ({ type: "manual", target });
+const listedSerial = (id: string): ConnectableAddress => ({ type: "serial", id });
+const listedBle = (id: string): ConnectableAddress => ({ type: "bluetooth", id });
+const VIRTUAL: ConnectableAddress = { type: "virtual", apiVersion: "1.46.0" };
+
+/** The class name of the transport an address routes to, or undefined for a missing slot. */
+const slot = (address: ConnectableAddress): string | undefined => serial.selectProtocol(address)?.constructor.name;
 
 /**
  * Rebuilds the serial singleton on the given Tauri platform. It builds its slot table at
@@ -80,35 +88,54 @@ describe("serial.selectProtocol — Tauri transport routing", () => {
     usePlatform();
 
     it("routes wss:// to the WebSocket protocol, not raw TCP", () => {
-        expect(slot("wss://example.com:5761")).toBe("Websocket");
+        expect(slot(manual("wss://example.com:5761"))).toBe("Websocket");
     });
 
     it("routes ws:// to the WebSocket protocol", () => {
-        expect(slot("ws://10.1.1.208:5761")).toBe("Websocket");
+        expect(slot(manual("ws://10.1.1.208:5761"))).toBe("Websocket");
     });
 
     it("routes an mDNS host name that contains an underscore to the WebSocket protocol", () => {
-        expect(slot("ws://elrs_rx.local")).toBe("Websocket");
-        expect(slot("ws://elrs_rx.local:81/serial")).toBe("Websocket");
+        expect(slot(manual("ws://elrs_rx.local"))).toBe("Websocket");
+        expect(slot(manual("ws://elrs_rx.local:81/serial"))).toBe("Websocket");
     });
 
     it("routes a bracketed IPv6 host to the WebSocket protocol", () => {
-        expect(slot("ws://[fe80::1]")).toBe("Websocket");
-        expect(slot("ws://[fe80::1]:81/serial")).toBe("Websocket");
+        expect(slot(manual("ws://[fe80::1]"))).toBe("Websocket");
+        expect(slot(manual("ws://[fe80::1]:81/serial"))).toBe("Websocket");
     });
 
     it("routes raw tcp:// to the Rust-backed TauriTcp protocol", () => {
-        expect(slot("tcp://192.168.0.10:5761")).toBe("TauriTcp");
-        expect(slot("tcp://elrs_rx.local:5761")).toBe("TauriTcp");
-        expect(slot("tcp://[fe80::1]:5761")).toBe("TauriTcp");
+        expect(slot(manual("tcp://192.168.0.10:5761"))).toBe("TauriTcp");
+        expect(slot(manual("tcp://elrs_rx.local:5761"))).toBe("TauriTcp");
+        expect(slot(manual("tcp://[fe80::1]:5761"))).toBe("TauriTcp");
     });
 
-    it("routes a bare 'manual' selection to the TCP slot", () => {
-        expect(slot("manual")).toBe("TauriTcp");
+    it("routes a manual serial path to the native serial transport", () => {
+        expect(slot(manual("/dev/rfcomm0"))).toBe("TauriSerial");
     });
 
-    it("routes a device path to the native serial transport", () => {
-        expect(slot("/dev/ttyACM0")).toBe("TauriSerial");
+    it("routes a listed serial device to the native serial transport", () => {
+        expect(slot(listedSerial("/dev/ttyACM0"))).toBe("TauriSerial");
+    });
+
+    it("routes a listed network bridge by its URL, and never to serial", () => {
+        expect(slot({ type: "tcp", id: "ws://10.0.0.1:81" })).toBe("Websocket");
+        expect(slot({ type: "tcp", id: "tcp://10.0.0.1:5761" })).toBe("TauriTcp");
+        expect(slot({ type: "tcp", id: "bridge-1" })).toBe("TauriTcp");
+    });
+
+    // A manual target is a string from the user, a bookmark or a link. Whatever it says, it may
+    // only reach the serial or a network transport.
+    it.each(["virtual", "bluetooth-x", "bluetooth_AA:BB:CC:DD:EE:FF", "usb_1"])(
+        "routes a manual target of %s to serial, never virtual or Bluetooth",
+        (target) => {
+            expect(slot(manual(target))).toBe("TauriSerial");
+        },
+    );
+
+    it("routes the virtual address to the virtual transport", () => {
+        expect(slot(VIRTUAL)).toBe("VirtualSerial");
     });
 });
 
@@ -116,11 +143,11 @@ describe("serial protocol slots — Tauri macOS", () => {
     usePlatform({ macos: true });
 
     it("uses the native BLE transport, since WKWebView has no Web Bluetooth", () => {
-        expect(slot("bluetooth_1B2C3D4E")).toBe("TauriBle");
+        expect(slot(listedBle("bluetooth_1B2C3D4E"))).toBe("TauriBle");
     });
 
     it("keeps the native serial transport", () => {
-        expect(slot("/dev/cu.usbmodem1")).toBe("TauriSerial");
+        expect(slot(listedSerial("/dev/cu.usbmodem1"))).toBe("TauriSerial");
     });
 });
 
@@ -128,14 +155,14 @@ describe("serial protocol slots — Tauri desktop (Linux/Windows)", () => {
     usePlatform();
 
     it("keeps the webview's Web Bluetooth", () => {
-        expect(slot("bluetooth_AA:BB:CC:DD:EE:FF")).toBe("WebBluetooth");
+        expect(slot(listedBle("bluetooth_AA:BB:CC:DD:EE:FF"))).toBe("WebBluetooth");
     });
 });
 
 describe("serial.protocol — the connection type, not the transport class", () => {
-    /** Makes the transport a path routes to the active one, as connect() does. */
-    const activate = (path: string): void => {
-        serial._protocol = serial.selectProtocol(path);
+    /** Makes the transport an address routes to the active one, as connect() does. */
+    const activate = (address: ConnectableAddress): void => {
+        serial._protocol = serial.selectProtocol(address);
     };
 
     describe("in a Tauri shell", () => {
@@ -146,18 +173,18 @@ describe("serial.protocol — the connection type, not the transport class", () 
         });
 
         it.each([
-            ["/dev/ttyACM0", "serial"],
-            ["bluetooth_AA:BB:CC:DD:EE:FF", "bluetooth"],
-            ["tcp://10.1.1.208:5761", "tcp"],
-            ["virtual", "virtual"],
-        ])("reports %s as %s", (path, expected) => {
-            activate(path);
+            [listedSerial("/dev/ttyACM0"), "serial"],
+            [listedBle("bluetooth_AA:BB:CC:DD:EE:FF"), "bluetooth"],
+            [manual("tcp://10.1.1.208:5761"), "tcp"],
+            [VIRTUAL, "virtual"],
+        ])("reports %o as %s", (address, expected) => {
+            activate(address);
             expect(serial.protocol).toBe(expected);
         });
 
         // Tauri registers WebSocket in its own slot; it is still a network link.
         it("reports a ws:// connection as tcp", () => {
-            activate("ws://localhost:5761");
+            activate(manual("ws://localhost:5761"));
             expect(serial._protocol?.constructor.name).toBe("Websocket");
             expect(serial.protocol).toBe("tcp");
         });
@@ -167,12 +194,12 @@ describe("serial.protocol — the connection type, not the transport class", () 
         usePlatform({ tauri: false });
 
         it("reports the WebSocket transport in the tcp slot as tcp", () => {
-            activate("ws://localhost:5761");
+            activate(manual("ws://localhost:5761"));
             expect(serial.protocol).toBe("tcp");
         });
 
         it("reports Web Bluetooth as bluetooth", () => {
-            activate("bluetooth_1");
+            activate(listedBle("bluetooth_1"));
             expect(serial.protocol).toBe("bluetooth");
         });
     });
@@ -249,5 +276,51 @@ describe("serial.shouldBypassCrc — the checksum rule comes from the connected 
 
         expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
         expect(rule).not.toHaveBeenCalled();
+    });
+});
+
+describe("serial.connect and takeNativePort — opened with the address's path", () => {
+    usePlatform();
+
+    /** The registered transport in a slot, given a connect/handover surface for the test. */
+    const transportIn = (name: string) => {
+        const instance = serial._protocols.find((p) => p.name === name)!.instance as SerialProtocol & {
+            connect: ReturnType<typeof vi.fn>;
+        };
+        instance.connect = vi.fn(async () => true);
+        return instance;
+    };
+
+    it("opens a manual target with the target, and a listed device with its id", async () => {
+        const serialSlot = transportIn("serial");
+        const tcpSlot = transportIn("tcp");
+
+        await serial.connect({ type: "manual", target: "/dev/rfcomm0" }, { baudRate: 115200 });
+        await serial.connect({ type: "manual", target: "tcp://10.0.0.1:5761" });
+        await serial.connect({ type: "serial", id: "/dev/ttyACM0" });
+
+        expect(serialSlot.connect).toHaveBeenNthCalledWith(1, "/dev/rfcomm0", { baudRate: 115200 });
+        expect(tcpSlot.connect).toHaveBeenCalledWith("tcp://10.0.0.1:5761", undefined);
+        expect(serialSlot.connect).toHaveBeenNthCalledWith(2, "/dev/ttyACM0", undefined);
+    });
+
+    it("hands over the native port, closing the transport's own connection first", async () => {
+        const serialSlot = transportIn("serial");
+        const nativePort = { readable: null };
+        const disconnect = vi.fn(async () => true);
+        Object.assign(serialSlot, { connected: true, disconnect, getNativePort: vi.fn(() => nativePort) });
+
+        await expect(serial.takeNativePort({ type: "serial", id: "serial_0" })).resolves.toBe(nativePort);
+        expect(serialSlot.getNativePort).toHaveBeenCalledWith("serial_0");
+        expect(disconnect).toHaveBeenCalled();
+    });
+
+    it("hands over nothing, and closes nothing, for an address without a native port", async () => {
+        const serialSlot = transportIn("serial");
+        const disconnect = vi.fn(async () => true);
+        Object.assign(serialSlot, { connected: true, disconnect, getNativePort: vi.fn(() => undefined) });
+
+        await expect(serial.takeNativePort({ type: "serial", id: "serial_9" })).resolves.toBeUndefined();
+        expect(disconnect).not.toHaveBeenCalled();
     });
 });

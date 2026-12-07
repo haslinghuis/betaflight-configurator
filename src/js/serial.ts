@@ -30,19 +30,26 @@ import CapacitorTcp from "./protocols/CapacitorTcp";
 import TauriSerial from "./protocols/TauriSerial";
 import TauriTcp from "./protocols/TauriTcp";
 import TauriBle from "./protocols/TauriBle";
+import {
+    connectionPath,
+    describeAddress,
+    isRawTcpTarget,
+    resolveManual,
+    type ConnectableAddress,
+    type ManualTransport,
+} from "./device_address";
 
-// A host name, an IPv4 address, or an IPv6 address in brackets, with an optional port.
-// The pattern permits the underscore. mDNS host names can contain an underscore, for example
-// elrs_rx.local. An IPv6 address must have brackets, as in a URL, for example [fe80::1]:5761.
-const HOST = String.raw`(?:\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::\d+)?`;
 /**
- * Makes a regular expression for "<scheme>://host[:port][/path]".
- * @param scheme - one scheme, or an alternation of schemes, for example "wss?".
- * @returns the case-insensitive pattern for that scheme.
+ * The slots a manual target may open, in order of preference. WebSocket endpoints (ws://,
+ * wss://) use the HTTP upgrade handshake, so they need the WebSocket transport and not raw TCP.
+ * Tauri has two network slots, "websocket" and the Rust "tcp" slot; a platform with one
+ * registers it as "tcp" (the web shell uses WebSocket for that slot).
  */
-const urlPattern = (scheme: string): RegExp => new RegExp(`^(?:${scheme})://${HOST}(?:/.*)?$`, "i");
-const WEBSOCKET_URL = urlPattern("wss?");
-const TCP_URL = urlPattern("tcp");
+const MANUAL_SLOTS: Record<ManualTransport, SerialProtocolName[]> = {
+    websocket: ["websocket", "tcp"],
+    tcp: ["tcp"],
+    serial: ["serial"],
+};
 
 /** The slot names a platform registers its transports under. */
 export type SerialProtocolName = "serial" | "bluetooth" | "tcp" | "websocket" | "virtual";
@@ -52,12 +59,6 @@ export type SerialProtocolName = "serial" | "bluetooth" | "tcp" | "websocket" | 
  * The "websocket" slot is a network link like "tcp", so it reports as "tcp".
  */
 export type SerialConnectionType = "serial" | "bluetooth" | "tcp" | "virtual";
-
-/**
- * What a caller connects to: a port path, a URL, "manual" or "virtual". A function also
- * selects the virtual transport.
- */
-export type SerialPath = string | (() => unknown);
 
 /**
  * Options handed through to the transport's `connect`. Only the serial transports read
@@ -102,7 +103,7 @@ export interface SerialProtocol extends EventTarget {
     bitrate?: number;
     bytesSent?: number;
     bytesReceived?: number;
-    connect(path: SerialPath, options?: SerialConnectOptions): Promise<boolean | void> | boolean;
+    connect(path: string, options?: SerialConnectOptions): Promise<boolean | void> | boolean;
     disconnect(): Promise<boolean | void> | boolean;
     send?(data: SerialPayload): Promise<SerialSendResult>;
     /** The facade reads a missing list as empty. */
@@ -263,32 +264,28 @@ class Serial extends EventTarget {
     }
 
     /**
-     * Selects the appropriate protocol based on port path
-     * @param portPath - Port path or callback function for virtual mode
-     * @returns The matching protocol instance, or undefined when none applies.
+     * The transport for an address. The address type picks it; only a manual target or a listed
+     * network bridge is looked at further, and only to choose between raw TCP and WebSocket
+     * (device_address.resolveManual), so a manual target never reaches virtual or Bluetooth.
+     * @param address - what to connect to
+     * @returns The matching protocol instance, or undefined when the platform has none.
      */
-    selectProtocol(portPath: SerialPath | null | undefined): SerialProtocol | undefined {
-        // Determine which protocol to use based on port path
-        const isFn = typeof portPath === "function";
-        const s = typeof portPath === "string" ? portPath : "";
-        // Default to serial for typical serial device identifiers.
-        if (isFn || s === "virtual") {
-            return this._instance("virtual");
+    selectProtocol(address: ConnectableAddress): SerialProtocol | undefined {
+        switch (address.type) {
+            case "virtual":
+                return this._instance("virtual");
+            case "bluetooth":
+                return this._instance("bluetooth");
+            case "serial":
+                return this._instance("serial");
+            case "tcp":
+            case "manual": {
+                const transport = resolveManual(connectionPath(address));
+                // A listed bridge is always a network link, so it never falls to serial.
+                const kind = transport === "serial" && address.type === "tcp" ? "tcp" : transport;
+                return MANUAL_SLOTS[kind].map((name) => this._instance(name)).find(Boolean);
+            }
         }
-        // WebSocket endpoints (ws://, wss://) use the HTTP upgrade handshake. Thus they need the
-        // WebSocket protocol, and not raw TCP. Tauri has two different slots: "websocket" and the
-        // Rust "tcp" slot. If a platform registers only one slot, use "tcp". The web shell uses
-        // WebSocket for its "tcp" slot.
-        if (WEBSOCKET_URL.test(s)) {
-            return this._instance("websocket") ?? this._instance("tcp");
-        }
-        if (s === "manual" || TCP_URL.test(s)) {
-            return this._instance("tcp");
-        }
-        if (s.startsWith("bluetooth")) {
-            return this._instance("bluetooth");
-        }
-        return this._instance("serial");
     }
 
     /**
@@ -299,34 +296,49 @@ class Serial extends EventTarget {
      * @returns true when a transport on this platform understands it
      */
     canOpen(target: string): boolean {
-        return !TCP_URL.test(typeof target === "string" ? target.trim() : "") || this._hasRawTcp;
+        return !isRawTcpTarget(typeof target === "string" ? target : "") || this._hasRawTcp;
     }
 
     /**
-     * Connect to the specified port with options
-     * @param path - Port path or callback for virtual mode
+     * Connect to an address with options
+     * @param address - what to connect to; resolve a selection first (DeviceAddress → ResolvedAddress)
      * @param options - Connection options (baudRate, etc.)
      * @param callback - Called with the result too. The WebSocket transport resolves with no value.
      */
     async connect(
-        path: SerialPath,
+        address: ConnectableAddress,
         options?: SerialConnectOptions,
         callback?: (result: boolean | void) => void,
     ): Promise<boolean | void> {
-        // Select the appropriate protocol based directly on the port path
         let result: boolean | void = false;
         try {
-            this._protocol = this.selectProtocol(path);
-            // A path with no slot on this platform throws here, and is logged below.
-            result = await this._protocol!.connect(path, options);
+            this._protocol = this.selectProtocol(address);
+            // An address with no slot on this platform throws here, and is logged below.
+            result = await this._protocol!.connect(connectionPath(address), options);
         } catch (error) {
             console.error(
-                `${this.logHead} Error during connection to path '${path}' with protocol '${this._protocol?.constructor?.name || "undefined"}':`,
+                `${this.logHead} Error during connection to '${describeAddress(address)}' with protocol '${this._protocol?.constructor?.name || "undefined"}':`,
                 error,
             );
         }
         callback?.(result);
         return result;
+    }
+
+    /**
+     * Hands the native port for a serial address to a tool that drives it itself (esptool-js),
+     * closing the transport's own connection to it first. Interim: the connection manager's raw
+     * mode replaces this (#5889 task 9).
+     * @param address - a listed serial device or a manual serial path
+     * @returns the native port, or undefined when the address has none on this platform
+     */
+    async takeNativePort(address: ConnectableAddress): Promise<WebSerialPort | undefined> {
+        const protocol = this.selectProtocol(address);
+        const nativePort = protocol?.getNativePort?.(connectionPath(address));
+        if (protocol && nativePort && protocol.connected) {
+            await protocol.disconnect();
+        }
+        return nativePort;
     }
 
     /**

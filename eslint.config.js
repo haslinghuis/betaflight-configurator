@@ -157,6 +157,60 @@ export default [
         },
     },
     {
+        // Device addresses are typed (#5889): what kind of device a selection or connection is
+        // comes from its `type`, never from reading a path or URL. Only the address module, the
+        // device store and the transports (which own their own id formats) may look inside one.
+        // A comparison against a `type`, `protocol`, `protocolType` or `mode` member (optional
+        // chaining included), or a `mode` or `protocol` variable, is not a path test: those hold a
+        // kind name already (ConnectOptionsDialog's virtual/manual mode, serial.protocol).
+        files: ["src/**/*.ts", "src/**/*.vue"],
+        ignores: [
+            "src/js/device_address.ts",
+            "src/stores/devices.ts",
+            "src/js/protocols/WebSerial.ts",
+            "src/js/protocols/WebBluetooth.ts",
+            "src/js/protocols/WebSocket.ts",
+            "src/js/protocols/VirtualSerial.ts",
+            "src/js/protocols/CapacitorSerial.ts",
+            "src/js/protocols/CapacitorBle.ts",
+            "src/js/protocols/CapacitorTcp.ts",
+            "src/js/protocols/TauriSerial.ts",
+            "src/js/protocols/TauriTcp.ts",
+            "src/js/protocols/TauriBle.ts",
+            // MAVLink is its own link owner and follows the MAVLink specification (#5889 D6).
+            "src/js/protocols/mavlink/**",
+            "src/composables/useMavlinkConnection.ts",
+        ],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                {
+                    selector:
+                        "CallExpression[callee.property.name=/^(startsWith|endsWith|includes)$/] > Literal.arguments[value=/^(bluetooth|usb|virtual|tcp|wss?|capacitor-|manual|noselection)/]",
+                    message:
+                        "Do not read a device kind from a path: use the address `type` or a helper from device_address.ts (#5889).",
+                },
+                {
+                    selector: String.raw`Literal[regex.pattern=/(bluetooth|usb|virtual|tcp|wss?)\b/i]`,
+                    message:
+                        "Do not match device paths or URLs with a regex here: use a helper from device_address.ts (#5889).",
+                },
+                {
+                    selector:
+                        "BinaryExpression[operator=/^[!=]==?$/]:not([left.property.name=/^(type|protocol|protocolType|mode)$/]):not([left.expression.property.name=/^(type|protocol|protocolType|mode)$/]):not([left.name=/^(mode|protocol)$/]) > Literal.right[value=/^(bluetooth|usb|virtual|tcp|wss?|capacitor-|manual|noselection)$/]",
+                    message:
+                        "Do not compare a device path with a kind name: compare the address `type` instead (#5889).",
+                },
+                {
+                    selector:
+                        "BinaryExpression[operator=/^[!=]==?$/]:not([right.property.name=/^(type|protocol|protocolType|mode)$/]):not([right.expression.property.name=/^(type|protocol|protocolType|mode)$/]):not([right.name=/^(mode|protocol)$/]) > Literal.left[value=/^(bluetooth|usb|virtual|tcp|wss?|capacitor-|manual|noselection)$/]",
+                    message:
+                        "Do not compare a device path with a kind name: compare the address `type` instead (#5889).",
+                },
+            ],
+        },
+    },
+    {
         // A component that imports MSP talks to the flight controller itself, past the store
         // that keeps FC state authoritative (#4800): MSP belongs in a store action or a composable.
         // `src/js/**` is the transport layer that MSP itself is built from, so it may use it too.

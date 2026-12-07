@@ -36,6 +36,7 @@ import { MspCancelledError } from "../msp/mspErrors";
 import MSPCodes from "../msp/MSPCodes";
 import PortUsage from "../port_usage";
 import { serial } from "../serial";
+import type { ConnectableAddress } from "../device_address";
 import { getConnectionState } from "../connection_state";
 // NOTE: the flashing path must NOT depend on serial_backend (the MSP-connection
 // orchestrator). During flashing the received bytes are always MSP, so we feed
@@ -100,7 +101,7 @@ function onMSPConnectionError() {
 class STM32Protocol {
     readonly logHead = "[STM32]";
     baud: number | null = null;
-    port!: string;
+    port!: ConnectableAddress;
     serialOptions!: STM32FlashOptions;
     mspOptions?: { no_reboot: boolean; reboot_baud: number; erase_chip: boolean };
     callback: (() => void) | null | undefined = null;
@@ -377,7 +378,7 @@ class STM32Protocol {
 
     // no input parameters
     connect(
-        port: string,
+        port: ConnectableAddress,
         baud: number,
         hex: ParsedHex,
         options: STM32FlashOptions,

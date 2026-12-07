@@ -29,7 +29,8 @@ const { handler, serialConnect, guiLog } = vi.hoisted(() => {
     const listed = ["serial_1", "/dev/ttyACM0", "COM8"];
     return {
         handler: {
-            isSerialDevicePath: (path: string) => listed.includes(path),
+            isListedDevice: (address: { type: string; id?: string } | null) =>
+                address?.type === "serial" && listed.includes(address.id ?? ""),
         },
         serialConnect: vi.fn(async () => true),
         guiLog: vi.fn(),
@@ -60,17 +61,17 @@ describe("AutoBackup.execute port routing", () => {
     });
 
     it.each(["serial_1", "/dev/ttyACM0", "COM8"])("connects to the listed serial port %s", (port) => {
-        useDevicesStore().select(port);
+        useDevicesStore().select({ type: "serial", id: port });
         const callback = vi.fn();
 
         AutoBackup.execute(callback);
 
-        expect(serialConnect).toHaveBeenCalledWith(port, { baudRate: 115200 }, undefined);
+        expect(serialConnect).toHaveBeenCalledWith({ type: "serial", id: port }, { baudRate: 115200 });
         expect(callback).not.toHaveBeenCalled();
     });
 
     it("skips the backup on an Android port and lets the flash go ahead", () => {
-        useDevicesStore().select("capacitor-usb-1");
+        useDevicesStore().select({ type: "serial", id: "capacitor-usb-1" });
         const callback = vi.fn();
 
         AutoBackup.execute(callback);
@@ -79,8 +80,13 @@ describe("AutoBackup.execute port routing", () => {
         expect(callback).toHaveBeenCalledWith(true);
     });
 
-    it("reports a port that is not a serial port and calls back, so Flash does not hang", () => {
-        useDevicesStore().select("usb_316B387E3331");
+    it.each([
+        ["a DFU device", { type: "usb", id: "usb_316B387E3331" }],
+        ["an unlisted serial port", { type: "serial", id: "COM99" }],
+        ["a manual target", { type: "manual" }],
+        ["nothing", null],
+    ] as const)("reports %s as not a serial port and calls back, so Flash does not hang", (_name, address) => {
+        useDevicesStore().select(address);
         const callback = vi.fn();
 
         AutoBackup.execute(callback);

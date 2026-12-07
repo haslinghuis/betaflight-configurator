@@ -492,23 +492,34 @@ describe("WebBluetooth characteristic selection on the FFE0 service", () => {
     });
 });
 
-describe("(c) selectProtocol routes the stable bluetooth path to the BLE protocol", () => {
-    // Exercises the REAL serial.selectProtocol on the exported singleton, proving
-    // the new "bluetooth_<id>" path falls through to the WebBluetooth protocol.
-    it("routes bluetooth_<id> to the WebBluetooth protocol", async () => {
+describe("(c) selectProtocol routes a Bluetooth address to the BLE protocol", () => {
+    // Exercises the REAL serial.selectProtocol on the exported singleton: the address type,
+    // not the id's prefix, picks the WebBluetooth protocol.
+    it("routes a listed Bluetooth device to the WebBluetooth protocol", async () => {
         const { serial } = await import("../../src/js/serial");
 
-        expect(serial.selectProtocol("bluetooth_dev-aaaa")?.constructor.name).toBe("WebBluetooth");
-        expect(serial.selectProtocol("bluetooth_abc123")?.constructor.name).toBe("WebBluetooth");
+        expect(serial.selectProtocol({ type: "bluetooth", id: "bluetooth_dev-aaaa" })?.constructor.name).toBe(
+            "WebBluetooth",
+        );
+        expect(serial.selectProtocol({ type: "bluetooth", id: "bluetooth_abc123" })?.constructor.name).toBe(
+            "WebBluetooth",
+        );
     });
 
     it("does not misroute it to serial/virtual/tcp", async () => {
         const { serial } = await import("../../src/js/serial");
 
-        expect(serial.selectProtocol("bluetooth_dev-aaaa")?.constructor.name).not.toBe("WebSerial");
-        expect(serial.selectProtocol("serial_0")?.constructor.name).toBe("WebSerial");
-        expect(serial.selectProtocol("virtual")?.constructor.name).toBe("VirtualSerial");
-        expect(serial.selectProtocol("tcp://127.0.0.1:5761")?.constructor.name).toBe("Websocket");
+        expect(serial.selectProtocol({ type: "serial", id: "serial_0" })?.constructor.name).toBe("WebSerial");
+        expect(serial.selectProtocol({ type: "virtual", apiVersion: "1.46.0" })?.constructor.name).toBe(
+            "VirtualSerial",
+        );
+        expect(serial.selectProtocol({ type: "manual", target: "tcp://127.0.0.1:5761" })?.constructor.name).toBe(
+            "Websocket",
+        );
+        // A manual target that merely looks like a Bluetooth id stays off the BLE transport.
+        expect(serial.selectProtocol({ type: "manual", target: "bluetooth_dev-aaaa" })?.constructor.name).toBe(
+            "WebSerial",
+        );
     });
 });
 

@@ -50,7 +50,9 @@ beforeEach(() => {
     setActivePinia(createPinia());
     const devices = useDevicesStore();
     devices.setDevices("serial", [{ path: "serial_1", displayName: "STM32" }]);
-    devices.select("tcp://10.0.0.1:5761");
+    // A network target: WebSocket resolves connect() with no value.
+    devices.portOverride = "ws://10.0.0.1:81";
+    devices.select({ type: "manual" });
     serial.connect.mockReset();
     serial.disconnect.mockClear();
     vi.spyOn(console, "error").mockImplementation(() => {});

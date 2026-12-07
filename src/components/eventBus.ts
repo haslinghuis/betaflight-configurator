@@ -29,9 +29,7 @@ export interface EventBusEvents {
     "autocomplete:build:stop": [];
     "expert-mode-change": [enabled: boolean];
     "device-handler:auto-select-serial-device": [path: string];
-    // `undefined` when the DFU event carried no device and no port was selected either:
-    // `selectedDevice === device?.path` in device_handler then holds for two `undefined`s.
-    "device-handler:auto-select-usb-device": [path: string | undefined];
+    "device-handler:auto-select-usb-device": [path: string];
     "device-handler:device-removed": [path: string];
 }
 

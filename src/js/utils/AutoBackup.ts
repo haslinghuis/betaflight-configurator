@@ -391,19 +391,21 @@ class AutoBackup {
         this.callback = callback;
         this.cleanupListeners();
 
-        const port = useDevicesStore().selectedDevice;
+        const selection = useDevicesStore().selected;
         const baud = DEFAULT_BAUDS;
 
-        if (port.startsWith("capacitor-")) {
+        // Temporary: a transport capability replaces this prefix test (#5889 task 5).
+        // eslint-disable-next-line no-restricted-syntax
+        if (selection?.type === "serial" && selection.id.startsWith("capacitor-")) {
             // Skip backup on Android (serial disconnect causes device loss), proceed with flashing
             console.log("AutoBackup: Skipping backup on Android capacitor port");
             if (this.callback) {
                 this.callback(true);
             }
-        } else if (DeviceHandler.isSerialDevicePath(port)) {
+        } else if (selection?.type === "serial" && DeviceHandler.isListedDevice(selection)) {
             this.boundHandleConnect = this.handleConnect.bind(this);
             serial.addEventListener("connect", this.boundHandleConnect, { once: true });
-            void serial.connect(port, { baudRate: baud }, undefined);
+            void serial.connect(selection, { baudRate: baud });
         } else {
             gui_log(i18n.getMessage("firmwareFlasherNoValidPort"));
             // Release the flasher: without this the backup never finishes and Flash looks hung.

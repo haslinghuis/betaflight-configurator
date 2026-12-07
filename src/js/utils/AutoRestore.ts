@@ -25,6 +25,7 @@ import MspHelper from "../msp/MSPHelper";
 import MSP from "../msp";
 import MSPCodes from "../msp/MSPCodes";
 import { serial } from "../serial";
+import { isConnectable } from "../device_address";
 import { MIN_FC_VERSION_FOR_MSP_CLI, isMspCliSupported } from "../../composables/useMspCliSession";
 import semver from "semver";
 import { useFlightControllerStore } from "../../stores/fc";
@@ -308,14 +309,19 @@ class AutoRestore {
 
         // The board is already booted and the port is available when restore is invoked,
         // so connect directly — no need to wait for the port.
-        const port = useDevicesStore().selectedDevice;
+        const address = useDevicesStore().resolvedSelection();
         const baud = DEFAULT_BAUDS;
+
+        if (!isConnectable(address)) {
+            callback({ success: false, errors: i18n.getMessage("firmwareFlasherRestoreConnectionFailed") });
+            return;
+        }
 
         try {
             serial.addEventListener("connect", this.boundHandleConnect, { once: true });
             serial.addEventListener("disconnect", this.boundHandleDisconnect, { once: true });
 
-            const result = await serial.connect(port, { baudRate: baud });
+            const result = await serial.connect(address, { baudRate: baud });
             if (!result) {
                 this._cleanup(false, i18n.getMessage("firmwareFlasherRestoreConnectionFailed"));
             }

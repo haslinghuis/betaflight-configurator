@@ -20,7 +20,7 @@ describe("VirtualSerial EventTarget", () => {
 
     it("emits connect on connect", async () => {
         const vs = await newVirtual();
-        const events = [];
+        const events: string[] = [];
         vs.addEventListener("connect", () => events.push("connect"));
 
         const ok = vs.connect("virtual", {});
@@ -34,7 +34,7 @@ describe("VirtualSerial EventTarget", () => {
         const vs = await newVirtual();
         vs.connect("virtual", {});
 
-        const events = [];
+        const events: string[] = [];
         vs.addEventListener("disconnect", () => events.push("disconnect"));
 
         expect(vs.disconnect()).toBe(true);
@@ -48,19 +48,21 @@ describe("VirtualSerial EventTarget", () => {
 
 describe("serial.js now forwards virtual transport events", () => {
     it("forwards connect from the virtual protocol with protocolType, and still routes 'virtual'", async () => {
-        const { serial } = await import("../../src/js/serial.js");
-        const vs = serial._protocols.find((p) => p.name === "virtual").instance;
+        const { serial } = await import("../../src/js/serial");
+        const vs = serial._protocols.find((p) => p.name === "virtual")!.instance;
         // Lifecycle events are only forwarded from the active transport, so mark
         // virtual active (as serial.connect() does before the protocol emits connect).
         serial._protocol = vs;
 
-        let detail = null;
-        const handler = (e) => (detail = e.detail);
+        let detail: unknown = null;
+        const handler = (e: Event) => (detail = (e as CustomEvent).detail);
         serial.addEventListener("connect", handler);
         vs.dispatchEvent(new CustomEvent("connect", { detail: { connectionId: "virtual" } }));
         serial.removeEventListener("connect", handler);
 
         expect(detail).toEqual({ connectionId: "virtual", protocolType: "virtual" });
-        expect(serial.selectProtocol("virtual").constructor.name).toBe("VirtualSerial");
+        expect(serial.selectProtocol({ type: "virtual", apiVersion: "1.46.0" })?.constructor.name).toBe(
+            "VirtualSerial",
+        );
     });
 });

@@ -37,6 +37,8 @@ function erase(eraseChip: boolean, extended: boolean) {
     return { messages: [...messages], sent };
 }
 
+const SERIAL_1 = { type: "serial", id: "serial_1" } as const;
+
 describe("webstm32 honours the flashing options", () => {
     afterEach(() => {
         vi.restoreAllMocks();
@@ -46,9 +48,9 @@ describe("webstm32 honours the flashing options", () => {
     it("opens the bootloader port directly when the reboot sequence is skipped", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect("serial_1", 115200, hex as never, { no_reboot: true, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: true, erase_chip: false });
 
-        expect(serial.connect).toHaveBeenCalledWith("serial_1", expect.objectContaining({ baudRate: 115200 }));
+        expect(serial.connect).toHaveBeenCalledWith(SERIAL_1, expect.objectContaining({ baudRate: 115200 }));
         expect(mspConnect).not.toHaveBeenCalled();
     });
 
@@ -56,7 +58,7 @@ describe("webstm32 honours the flashing options", () => {
         vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
         const flashingMessage = vi.fn();
 
-        STM32.connect("serial_1", 115200, hex as never, {
+        STM32.connect(SERIAL_1, 115200, hex as never, {
             no_reboot: false,
             erase_chip: false,
             flashingMessage,
@@ -69,7 +71,7 @@ describe("webstm32 honours the flashing options", () => {
     it("reboots through MSP otherwise", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect("serial_1", 115200, hex as never, { no_reboot: false, reboot_baud: 115200, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: false, reboot_baud: 115200, erase_chip: false });
 
         expect(mspConnect).toHaveBeenCalledTimes(1);
         expect(serial.connect).not.toHaveBeenCalled();
@@ -78,10 +80,10 @@ describe("webstm32 honours the flashing options", () => {
     it("reboots at the MSP baud rate when no reboot rate is given", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect("serial_1", 57600, hex as never, { no_reboot: false, erase_chip: false });
+        STM32.connect(SERIAL_1, 57600, hex as never, { no_reboot: false, erase_chip: false });
 
         expect(mspConnect).toHaveBeenCalledWith(
-            "serial_1",
+            SERIAL_1,
             DEFAULT_BAUDS,
             expect.any(Function),
             expect.any(Function),

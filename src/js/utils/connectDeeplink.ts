@@ -42,6 +42,29 @@ const MAX_TARGET_LENGTH = 512;
  * @param search - a URL query string, e.g. window.location.search ("?connect=wss://…").
  * @returns the target to connect to (e.g. "wss://192.168.4.1:5761"), or null.
  */
+/**
+ * Whether a value may be used as a connect deeplink target: a ws://, wss:// or tcp:// URL with a
+ * host, no fragment, at most MAX_TARGET_LENGTH characters.
+ * @param value - the candidate target, already trimmed
+ * @returns true when the value is an acceptable target
+ */
+export function isDeeplinkTarget(value: string): boolean {
+    if (!value || value.length > MAX_TARGET_LENGTH) {
+        return false;
+    }
+
+    try {
+        const url = new URL(value);
+        // A host is required: "wss://" alone, or a schemeless value, is not a connectable target.
+        // A fragment is meaningless to a connection and is a favored place to smuggle extra data
+        // past a scheme/host check, so a target carrying one is rejected outright.
+        return ALLOWED_SCHEMES.has(url.protocol) && Boolean(url.hostname) && !url.hash;
+    } catch {
+        // Not a URL at all
+        return false;
+    }
+}
+
 export function parseConnectDeeplink(search: string): string | null {
     let value: string | null;
 
@@ -53,21 +76,5 @@ export function parseConnectDeeplink(search: string): string | null {
 
     const target = (value ?? "").trim();
 
-    if (!target || target.length > MAX_TARGET_LENGTH) {
-        return null;
-    }
-
-    try {
-        const url = new URL(target);
-        // A host is required: "wss://" alone, or a schemeless value, is not a connectable target.
-        // A fragment is meaningless to a connection and is a favored place to smuggle extra data
-        // past a scheme/host check, so a target carrying one is rejected outright.
-        if (ALLOWED_SCHEMES.has(url.protocol) && url.hostname && !url.hash) {
-            return target;
-        }
-    } catch {
-        // Not a URL at all
-    }
-
-    return null;
+    return isDeeplinkTarget(target) ? target : null;
 }

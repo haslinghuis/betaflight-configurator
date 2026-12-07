@@ -21,7 +21,7 @@
 
 import { watch } from "vue";
 import { EventBus } from "../components/eventBus";
-import { serial, type SerialConnectionType, type SerialProtocolName } from "./serial";
+import { serial, type SerialProtocolName } from "./serial";
 import { getConnectionState } from "./connection_state";
 import defaultDfu, { UsbDfuProtocol } from "./protocols/usbdfu";
 import CapacitorDfuTransport from "./protocols/CapacitorDfuTransport";
@@ -36,7 +36,8 @@ import {
     isTauri,
     usesNativeDfu,
 } from "./utils/checkCompatibility";
-import { DEVICE_TYPES, NO_SELECTION, useDevicesStore, type DeviceEntry, type DeviceType } from "../stores/devices";
+import { useDevicesStore, type DeviceEntry, type DeviceType } from "../stores/devices";
+import { isListedAddress, listedAddress, sameAddress, type DeviceAddress, type ListedAddress } from "./device_address";
 
 export { DEFAULT_BAUDS, type DeviceType } from "../stores/devices";
 
@@ -72,17 +73,30 @@ export interface DeviceDescriptor {
  * still a network link.
  */
 function deviceTypeForSlot(slot: SerialProtocolName | undefined): DeviceType | undefined {
-    if (slot === "websocket") {
-        return "tcp";
-    }
-    return slot === "serial" || slot === "bluetooth" || slot === "tcp" ? slot : undefined;
+    return slot ? SLOT_TYPES[slot] : undefined;
 }
+
+const SLOT_TYPES: Partial<Record<SerialProtocolName, DeviceType>> = {
+    serial: "serial",
+    bluetooth: "bluetooth",
+    tcp: "tcp",
+    websocket: "tcp",
+};
+
+// The lists the serial facade fills; DFU devices come from the DFU protocol.
+const SERIAL_FACADE_TYPES: readonly DeviceType[] = ["serial", "bluetooth", "tcp"];
 
 // Names of the USB-serial bridges and MCUs a flight controller usually enumerates as.
 const DEVICE_FILTER = ["AT32", "CP210", "SPR", "STM"];
 
-function firstRecognisedPath(ports: PortDevice[]): string | undefined {
-    return ports.find((device) => DEVICE_FILTER.some((filter) => device.displayName.includes(filter)))?.path;
+function firstRecognised(type: DeviceType, ports: PortDevice[]): ListedAddress | undefined {
+    const path = ports.find((device) => DEVICE_FILTER.some((filter) => device.displayName.includes(filter)))?.path;
+    return path ? listedAddress(type, path) : undefined;
+}
+
+// Whether the selection names the listed device with this path.
+function selectionIs(selection: DeviceAddress | null, path: string): boolean {
+    return isListedAddress(selection) && selection.id === path;
 }
 
 // The serial facade and the DFU protocol announce devices as CustomEvents carrying the device.
@@ -193,7 +207,7 @@ class DeviceHandler {
 
         // A removal carries only the path, so look it up in the list that holds it.
         const store = useDevicesStore();
-        const type = DEVICE_TYPES.find((candidate) => candidate !== "usb" && store.isListed(candidate, devicePath));
+        const type = SERIAL_FACADE_TYPES.find((candidate) => store.isListed(candidate, devicePath));
         const updatePromise = type
             ? this.updateDeviceList(type)
             : Promise.all([
@@ -202,7 +216,7 @@ class DeviceHandler {
                   this.updateDeviceList("tcp"),
               ]);
 
-        const wasSelectedPort = store.selectedDevice === devicePath;
+        const wasSelectedPort = selectionIs(store.selected, devicePath);
 
         void updatePromise.then(() => {
             if (wasSelectedPort) {
@@ -215,11 +229,12 @@ class DeviceHandler {
     }
 
     addedUsbDevice(device: PortDevice | null | undefined) {
+        const suggested = device?.path ? listedAddress("usb", device.path) : false;
         void this.updateDeviceList("usb").then(() => {
-            const selectedDevice = this.selectActivePort(device);
-            if (selectedDevice === device?.path) {
+            const selected = this.selectActivePort(suggested);
+            if (suggested && sameAddress(selected, suggested)) {
                 // Send event when the port handler auto selects a new USB device
-                EventBus.$emit("device-handler:auto-select-usb-device", selectedDevice);
+                EventBus.$emit("device-handler:auto-select-usb-device", suggested.id);
             }
         });
     }
@@ -237,7 +252,7 @@ class DeviceHandler {
             return;
         }
 
-        const wasSelectedPort = useDevicesStore().selectedDevice === devicePath;
+        const wasSelectedPort = selectionIs(useDevicesStore().selected, devicePath);
 
         void this.updateDeviceList("usb").then(() => {
             this.selectActivePort();
@@ -263,7 +278,7 @@ class DeviceHandler {
 
                 await this.updateDeviceList(protocol);
 
-                this.selectActivePort(port);
+                this.selectActivePort(listedAddress(protocol, port.path));
             } else {
                 console.log(`${this.logHead} Permission request cancelled or failed for ${protocol} device`);
             }
@@ -287,12 +302,14 @@ class DeviceHandler {
      * Describe a listed device well enough to recognise it after a reboot. A re-enumerating
      * device usually comes back under a NEW path (the browser mints a fresh SerialPort object),
      * so the USB ids travel with it.
-     * @param {string} path - a device path
-     * @returns {?{path: string, vendorId: *, productId: *}} null when the path is not listed
+     * @param address - the selection
+     * @returns null unless the address is a listed serial or Bluetooth device
      */
-    describeDevice(path: string): DeviceDescriptor | null {
-        const { lists } = useDevicesStore();
-        const device = [...lists.serial, ...lists.bluetooth].find((port) => port.path === path);
+    describeDevice(address: DeviceAddress | null | undefined): DeviceDescriptor | null {
+        if (!isListedAddress(address) || (address.type !== "serial" && address.type !== "bluetooth")) {
+            return null;
+        }
+        const device = useDevicesStore().findDevice(address);
 
         return device ? { path: device.path, vendorId: device.vendorId, productId: device.productId } : null;
     }
@@ -305,69 +322,60 @@ class DeviceHandler {
      * ports only, so a platform-native port (a built-in COM port, a Bluetooth SPP one) has neither
      * and `undefined === undefined` would match it to any other port without ids.
      * @param {?{path: string, vendorId: *, productId: *}} target - from describeDevice()
-     * @returns {object|undefined} the device wrapper
+     * @returns the device's address, or undefined while it is away
      */
-    findDescribedDevice(target: DeviceDescriptor | null | undefined): PortDevice | undefined {
+    findDescribedDevice(target: DeviceDescriptor | null | undefined): ListedAddress | undefined {
         if (!target) {
             return undefined;
         }
 
         const { lists } = useDevicesStore();
-        const devices = [...lists.serial, ...lists.bluetooth];
-        const byPath = devices.find((device) => device.path === target.path);
+        const devices: [DeviceType, PortDevice][] = [
+            ...lists.serial.map((device): [DeviceType, PortDevice] => ["serial", device]),
+            ...lists.bluetooth.map((device): [DeviceType, PortDevice] => ["bluetooth", device]),
+        ];
+        const byPath = devices.find(([, device]) => device.path === target.path);
+        const match =
+            byPath || target.vendorId === undefined || target.productId === undefined
+                ? byPath
+                : devices.find(
+                      ([, device]) => device.vendorId === target.vendorId && device.productId === target.productId,
+                  );
 
-        if (byPath || target.vendorId === undefined || target.productId === undefined) {
-            return byPath;
-        }
-
-        return devices.find((device) => device.vendorId === target.vendorId && device.productId === target.productId);
+        return match ? listedAddress(match[0], match[1].path) : undefined;
     }
 
     /**
-     * Whether a path is one of the listed serial ports. Asked of the list rather than read
-     * from the path: each serial transport names its ports its own way (Web Serial
-     * "serial_N", Capacitor "capacitor-...", Tauri the OS path such as "/dev/ttyACM0" or
-     * "COM8"), and a prefix check misses the ones it does not know.
-     * @param path - a device path
-     * @returns true when the serial list holds this path
+     * @param address - an address, usually the selection
+     * @returns true when the address is a listed device that its list still holds
      */
-    isSerialDevicePath(path: string | null | undefined): boolean {
-        return useDevicesStore().isListed("serial", path);
+    isListedDevice(address: DeviceAddress | null | undefined): boolean {
+        return isListedAddress(address) && !!useDevicesStore().findDevice(address);
     }
 
     /**
-     * @param {string} path - a device path
-     * @returns {boolean} true when the serial, Bluetooth or USB list holds this path
+     * The device a live connection is on, as the transport reports it. A DFU connection overrides
+     * the serial match, even when its device is not listed.
      */
-    isKnownDevicePath(path: string | null | undefined): boolean {
-        return !!useDevicesStore().findDevice(path);
-    }
-
-    /**
-     * The device a live connection is on. A DFU connection overrides the serial match, even when
-     * its device is not listed.
-     */
-    private connectedDevice(): PortDevice | undefined {
-        let device: PortDevice | undefined;
-        const { lists } = useDevicesStore();
+    private connectedDevice(): ListedAddress | undefined {
+        let device: ListedAddress | undefined;
+        const store = useDevicesStore();
 
         // Match on the stable connectionId (which every transport sets to the device path on
         // connect) rather than object identity — getConnectedDevice() returns transport-specific
         // values (raw handles, strings) that never equal the wrapper objects held in the device
         // lists. The connection type says which list the device is in.
         const protocol = serial.protocol;
-        if (serial.connected && protocol) {
-            const listed: Partial<Record<SerialConnectionType, PortDevice[]>> = {
-                serial: lists.serial,
-                bluetooth: lists.bluetooth,
-                tcp: lists.tcp,
-            };
-            device = listed[protocol]?.find((port) => port.path === serial.connectionId);
+        const connectionId = serial.connectionId;
+        if (serial.connected && connectionId && protocol && protocol !== "virtual") {
+            const transportAddress = listedAddress(protocol, connectionId);
+            device = store.findDevice(transportAddress) ? transportAddress : undefined;
         }
 
         if (dfuProtocol.usbDevice) {
             const connectedPortPath = dfuProtocol.getConnectedDevice();
-            device = lists.usb.find((port) => port.path === connectedPortPath);
+            const dfuAddress = connectedPortPath ? listedAddress("usb", connectedPortPath) : undefined;
+            device = dfuAddress && store.findDevice(dfuAddress) ? dfuAddress : undefined;
         }
 
         return device;
@@ -375,9 +383,9 @@ class DeviceHandler {
 
     /**
      * The device to pick when nothing is connected, in order of preference. Falls back to the
-     * last rule's (falsy) result, exactly as the sequential checks did.
+     * last rule's (empty) result, exactly as the sequential checks did.
      */
-    private fallbackDevicePath(suggestedDevice: { path: string } | false | null | undefined): string | undefined {
+    private fallbackAddress(suggestedDevice: ListedAddress | false | null | undefined): DeviceAddress | null {
         const store = useDevicesStore();
         const { lists } = store;
         const recognised =
@@ -386,73 +394,74 @@ class DeviceHandler {
             // follows whichever event arrived last, and the reconnect aims at a device nobody
             // asked for. A preference, not a restriction: if the rebooted device is not back, the
             // rules below still apply, so a board that returns as something else is not locked out.
-            this.findDescribedDevice(getConnectionState().rebootTarget)?.path ||
+            this.findDescribedDevice(getConnectionState().rebootTarget) ||
             // The code reads suggestedDevice from an addedDevice event. updateDeviceList() reads
             // the transport again after that. The device can be absent at this point. On Linux,
             // udev and ModemManager remove a CDC-ACM node and add it again while they examine it.
             // Auto-connect fails if the selection holds a path that the transport does not list.
-            (suggestedDevice && this.isKnownDevicePath(suggestedDevice.path) ? suggestedDevice.path : undefined) ||
+            (suggestedDevice && this.isListedDevice(suggestedDevice) ? suggestedDevice : undefined) ||
             // Otherwise some USB, then serial, then Bluetooth port that the filter recognises.
-            firstRecognisedPath(lists.usb) ||
-            firstRecognisedPath(lists.serial) ||
-            firstRecognisedPath(lists.bluetooth);
+            firstRecognised("usb", lists.usb) ||
+            firstRecognised("serial", lists.serial) ||
+            firstRecognised("bluetooth", lists.bluetooth);
 
         if (recognised) {
             return recognised;
         }
 
-        // During a reconnect, keep the device from the last selection. Do not change it to
-        // "noselection". The device is absent for a short time only. If it comes back with a new
-        // id, the addedDevice event selects it again. Do not use virtual or manual here: the
-        // rebooting device is only transiently absent, and a virtual/manual fallback would hijack
-        // the selection mid-reboot and leave the configurator pointed at the wrong "device".
+        // During a reconnect, keep the device from the last selection. Do not clear it. The
+        // device is absent for a short time only. If it comes back with a new id, the addedDevice
+        // event selects it again. Do not use virtual or manual here: the rebooting device is only
+        // transiently absent, and a virtual/manual fallback would hijack the selection mid-reboot
+        // and leave the configurator pointed at the wrong "device".
         if (getConnectionState().isReconnecting) {
-            return store.selectedDevice;
+            return store.selected;
         }
 
         // The Android app has no USB permission until Connect asks for it, and Connect only asks
         // when nothing is selected. A virtual or manual default would take that first press, so
         // leave both to an explicit pick in the device picker.
         if (isAndroid()) {
-            return recognised;
+            return null;
         }
 
         // Expert-only fallbacks: only surface virtual/manual when expert mode is on.
         if (isExpertModeEnabled() && store.showVirtualMode) {
-            return "virtual";
+            return { type: "virtual" };
         }
         if (store.manualModeAvailable()) {
-            return "manual";
+            return { type: "manual" };
         }
 
-        return recognised;
+        return null;
     }
 
-    selectActivePort(suggestedDevice: { path: string } | false | null | undefined = false): string | undefined {
+    /**
+     * Points the selection at the connected device, or else at the best fallback.
+     * @param suggestedDevice - a device that was just added or granted
+     * @returns the selection, null when nothing is selected
+     */
+    selectActivePort(suggestedDevice: ListedAddress | false | null | undefined = false): DeviceAddress | null {
         // If there is a connection, return it
         const connected = this.connectedDevice();
         if (connected) {
-            console.log(`${this.logHead} Using connected device: ${connected.path}`);
-            return connected.path;
+            console.log(`${this.logHead} Using connected device: ${connected.id}`);
+            return connected;
         }
 
-        const selectedDevice = this.fallbackDevicePath(suggestedDevice);
+        const selected = this.fallbackAddress(suggestedDevice);
 
-        // Return the default port if no other port was selected
         const store = useDevicesStore();
-        const previousDevice = store.selectedDevice;
-        store.select(selectedDevice || NO_SELECTION);
+        const changed = !sameAddress(store.selected, selected);
+        store.select(selected);
 
         // One plug-in gives a burst of device events. Each event runs this function and gets the
         // same result. Log the selection only when it changes.
-        if (store.selectedDevice !== previousDevice) {
-            console.log(
-                `${this.logHead} Automatically selected device is '${store.selectedDevice}' - suggested:`,
-                suggestedDevice,
-            );
+        if (changed) {
+            console.log(`${this.logHead} Automatically selected device is`, selected, "- suggested:", suggestedDevice);
         }
 
-        return selectedDevice;
+        return selected;
     }
 
     // Create a unified handler for device addition
@@ -467,11 +476,12 @@ class DeviceHandler {
         // Update the appropriate device list
         const updatePromise = this.updateDeviceList(deviceType);
 
+        const suggested = listedAddress(deviceType, device.path);
         void updatePromise.then(() => {
-            const selectedDevice = this.selectActivePort(device);
+            const selected = this.selectActivePort(suggested);
 
-            if (selectedDevice === device.path) {
-                EventBus.$emit(`device-handler:auto-select-serial-device`, selectedDevice);
+            if (sameAddress(selected, suggested)) {
+                EventBus.$emit(`device-handler:auto-select-serial-device`, suggested.id);
             }
         });
     }

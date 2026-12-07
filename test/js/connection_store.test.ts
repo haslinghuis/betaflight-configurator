@@ -53,15 +53,15 @@ afterEach(() => {
 });
 
 describe("store owns connection-target state (folded from GuiControl)", () => {
-    it("connectingTo / connectedTo are store-owned, writable, default false", () => {
+    it("connectingTo / connectedTo are store-owned, writable, default null", () => {
         const store = useConnectionStore();
-        expect(store.connectingTo).toBe(false);
-        expect(store.connectedTo).toBe(false);
+        expect(store.connectingTo).toBeNull();
+        expect(store.connectedTo).toBeNull();
 
-        store.connectingTo = "serial_1";
-        store.connectedTo = "serial_1";
-        expect(store.connectingTo).toBe("serial_1");
-        expect(store.connectedTo).toBe("serial_1");
+        store.connectingTo = { type: "serial", id: "serial_1" };
+        store.connectedTo = { type: "manual", target: "tcp://10.0.0.1:5761" };
+        expect(store.connectingTo).toEqual({ type: "serial", id: "serial_1" });
+        expect(store.connectedTo).toEqual({ type: "manual", target: "tcp://10.0.0.1:5761" });
     });
 
     it("flashingInProgress is store-owned, writable, default false", () => {
@@ -72,16 +72,13 @@ describe("store owns connection-target state (folded from GuiControl)", () => {
         expect(store.flashingInProgress).toBe(true);
     });
 
-    // A connection target is a device path or `false`, never a bare boolean `true`. The two
-    // assignments above are the type assertion: a `ref(false)` initializer would infer
-    // `boolean` and reject them, which is why the store declares ConnectionTarget.
-    it("clears a target back to false rather than to a falsy string", () => {
+    it("clears a target back to null", () => {
         const store = useConnectionStore();
-        store.connectedTo = "serial_1";
+        store.connectedTo = { type: "serial", id: "serial_1" };
 
-        store.connectedTo = false;
+        store.connectedTo = null;
 
-        expect(store.connectedTo).toBe(false);
+        expect(store.connectedTo).toBeNull();
     });
 });
 

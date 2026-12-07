@@ -24,9 +24,16 @@ import { ref } from "vue";
 import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
 import { isNetworkOnlyBrowser } from "../js/utils/checkCompatibility";
 import { isExpertModeEnabled } from "../js/utils/isExpertModeEnabled";
+import {
+    resolveAddress,
+    type DeviceAddress,
+    type ListedAddress,
+    type ListedType,
+    type ResolvedAddress,
+} from "../js/device_address";
 
 /** The kinds of device the app lists, one list each. */
-export type DeviceType = "serial" | "usb" | "bluetooth" | "tcp";
+export type DeviceType = ListedType;
 
 export const DEVICE_TYPES: readonly DeviceType[] = ["serial", "usb", "bluetooth", "tcp"];
 
@@ -37,9 +44,6 @@ export interface DeviceEntry {
     vendorId?: unknown;
     productId?: unknown;
 }
-
-/** The selection when nothing is selected. */
-export const NO_SELECTION = "noselection";
 
 /** The baud rate every serial connection opens with. */
 export const DEFAULT_BAUDS = 115200;
@@ -65,7 +69,8 @@ function toEntry(device: DeviceEntry): DeviceEntry {
 export const useDevicesStore = defineStore("devices", () => {
     const lists = ref<Record<DeviceType, DeviceEntry[]>>({ serial: [], usb: [], bluetooth: [], tcp: [] });
 
-    const selectedDevice = ref<string>(NO_SELECTION);
+    // null when nothing is selected. Not persisted.
+    const selected = ref<DeviceAddress | null>(null);
     const portOverride = ref<string>(
         getConfig("portOverride", isNetworkOnlyBrowser() ? DEFAULT_NETWORK_TARGET : "/dev/rfcomm0")
             .portOverride as string,
@@ -88,18 +93,12 @@ export const useDevicesStore = defineStore("devices", () => {
         return lists.value[type].length > 0;
     }
 
-    /** The listed device with this path, in any list. */
-    function findDevice(path: string | null | undefined): DeviceEntry | undefined {
-        if (!path) {
+    /** The listed device an address names, from the list of its type. */
+    function findDevice(address: ListedAddress | null | undefined): DeviceEntry | undefined {
+        if (!address) {
             return undefined;
         }
-        for (const type of DEVICE_TYPES) {
-            const device = lists.value[type].find((entry) => entry.path === path);
-            if (device) {
-                return device;
-            }
-        }
-        return undefined;
+        return lists.value[address.type].find((entry) => entry.path === address.id);
     }
 
     /** Whether a path is listed as a device of this type. */
@@ -117,8 +116,23 @@ export const useDevicesStore = defineStore("devices", () => {
         return isNetworkOnlyBrowser() || (showManualMode.value && isExpertModeEnabled());
     }
 
-    function select(path: string): void {
-        selectedDevice.value = path;
+    function select(address: DeviceAddress | null): void {
+        // A copy, so the caller's object cannot change the selection behind the store's back.
+        selected.value = address ? { ...address } : null;
+    }
+
+    /**
+     * The selection as it would connect now: a manual selection with the current portOverride, a
+     * virtual one with the current API version.
+     * @returns a new object, or null when nothing is selected
+     */
+    function resolvedSelection(): ResolvedAddress | null {
+        return selected.value
+            ? resolveAddress(selected.value, {
+                  portOverride: portOverride.value,
+                  virtualApiVersion: virtualApiVersion.value,
+              })
+            : null;
     }
 
     function setPortOverride(value: string): void {
@@ -157,7 +171,7 @@ export const useDevicesStore = defineStore("devices", () => {
 
     return {
         lists,
-        selectedDevice,
+        selected,
         portOverride,
         virtualApiVersion,
         autoConnect,
@@ -171,6 +185,7 @@ export const useDevicesStore = defineStore("devices", () => {
         isListed,
         manualModeAvailable,
         select,
+        resolvedSelection,
         setPortOverride,
         setVirtualApiVersion,
         setAutoConnect,

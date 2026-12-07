@@ -29,7 +29,7 @@ vi.mock("../../src/js/Analytics", () => ({ getTracking: () => null }));
 vi.mock("../../src/js/device_handler", () => ({
     default: {
         dfuProtocol: { connect: dfuConnect },
-        isSerialDevicePath: () => false,
+        isListedDevice: () => false,
     },
 }));
 
@@ -78,7 +78,7 @@ function flasher(firmware: ParsedHex) {
 describe("useFirmwareFlashing board config insertion", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
-        useDevicesStore().select("usb_1");
+        useDevicesStore().select({ type: "usb", id: "usb_1" });
         dfuConnect.mockReset();
     });
 

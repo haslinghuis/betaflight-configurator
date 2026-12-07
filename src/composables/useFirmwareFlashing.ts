@@ -404,19 +404,17 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
             flashing_options.erase_chip = true;
         }
 
-        const port = useDevicesStore().selectedDevice;
-        const isSerial = DeviceHandler.isSerialDevicePath(port);
-        const isDFU = port.startsWith("usb");
+        const selection = useDevicesStore().selected;
 
-        console.log(`${logHead} Selected port:`, port);
+        console.log(`${logHead} Selected port:`, selection);
 
-        if (isDFU) {
+        if (selection?.type === "usb") {
             const tracking = getTracking();
             tracking?.sendEvent(tracking.EVENT_CATEGORIES.FLASHING, "DFU Flashing", {
                 filename: filename || null,
             });
-            DeviceHandler.dfuProtocol.connect(port, firmware, flashing_options);
-        } else if (isSerial) {
+            void DeviceHandler.dfuProtocol.connect(selection.id, firmware, flashing_options);
+        } else if (selection?.type === "serial" && DeviceHandler.isListedDevice(selection)) {
             if (noRebootSequence) {
                 flashing_options.no_reboot = true;
             } else {
@@ -433,7 +431,7 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
                 filename: filename || null,
             });
 
-            STM32.connect(port, baud, firmware, flashing_options);
+            STM32.connect(selection, baud, firmware, flashing_options);
         } else {
             console.log(`${logHead} No valid port detected, asking for permissions`);
 
@@ -474,12 +472,12 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
         // Let ESP32.connect() own environment gating (Web Serial only) and port
         // validation, so the correct message is shown on Tauri/Capacitor and when
         // no port is selected.
-        const port = useDevicesStore().selectedDevice;
+        const address = useDevicesStore().resolvedSelection();
 
         // esptool-js connects at the ROM baud (115200) and bumps to this rate after the stub loads.
         const ESP_FLASH_BAUD = 460800;
 
-        return ESP32.connect(port, ESP_FLASH_BAUD, image, {
+        return ESP32.connect(address, ESP_FLASH_BAUD, image, {
             flashingMessage,
             flashProgress,
             flashMessageTypes: FLASH_MESSAGE_TYPES,

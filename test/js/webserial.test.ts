@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import type { WebSerialPort } from "../../src/js/protocols/WebSerial";
 
 // ---------------------------------------------------------------------------
 // WebSerial device identity.
@@ -27,13 +28,13 @@ vi.mock("../../src/stores/appInfo", () => ({
 
 // A minimal fake of the W3C SerialPort. Object identity is what matters here —
 // each instance stands in for a distinct physical port.
-function makeFakePort(usbVendorId = 0x10c4, usbProductId = 0xea60) {
-    const listeners = {};
-    return {
+function makeFakePort(usbVendorId = 0x10c4, usbProductId = 0xea60): WebSerialPort {
+    const listeners: Record<string, unknown> = {};
+    const port = {
         getInfo: () => ({ usbVendorId, usbProductId }),
         open: vi.fn().mockResolvedValue(undefined),
         close: vi.fn().mockResolvedValue(undefined),
-        addEventListener: vi.fn((t, h) => {
+        addEventListener: vi.fn((t: string, h: unknown) => {
             listeners[t] = h;
         }),
         removeEventListener: vi.fn(),
@@ -46,9 +47,16 @@ function makeFakePort(usbVendorId = 0x10c4, usbProductId = 0xea60) {
             return { getWriter: () => ({ write: vi.fn(), releaseLock: vi.fn() }) };
         },
     };
+    // Only the members WebSerial uses are faked.
+    return port as unknown as WebSerialPort;
 }
 
-let getPortsResult = [];
+/** The fake navigator.serial installed in beforeEach. */
+const serialApi = () =>
+    (globalThis.navigator as Navigator & { serial: { getPorts: (...args: unknown[]) => Promise<WebSerialPort[]> } })
+        .serial;
+
+let getPortsResult: WebSerialPort[] = [];
 
 beforeEach(() => {
     getPortsResult = [];
@@ -125,8 +133,8 @@ describe("WebSerial stable device identity", () => {
         const pathA = ws.ports[0].path;
         const pathB = ws.ports[1].path;
 
-        const removed = [];
-        ws.addEventListener("removedDevice", (e) => removed.push(e.detail.path));
+        const removed: string[] = [];
+        ws.addEventListener("removedDevice", (e) => removed.push((e as CustomEvent<{ path: string }>).detail.path));
 
         ws.handleRemovedDevice(portA);
 
@@ -147,8 +155,8 @@ describe("WebSerial stable device identity", () => {
         const listed = makeFakePort();
         ws.ports = [ws.createPort(listed)];
 
-        const removed = [];
-        ws.addEventListener("removedDevice", (e) => removed.push(e.detail));
+        const removed: unknown[] = [];
+        ws.addEventListener("removedDevice", (e) => removed.push((e as CustomEvent).detail));
 
         ws.handleRemovedDevice(makeFakePort());
 
@@ -165,8 +173,8 @@ describe("WebSerial stable device identity", () => {
 
         const older = makeFakePort();
         const newer = makeFakePort();
-        let resolveSlow;
-        navigator.serial.getPorts
+        let resolveSlow: ((ports: WebSerialPort[]) => void) | undefined;
+        vi.mocked(serialApi().getPorts)
             .mockImplementationOnce(() => new Promise((resolve) => (resolveSlow = resolve)))
             .mockImplementationOnce(async () => [newer]);
 
@@ -175,7 +183,7 @@ describe("WebSerial stable device identity", () => {
 
         expect(ws.ports.map((device) => device.port)).toEqual([newer]);
 
-        resolveSlow([older]);
+        resolveSlow?.([older]);
         await slow;
 
         expect(ws.ports.map((device) => device.port)).toEqual([newer]);
@@ -233,25 +241,29 @@ describe("(d) selectProtocol routes the stable serial id to WebSerial", () => {
     // Exercises the REAL serial.selectProtocol on the exported singleton, proving
     // "serial_N" falls through to the WebSerial protocol (not virtual/tcp/bt).
     it("routes serial_0 / serial_42 to the WebSerial protocol", async () => {
-        const { serial } = await import("../../src/js/serial.js");
+        const { serial } = await import("../../src/js/serial");
 
-        expect(serial.selectProtocol("serial_0").constructor.name).toBe("WebSerial");
-        expect(serial.selectProtocol("serial_42").constructor.name).toBe("WebSerial");
+        expect(serial.selectProtocol({ type: "serial", id: "serial_0" })?.constructor.name).toBe("WebSerial");
+        expect(serial.selectProtocol({ type: "serial", id: "serial_42" })?.constructor.name).toBe("WebSerial");
     });
 
-    it("still routes the other id shapes to their protocols", async () => {
-        const { serial } = await import("../../src/js/serial.js");
+    it("still routes the other address types to their protocols", async () => {
+        const { serial } = await import("../../src/js/serial");
 
-        expect(serial.selectProtocol("virtual").constructor.name).toBe("VirtualSerial");
-        expect(serial.selectProtocol("bluetooth-abc").constructor.name).toBe("WebBluetooth");
-        expect(serial.selectProtocol("tcp://127.0.0.1:5761").constructor.name).toBe("Websocket");
-        expect(serial.selectProtocol("manual").constructor.name).toBe("Websocket");
+        expect(serial.selectProtocol({ type: "virtual", apiVersion: "1.46.0" })?.constructor.name).toBe(
+            "VirtualSerial",
+        );
+        expect(serial.selectProtocol({ type: "bluetooth", id: "bluetooth-abc" })?.constructor.name).toBe(
+            "WebBluetooth",
+        );
+        expect(serial.selectProtocol({ type: "manual", target: "tcp://127.0.0.1:5761" })?.constructor.name).toBe(
+            "Websocket",
+        );
     });
 
-    it("routes the function/callback (virtual) form via the isFn branch", async () => {
-        const { serial } = await import("../../src/js/serial.js");
+    it("never routes a manual target to the virtual transport", async () => {
+        const { serial } = await import("../../src/js/serial");
 
-        // The omitted-in-copy branch: a function argument must select VirtualSerial.
-        expect(serial.selectProtocol(() => {}).constructor.name).toBe("VirtualSerial");
+        expect(serial.selectProtocol({ type: "manual", target: "virtual" })?.constructor.name).toBe("WebSerial");
     });
 });

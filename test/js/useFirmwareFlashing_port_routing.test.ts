@@ -33,7 +33,8 @@ const { dfuConnect, dfuRequestPermission, stm32Connect, handler } = vi.hoisted((
         dfuRequestPermission: vi.fn(async () => null),
         stm32Connect: vi.fn(),
         handler: {
-            isSerialDevicePath: (path: string) => listed.includes(path),
+            isListedDevice: (address: { type: string; id?: string } | null) =>
+                address?.type === "serial" && listed.includes(address.id ?? ""),
         },
     };
 });
@@ -50,6 +51,7 @@ vi.mock("../../src/js/device_handler", () => ({
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";
 import { useDevicesStore } from "../../src/stores/devices";
 import type { ParsedHex } from "../../src/js/workers/hex_parser";
+import type { DeviceAddress } from "../../src/js/device_address";
 
 const firmware: ParsedHex = {
     data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }],
@@ -58,8 +60,8 @@ const firmware: ParsedHex = {
     start_linear_address: 0,
 };
 
-function flash(port: string) {
-    useDevicesStore().select(port);
+function flash(address: DeviceAddress | null) {
+    useDevicesStore().select(address);
     const flashing = useFirmwareFlashing({
         flashingMessage: vi.fn(),
         flashProgress: vi.fn(),
@@ -89,23 +91,32 @@ describe("useFirmwareFlashing port routing", () => {
     it.each(["serial_1", "/dev/ttyACM0", "COM8", "capacitor-usb-1"])(
         "reboots a listed serial port %s into the bootloader",
         (port) => {
-            flash(port);
+            flash({ type: "serial", id: port });
 
-            expect(stm32Connect).toHaveBeenCalledWith(port, 115200, firmware, expect.anything());
+            expect(stm32Connect).toHaveBeenCalledWith(
+                { type: "serial", id: port },
+                115200,
+                firmware,
+                expect.anything(),
+            );
             expect(dfuConnect).not.toHaveBeenCalled();
             expect(dfuRequestPermission).not.toHaveBeenCalled();
         },
     );
 
     it("flashes a DFU port directly", () => {
-        flash("usb_316B387E3331");
+        flash({ type: "usb", id: "usb_316B387E3331" });
 
         expect(dfuConnect).toHaveBeenCalledWith("usb_316B387E3331", firmware, expect.anything());
         expect(stm32Connect).not.toHaveBeenCalled();
     });
 
-    it("asks for a DFU device when the selection is neither", () => {
-        flash("noselection");
+    it.each([
+        ["nothing", null],
+        ["an unlisted serial port", { type: "serial", id: "COM99" }],
+        ["a manual target", { type: "manual" }],
+    ] as const)("asks for a DFU device when %s is selected", (_name, address) => {
+        flash(address);
 
         expect(dfuRequestPermission).toHaveBeenCalled();
         expect(stm32Connect).not.toHaveBeenCalled();

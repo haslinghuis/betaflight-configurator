@@ -21,6 +21,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import type { ResolvedAddress } from "../../src/js/device_address";
 
 // ---------------------------------------------------------------------------
 // serial_backend pulls in a very large import graph (MSP, MSPHelper, FC,
@@ -55,8 +56,8 @@ const {
         connectionStore: {
             liveDataPaused: false,
             connectLock: false,
-            connectedTo: false as string | false,
-            connectingTo: false as string | false,
+            connectedTo: null as ResolvedAddress | null,
+            connectingTo: null as ResolvedAddress | null,
             flashingInProgress: false,
         },
         // serial: capture the connect/disconnect handlers registered by beginConnect.
@@ -147,9 +148,9 @@ vi.mock("../../src/js/device_handler", () => ({
     __esModule: true,
     default: {
         initialize: vi.fn(),
-        isKnownDevicePath: vi.fn(() => false),
+        isListedDevice: vi.fn(() => false),
         // The reboot window captures which device it waits for; the cycle asks whether it is back.
-        describeDevice: vi.fn((path) => ({ path, vendorId: 1155, productId: 22336 })),
+        describeDevice: vi.fn((address) => ({ path: address?.id, vendorId: 1155, productId: 22336 })),
         findDescribedDevice: vi.fn(() => undefined),
     },
 }));
@@ -249,8 +250,8 @@ function resetMocks() {
     Object.keys(serialHandlers).forEach((k) => delete serialHandlers[k]);
     connectionStore.liveDataPaused = false;
     connectionStore.connectLock = false;
-    connectionStore.connectedTo = false;
-    connectionStore.connectingTo = false;
+    connectionStore.connectedTo = null;
+    connectionStore.connectingTo = null;
     connectionStore.flashingInProgress = false;
     const navigationStore = useNavigationStore();
     navigationStore.pendingTab = null;
@@ -260,7 +261,7 @@ function resetMocks() {
     dialogStore.activeDialog = null;
     // The port picker the tests start from (the reboot tests mutate it).
     useDevicesStore().$patch({
-        selectedDevice: "/dev/ttyACM0",
+        selected: { type: "serial", id: "/dev/ttyACM0" },
         portOverride: "/dev/ttyACM0",
         autoConnect: false,
         virtualApiVersion: "1.46.0",
@@ -292,7 +293,7 @@ function establishConnection() {
 // module isConnected = true (and the connection store's virtualMode).
 function establishVirtualConnection() {
     const connectionStore = useConnectionStore();
-    useDevicesStore().selectedDevice = "virtual";
+    useDevicesStore().selected = { type: "virtual" };
     connectionStore.virtualMode = true;
     serial.connect.mockImplementationOnce((_port, _opts, onOpenVirtual) => {
         onOpenVirtual?.();
@@ -314,7 +315,7 @@ describe("serial_backend connectDisconnect — attempt already in flight", () =>
         connectDisconnect();
 
         expect(serial.connect).toHaveBeenCalledTimes(1);
-        expect(connectionStore.connectingTo).toBe("/dev/ttyACM0");
+        expect(connectionStore.connectingTo).toEqual({ type: "serial", id: "/dev/ttyACM0" });
 
         connectDisconnect();
 
@@ -323,7 +324,7 @@ describe("serial_backend connectDisconnect — attempt already in flight", () =>
 
     it("connects again once the attempt has settled", () => {
         connectDisconnect();
-        connectionStore.connectingTo = false;
+        connectionStore.connectingTo = null;
 
         connectDisconnect();
 
@@ -332,7 +333,7 @@ describe("serial_backend connectDisconnect — attempt already in flight", () =>
 });
 
 // A bookmarked address (an ELRS Wi-Fi module, SITL) reaches the transport only through the
-// "manual" pseudo-device: the picker holds "manual" and the address lives in portOverride.
+// manual selection: the picker holds { type: "manual" } and the address lives in portOverride.
 // If the connect path stopped reading portOverride, every bookmark would open the last
 // enumerated serial port instead.
 describe("serial_backend connectDisconnect — manual target", () => {
@@ -342,21 +343,56 @@ describe("serial_backend connectDisconnect — manual target", () => {
     });
 
     it("opens the remembered address rather than the picker's device path", () => {
-        useDevicesStore().selectedDevice = "manual";
+        useDevicesStore().selected = { type: "manual" };
         useDevicesStore().portOverride = "tcp://192.168.4.1:5761";
 
         connectDisconnect();
 
         expect(serial.connect).toHaveBeenCalledTimes(1);
-        expect(serial.connect.mock.calls[0][0]).toBe("tcp://192.168.4.1:5761");
-        expect(connectionStore.connectingTo).toBe("tcp://192.168.4.1:5761");
+        expect(serial.connect.mock.calls[0][0]).toEqual({ type: "manual", target: "tcp://192.168.4.1:5761" });
+        expect(connectionStore.connectingTo).toEqual({ type: "manual", target: "tcp://192.168.4.1:5761" });
+    });
+
+    // The attempt is labelled, compared and reported by what it was opened to.
+    it("keeps the target it connected with when portOverride is edited later", () => {
+        useDevicesStore().selected = { type: "manual" };
+        useDevicesStore().portOverride = "tcp://192.168.4.1:5761";
+
+        connectDisconnect();
+        useDevicesStore().portOverride = "ws://elsewhere.local";
+
+        expect(connectionStore.connectingTo).toEqual({ type: "manual", target: "tcp://192.168.4.1:5761" });
+    });
+
+    // A manual target is opened as such, whatever it says: the facade picks serial or a network
+    // transport for it (serial.test.ts), never virtual mode.
+    it.each(["virtual", "bluetooth-x"])("opens a manual target of %s as a manual address", (target) => {
+        useDevicesStore().selected = { type: "manual" };
+        useDevicesStore().portOverride = target;
+
+        connectDisconnect();
+
+        expect(serial.connect).toHaveBeenCalledTimes(1);
+        expect(serial.connect.mock.calls[0][0]).toEqual({ type: "manual", target });
+        // Only the virtual selection passes the virtual open callback.
+        expect(serial.connect.mock.calls[0][2]).toBeUndefined();
+    });
+
+    it("does not connect with nothing selected, or a DFU device", () => {
+        useDevicesStore().selected = null;
+        connectDisconnect();
+        useDevicesStore().selected = { type: "usb", id: "usb_1" };
+        connectDisconnect();
+
+        expect(serial.connect).not.toHaveBeenCalled();
+        expect(connectionStore.connectingTo).toBeNull();
     });
 });
 
 // A shared connect link opens the manual connection it names: the address arrives as a
 // `?connect=` query parameter, is persisted as portOverride and reaches the transport through
-// the "manual" pseudo-device. This drives the whole connectFromDeeplink flow via
-// initializeSerialBackend rather than poking selectedDevice/portOverride, so a regression
+// the manual selection. This drives the whole connectFromDeeplink flow via
+// initializeSerialBackend rather than poking the selection/portOverride, so a regression
 // anywhere along parse -> persist -> select "manual" -> open is caught. Once connecting, the
 // picker must stay on "manual" even as device enumeration finishes and offers a serial port —
 // a deeplink target is not one of the enumerated devices.
@@ -366,7 +402,7 @@ describe("serial_backend connect deeplink", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
-        useDevicesStore().selectedDevice = "noselection";
+        useDevicesStore().selected = null;
         useDevicesStore().portOverride = "/dev/rfcomm0";
         // Auto-Connect on is the adverse case: a discovered serial port would auto-select and
         // connect if the deeplink attempt did not already own the connection.
@@ -376,18 +412,18 @@ describe("serial_backend connect deeplink", () => {
         window.history.replaceState(null, "", `/?connect=${DEEPLINK_TARGET}`);
     });
 
-    it("connects to the deeplink target through the manual pseudo-device and holds it through device discovery", async () => {
+    it("connects to the deeplink target through the manual selection and holds it through device discovery", async () => {
         initializeSerialBackend();
 
         // Persisted so the connect UI labels it and a manual reconnect can reuse it.
         expect(setConfig).toHaveBeenCalledWith({ portOverride: DEEPLINK_TARGET });
-        // Opened via the "manual" pseudo-device: the picker holds "manual", the address rides portOverride.
-        expect(useDevicesStore().selectedDevice).toBe("manual");
+        // Opened via the manual selection: the picker holds { type: "manual" }, the address rides portOverride.
+        expect(useDevicesStore().selected).toEqual({ type: "manual" });
         expect(useDevicesStore().portOverride).toBe(DEEPLINK_TARGET);
         // The transport is opened on the deeplink address, not the picker's device path.
         expect(serial.connect).toHaveBeenCalledTimes(1);
-        expect(serial.connect.mock.calls[0][0]).toBe(DEEPLINK_TARGET);
-        expect(connectionStore.connectingTo).toBe(DEEPLINK_TARGET);
+        expect(serial.connect.mock.calls[0][0]).toEqual({ type: "manual", target: DEEPLINK_TARGET });
+        expect(connectionStore.connectingTo).toEqual({ type: "manual", target: DEEPLINK_TARGET });
         // Single-use: the parameter must not linger to reconnect on refresh.
         expect(window.location.search).toBe("");
 
@@ -405,7 +441,18 @@ describe("serial_backend connect deeplink", () => {
 
         // No competing open, and the selection is still the manual deeplink target.
         expect(serial.connect).not.toHaveBeenCalled();
-        expect(useDevicesStore().selectedDevice).toBe("manual");
+        expect(useDevicesStore().selected).toEqual({ type: "manual" });
+    });
+
+    // A link cannot pick virtual mode, a listed device or a serial path.
+    it.each(["virtual", "bluetooth_1", "serial_0", "/dev/ttyACM0"])("ignores a deeplink to %s", (target) => {
+        window.history.replaceState(null, "", `/?connect=${encodeURIComponent(target)}`);
+
+        initializeSerialBackend();
+
+        expect(useDevicesStore().selected).toBeNull();
+        expect(useDevicesStore().portOverride).toBe("/dev/rfcomm0");
+        expect(serial.connect).not.toHaveBeenCalled();
     });
 });
 
@@ -427,7 +474,7 @@ describe("serial_backend disconnect convergence", () => {
         switchTab.mockClear();
         unmountVueTab.mockClear();
         connectionStore.connectLock = true; // simulate an in-progress operation lock
-        connectionStore.connectedTo = "/dev/ttyACM0";
+        connectionStore.connectedTo = { type: "serial", id: "/dev/ttyACM0" };
 
         // Fire the protocol "disconnect" event -> disconnectHandler -> onClosed(true).
         serialHandlers.disconnect({ detail: true });
@@ -435,7 +482,7 @@ describe("serial_backend disconnect convergence", () => {
         expect(switchTab).toHaveBeenCalledWith("landing", { mode: "disconnected" });
         expect(unmountVueTab).toHaveBeenCalledTimes(1);
         expect(connectionStore.connectLock).toBe(false);
-        expect(connectionStore.connectedTo).toBe(false);
+        expect(connectionStore.connectedTo).toBeNull();
     });
 
     it("repeated disconnects while already on landing do NOT blank the content (no stuck black screen)", () => {
@@ -603,14 +650,14 @@ describe("serial_backend connect-failure dialog", () => {
 
         expect(infoDialogCount()).toBe(0);
         // Torn down, so the next event can attempt again and the UI is not stuck mid-connect.
-        expect(connectionStore.connectingTo).toBe(false);
+        expect(connectionStore.connectingTo).toBeNull();
         expect(useDevicesStore().pickerDisabled).toBe(false);
 
         serial.connect.mockClear();
         connectDisconnect({ automatic: true });
         expect(serial.connect).toHaveBeenCalled();
         serialHandlers.connect({ detail: true });
-        expect(connectionStore.connectedTo).toBe("/dev/ttyACM0");
+        expect(connectionStore.connectedTo).toEqual({ type: "serial", id: "/dev/ttyACM0" });
         expect(infoDialogCount()).toBe(0);
     });
 
@@ -660,7 +707,7 @@ describe("serial_backend connect-failure dialog", () => {
         serialHandlers.connect({ detail: false }); // premature failed open -> abortConnection
 
         expect(infoDialogCount()).toBe(0);
-        expect(connectionStore.connectingTo).toBe(false);
+        expect(connectionStore.connectingTo).toBeNull();
     });
 
     it("makes no automatic attempt at all with Auto-Connect OFF", () => {
@@ -697,7 +744,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
     it("keeps the BLE link open at the flush delay (soft reset) and re-handshakes on it (auto-connect on)", () => {
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = true;
             establishConnection();
 
@@ -729,7 +776,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = true;
             establishConnection();
             // A BLE link survives the reboot command, so connectionValid is still true when
@@ -750,7 +797,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
     it("does not auto-reconnect when auto-connect is off (clean disconnect only)", () => {
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = false;
             establishConnection();
 
@@ -775,7 +822,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = true;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
@@ -798,7 +845,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = false;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
@@ -816,7 +863,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = true;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
@@ -836,7 +883,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
         const navigationStore = useNavigationStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = true;
             establishConnection();
             navigationStore.tabAfterReconnect = { tab: "ports", mode: "connected" };
@@ -879,7 +926,7 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
     it("an intentional disconnect during the reboot window cancels the reconnect retry", () => {
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "bluetooth_1";
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
             useDevicesStore().autoConnect = true;
             establishConnection();
 
@@ -923,7 +970,7 @@ describe("serial_backend removedDevice matching is device-specific", () => {
     // disconnect handler so module-private state does not leak into later tests.
     it("removing a DIFFERENT device does NOT disconnect the active connection", () => {
         establishConnection();
-        connectionStore.connectedTo = "serial_1"; // device B is the active connection
+        connectionStore.connectedTo = { type: "serial", id: "serial_1" }; // device B is the active connection
         mspHelperInstance.enableArming.mockClear();
         mspHelperInstance.disableArming.mockClear();
 
@@ -939,7 +986,7 @@ describe("serial_backend removedDevice matching is device-specific", () => {
 
     it("removing the CONNECTED device DOES disconnect", () => {
         establishConnection();
-        connectionStore.connectedTo = "serial_1";
+        connectionStore.connectedTo = { type: "serial", id: "serial_1" };
         mspHelperInstance.enableArming.mockClear();
         mspHelperInstance.disableArming.mockClear();
 
@@ -953,9 +1000,24 @@ describe("serial_backend removedDevice matching is device-specific", () => {
         mspHelperInstance.enableArming.mock.calls.at(-1)?.[0]?.();
     });
 
+    // A manual target can be a serial path (an rfcomm Bluetooth SPP port). Removing that port
+    // ends the connection just like removing a listed device does.
+    it("removing a manually entered serial path DOES disconnect", () => {
+        useDevicesStore().selected = { type: "manual" };
+        useDevicesStore().portOverride = "/dev/rfcomm0";
+        establishConnection();
+        expect(connectionStore.connectedTo).toEqual({ type: "manual", target: "/dev/rfcomm0" });
+        mspHelperInstance.enableArming.mockClear();
+
+        serialHandlers.removedDevice({ detail: { path: "/dev/rfcomm0" } });
+
+        expect(mspHelperInstance.enableArming).toHaveBeenCalledTimes(1);
+        mspHelperInstance.enableArming.mock.calls.at(-1)?.[0]?.();
+    });
+
     it("a null/empty removal detail never triggers a disconnect", () => {
         establishConnection();
-        connectionStore.connectedTo = "serial_1";
+        connectionStore.connectedTo = { type: "serial", id: "serial_1" };
         mspHelperInstance.enableArming.mockClear();
         mspHelperInstance.disableArming.mockClear();
 
@@ -972,7 +1034,7 @@ describe("serial_backend removedDevice matching is device-specific", () => {
 
     it("an empty removal path does not match connected_to === false", () => {
         establishConnection();
-        connectionStore.connectedTo = false; // guard against the pre-fix empty-path bug
+        connectionStore.connectedTo = null; // guard against the pre-fix empty-path bug
         mspHelperInstance.enableArming.mockClear();
         mspHelperInstance.disableArming.mockClear();
 
@@ -1003,7 +1065,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         vi.useFakeTimers();
         try {
             // Plain USB/serial path: not bluetooth, not manual, not virtual.
-            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
             useDevicesStore().autoConnect = true;
             connectionStore.virtualMode = false;
             connectionStore.connectionValid = true; // established before the reboot
@@ -1036,11 +1098,15 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         // The bridge's USB side does not restart with the FC (e.g. ESP32 behind a CP2102), so
         // the port stays open and no disconnect event ever arrives.
         const describeAs = (vendorId: number, productId: number) =>
-            vi.mocked(DeviceHandler.describeDevice).mockImplementation((path) => ({ path, vendorId, productId }));
+            vi.mocked(DeviceHandler.describeDevice).mockImplementation((address) => ({
+                path: (address as { id: string }).id,
+                vendorId,
+                productId,
+            }));
 
         afterEach(() => {
-            vi.mocked(DeviceHandler.describeDevice).mockImplementation((path) => ({
-                path,
+            vi.mocked(DeviceHandler.describeDevice).mockImplementation((address) => ({
+                path: (address as { id: string }).id,
                 vendorId: 1155,
                 productId: 22336,
             }));
@@ -1067,7 +1133,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
 
                 vi.advanceTimersByTime(1000);
                 expect(serial.connect).toHaveBeenCalledTimes(1);
-                expect(vi.mocked(serial.connect).mock.calls[0][0]).toBe("/dev/ttyACM0"); // same path: no re-enumeration
+                expect(vi.mocked(serial.connect).mock.calls[0][0]).toEqual({ type: "serial", id: "/dev/ttyACM0" }); // same path: no re-enumeration
             } finally {
                 vi.advanceTimersByTime(30000);
                 vi.useRealTimers();
@@ -1119,10 +1185,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             vi.useFakeTimers();
             try {
                 describeAs(0x0403, 0x6001); // FT232R
-                vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue({
-                    path: "/dev/ttyACM0",
-                    displayName: "/dev/ttyACM0",
-                });
+                vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue({ type: "serial", id: "/dev/ttyACM0" });
                 useDevicesStore().autoConnect = false;
                 connectionStore.connectionValid = true;
                 establishConnection();
@@ -1150,7 +1213,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
             useDevicesStore().autoConnect = true;
             connectionStore.connectionValid = true;
             establishConnection();
@@ -1171,7 +1234,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
             useDevicesStore().autoConnect = true;
             connectionStore.connectionValid = true;
             establishConnection();
@@ -1197,10 +1260,10 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
             useDevicesStore().autoConnect = false;
             useDevicesStore().setDevices("serial", [{ path: "/dev/ttyUSB1", displayName: "other" }]); // other serial ports are present throughout
-            vi.mocked(DeviceHandler.isKnownDevicePath).mockReturnValue(true); // and one shares our path shape
+            vi.mocked(DeviceHandler.isListedDevice).mockReturnValue(true); // and one shares our path shape
             vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined); // but ours is away
             connectionStore.connectionValid = true;
             establishConnection();
@@ -1212,12 +1275,12 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
             vi.advanceTimersByTime(1500 + 3000); // flush plus several ticks
             expect(getConnectionState().isRebootWindowOpen).toBe(true); // ours is gone: keep waiting
 
-            vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue({ path: "serial_9", displayName: "serial_9" }); // back, new id
+            vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue({ type: "serial", id: "serial_9" }); // back, new id
             vi.advanceTimersByTime(1000);
             expect(getConnectionState().isRebootWindowOpen).toBe(false);
             expect(serial.connect).not.toHaveBeenCalled(); // nothing auto-reconnects
         } finally {
-            vi.mocked(DeviceHandler.isKnownDevicePath).mockReturnValue(false);
+            vi.mocked(DeviceHandler.isListedDevice).mockReturnValue(false);
             vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined);
             vi.useRealTimers();
         }
@@ -1229,7 +1292,7 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
         const connectionStore = useConnectionStore();
         vi.useFakeTimers();
         try {
-            useDevicesStore().selectedDevice = "/dev/ttyACM0";
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
             useDevicesStore().autoConnect = true;
             connectionStore.connectionValid = true;
             establishConnection();

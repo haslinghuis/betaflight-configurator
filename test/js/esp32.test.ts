@@ -53,7 +53,18 @@ vi.mock("../../src/js/localization", () => ({
         getMessage: (key: string, args?: unknown[]) => (args ? `${key}:${args.join(",")}` : key),
     },
 }));
-vi.mock("../../src/js/serial", () => ({ serial: { selectProtocol: vi.fn(() => protocol) } }));
+// The facade's own handover is tested in serial.test.ts; here it stands in for one transport.
+vi.mock("../../src/js/serial", () => ({
+    serial: {
+        takeNativePort: vi.fn(async (address: { id: string }) => {
+            const port = protocol.getNativePort(address.id);
+            if (port && protocol.connected) {
+                await protocol.disconnect();
+            }
+            return port;
+        }),
+    },
+}));
 vi.mock("../../src/js/utils/checkCompatibility", () => ({
     isTauri: () => platform.tauri,
     isAndroid: () => platform.android,
@@ -69,7 +80,7 @@ const nativePort = { readable: null };
 function flash(image = IMAGE) {
     const flashingMessage = vi.fn();
     const flashProgress = vi.fn();
-    const result = ESP32.connect("serial_0", 460800, image, {
+    const result = ESP32.connect({ type: "serial", id: "serial_0" }, 460800, image, {
         flashingMessage,
         flashProgress,
         flashMessageTypes: TYPES,
@@ -118,6 +129,13 @@ describe("ESP32 flashing preconditions", () => {
 
         expect(await result).toBe(false);
         expect(flashingMessage).toHaveBeenCalledWith("firmwareFlasherFirmwareNotLoaded", "invalid");
+    });
+
+    it("refuses when nothing is selected", async () => {
+        const result = await ESP32.connect(null, 460800, IMAGE, { flashingMessage: vi.fn() });
+
+        expect(result).toBe(false);
+        expect(protocol.getNativePort).not.toHaveBeenCalled();
     });
 
     it("refuses a path with no native port", async () => {

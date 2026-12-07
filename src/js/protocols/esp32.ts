@@ -33,6 +33,7 @@
 */
 import { i18n } from "../localization";
 import { serial } from "../serial";
+import { describeAddress, isConnectable, type ResolvedAddress } from "../device_address";
 import { isAndroid, isTauri } from "../utils/checkCompatibility";
 import type { ESPLoader, Transport } from "esptool-js";
 
@@ -54,12 +55,17 @@ class ESP32Protocol {
     /**
      * Flash a merged ESP32 image at offset 0x0.
      *
-     * @param port - selected serial port path (e.g. "serial")
+     * @param address - the selected serial device, or null when nothing is selected
      * @param baud - post-stub baud rate
      * @param image - merged firmware image
      * @returns true on success
      */
-    async connect(port: string, baud: number, image: Uint8Array, options: Esp32FlashOptions = {}): Promise<boolean> {
+    async connect(
+        address: ResolvedAddress | null,
+        baud: number,
+        image: Uint8Array,
+        options: Esp32FlashOptions = {},
+    ): Promise<boolean> {
         const { flashingMessage, flashProgress, flashMessageTypes: TYPES } = options;
 
         const message = (key: string, type: string | undefined, ...args: string[]) =>
@@ -82,19 +88,13 @@ class ESP32Protocol {
             return false;
         }
 
-        const serialProtocol = serial.selectProtocol(port);
-        const nativePort = serialProtocol?.getNativePort?.(port);
-        // A port exists only behind a protocol, so this also rules out a missing protocol.
-        if (!serialProtocol || !nativePort) {
-            console.error(`${logHead} No native serial port for path:`, port);
+        // esptool-js owns the port (open/close, readable/writable, signals) for the duration of
+        // flashing, so the facade closes its own connection to it while handing it over.
+        const nativePort = isConnectable(address) ? await serial.takeNativePort(address) : undefined;
+        if (!nativePort) {
+            console.error(`${logHead} No native serial port for:`, describeAddress(address));
             message("firmwareFlasherEsp32NoPort", TYPES?.INVALID);
             return false;
-        }
-
-        // esptool-js owns the port (open/close, readable/writable, signals) for the
-        // duration of flashing, so the wrapper must not be holding it.
-        if (serialProtocol.connected) {
-            await serialProtocol.disconnect();
         }
 
         // Keep esptool-js out of the main bundle — only needed when flashing ESP32.

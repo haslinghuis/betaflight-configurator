@@ -238,7 +238,7 @@ export default defineComponent({
         const connectionStore = useConnectionStore();
         const fcStore = useFlightControllerStore();
         const isVirtualMode = computed(() => connectionStore.virtualMode);
-        const isConnectedToVirtual = computed(() => connectionStore.connectedTo === "virtual");
+        const isConnectedToVirtual = computed(() => connectionStore.connectedTo?.type === "virtual");
 
         const onExpertModeChange = (enabled: boolean) => {
             expertMode.value = enabled;

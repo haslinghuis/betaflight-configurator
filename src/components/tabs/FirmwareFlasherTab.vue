@@ -282,8 +282,7 @@ export default defineComponent({
         };
 
         const updateDfuExitButtonState = () => {
-            const selectedDevice = useDevicesStore().selectedDevice || "";
-            const hasDfuPortSelected = typeof selectedDevice === "string" && selectedDevice.startsWith("usb");
+            const hasDfuPortSelected = useDevicesStore().selected?.type === "usb";
             enableDfuExitButton(useDevicesStore().available("usb") || hasDfuPortSelected);
         };
 

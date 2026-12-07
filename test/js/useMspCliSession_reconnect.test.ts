@@ -96,7 +96,7 @@ describe("useMspCliSession.scheduleReconnect", () => {
         __resetConnectionStateForTests();
         // Auto-Connect on is the reconnect path these cases characterize; the off case is
         // covered explicitly below. A real selected port is needed for the reconnect window.
-        useDevicesStore().select("serial_0");
+        useDevicesStore().select({ type: "serial", id: "serial_0" });
         useDevicesStore().autoConnect = true;
     });
 
@@ -104,20 +104,21 @@ describe("useMspCliSession.scheduleReconnect", () => {
         vi.useRealTimers();
     });
 
-    it.each(["serial_0", "bluetooth_x81jPGap0DdYcGTJyKZWyw==", "manual"])(
-        "hands %s to the one reconnect cycle",
-        (target) => {
-            useDevicesStore().select(target);
+    it.each([
+        { type: "serial", id: "serial_0" },
+        { type: "bluetooth", id: "bluetooth_x81jPGap0DdYcGTJyKZWyw==" },
+        { type: "manual" },
+    ] as const)("hands %o to the one reconnect cycle", (target) => {
+        useDevicesStore().select(target);
 
-            scheduleReconnect();
+        scheduleReconnect();
 
-            expect(scheduleRebootReconnect).toHaveBeenCalledTimes(1);
-            // No private timer of its own: the cycle owns the drop and the retries.
-            vi.advanceTimersByTime(10000);
-            expect(disconnect).not.toHaveBeenCalled();
-            expect(connectDisconnect).not.toHaveBeenCalled();
-        },
-    );
+        expect(scheduleRebootReconnect).toHaveBeenCalledTimes(1);
+        // No private timer of its own: the cycle owns the drop and the retries.
+        vi.advanceTimersByTime(10000);
+        expect(disconnect).not.toHaveBeenCalled();
+        expect(connectDisconnect).not.toHaveBeenCalled();
+    });
 
     it("hands over with Auto-Connect off too — the cycle reads it live and ends the window", () => {
         // Previously this path skipped the window entirely when Auto-Connect was off, which

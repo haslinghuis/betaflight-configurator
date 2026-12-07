@@ -59,7 +59,14 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import { useConnectionStore } from "../../stores/connection";
 import { useConnectionBookmarksStore, type ConnectionBookmark } from "../../stores/connectionBookmarks";
 import DeviceHandler from "../../js/device_handler";
-import { useDevicesStore, NO_SELECTION, type DeviceEntry } from "../../stores/devices";
+import { useDevicesStore, type DeviceEntry, type DeviceType } from "../../stores/devices";
+import {
+    isNetworkAddress,
+    listedAddress,
+    parseAddress,
+    type AddressSource,
+    type DeviceAddress,
+} from "../../js/device_address";
 import { serial } from "../../js/serial";
 import { connectDisconnect, disconnect } from "../../js/serial_backend";
 import { i18n } from "../../js/localization";
@@ -76,24 +83,29 @@ interface ConnectOptions {
     portOverride: string;
 }
 
-function selectAndConnect(path: string) {
-    useDevicesStore().select(path);
+function selectAndConnect(address: DeviceAddress) {
+    useDevicesStore().select(address);
     connectDisconnect();
 }
 
 // A manual target (a serial path, or a tcp://ws:// address such as an ELRS Wi-Fi
-// module) connects through the "manual" pseudo-device, which reads portOverride.
-function connectManual(portOverride: string) {
-    useDevicesStore().setPortOverride(portOverride);
-    selectAndConnect("manual");
+// module) connects through the manual selection, which reads portOverride. The text only
+// ever becomes a manual address, never a listed device or virtual mode.
+function connectManual(text: string, source: AddressSource) {
+    const address = parseAddress(text, source);
+    if (!address) {
+        return;
+    }
+    useDevicesStore().setPortOverride(address.target);
+    selectAndConnect({ type: "manual" });
 }
 
 /** Dropdown items connecting to each device of an enumerated list, shown with that kind's icon. */
-function portItems(devices: DeviceEntry[], icon: string) {
+function portItems(type: DeviceType, devices: DeviceEntry[], icon: string) {
     return devices.map((device) => ({
         label: device.displayName,
         icon,
-        onSelect: () => selectAndConnect(device.path),
+        onSelect: () => selectAndConnect(listedAddress(type, device.path)),
     }));
 }
 
@@ -102,16 +114,16 @@ function bookmarkItems(bookmarks: ConnectionBookmark[]) {
     return bookmarks.map((bookmark) => ({
         label: bookmark.name,
         icon: "i-lucide-bookmark",
-        onSelect: () => connectManual(bookmark.url),
+        onSelect: () => connectManual(bookmark.url, "bookmark"),
     }));
 }
 
 function onDialogConfirm({ mode, version, portOverride }: ConnectOptions) {
     if (mode === "virtual") {
         useDevicesStore().setVirtualApiVersion(version);
-        selectAndConnect("virtual");
+        selectAndConnect({ type: "virtual" });
     } else {
-        connectManual(portOverride);
+        connectManual(portOverride, "manual");
     }
 }
 
@@ -152,54 +164,46 @@ export default defineComponent({
         const isVirtualMode = computed(() => connectionStore.virtualMode);
         const connectedTo = computed(() => connectionStore.connectedTo);
 
-        const tcpPorts = computed(() => devicesStore.lists.tcp);
-
         const disconnectLabel = computed(() => {
             if (isVirtualMode.value) {
                 return i18n.getMessage("disconnectVirtual");
             }
-            const path = connectedTo.value || "";
-            if (path.startsWith("bluetooth")) {
+            // The address as connected, so a later edit of the manual target cannot relabel it.
+            const address = connectedTo.value;
+            if (address?.type === "bluetooth") {
                 return i18n.getMessage("disconnectBluetooth");
             }
-            const bridge = tcpPorts.value.find((d) => d.path === path);
+            const bridge = address?.type === "tcp" ? devicesStore.findDevice(address) : undefined;
             if (bridge) {
                 return i18n.getMessage("disconnectBridge", [bridge.displayName]);
             }
-            if (/^(tcp|ws|wss):\/\//.test(path)) {
+            if (isNetworkAddress(address)) {
                 return i18n.getMessage("disconnectManual");
             }
             return i18n.getMessage("disconnect");
         });
         const devicePickerDisabled = computed(() => devicesStore.pickerDisabled);
 
-        const selectedDevice = computed(() => devicesStore.selectedDevice);
+        const selected = computed(() => devicesStore.selected);
         const serialPorts = computed(() => devicesStore.lists.serial);
         const usbPorts = computed(() => devicesStore.lists.usb);
         const bluetoothPorts = computed(() => devicesStore.lists.bluetooth);
-
-        const selectedDisplayName = computed(() => {
-            const path = selectedDevice.value;
-            if (!path || path === NO_SELECTION) {
-                return null;
-            }
-            const all = [...serialPorts.value, ...usbPorts.value, ...bluetoothPorts.value, ...tcpPorts.value];
-            return all.find((d) => d.path === path)?.displayName ?? null;
-        });
+        const tcpPorts = computed(() => devicesStore.lists.tcp);
 
         const mainLabel = computed(() => {
             if (connecting.value) {
                 return i18n.getMessage("connecting");
             }
-            if (selectedDevice.value === "virtual") {
+            const address = selected.value;
+            if (address?.type === "virtual") {
                 return i18n.getMessage("connectVirtual");
             }
-            // "manual" is never in the device lists, so name it by its bookmark or address.
-            if (selectedDevice.value === "manual") {
+            // A manual selection is never in the device lists, so name it by its bookmark or address.
+            if (address?.type === "manual") {
                 const url = devicesStore.portOverride;
                 return bookmarksStore.find(url)?.name || url || i18n.getMessage("connect");
             }
-            return selectedDisplayName.value ?? i18n.getMessage("connect");
+            return devicesStore.findDevice(address)?.displayName ?? i18n.getMessage("connect");
         });
 
         const dialogOpen = ref(false);
@@ -241,10 +245,14 @@ export default defineComponent({
             const expertMode = isExpertModeEnabled();
 
             return [
-                ...portItems(DeviceHandler.showSerialOption ? serialPorts.value : [], "i-lucide-usb"),
-                ...portItems(DeviceHandler.showUsbOption ? usbPorts.value : [], "i-lucide-cpu"),
-                ...portItems(DeviceHandler.showBluetoothOption ? bluetoothPorts.value : [], "i-lucide-bluetooth"),
-                ...portItems(DeviceHandler.showTcpOption ? tcpPorts.value : [], "i-lucide-wifi"),
+                ...portItems("serial", DeviceHandler.showSerialOption ? serialPorts.value : [], "i-lucide-usb"),
+                ...portItems("usb", DeviceHandler.showUsbOption ? usbPorts.value : [], "i-lucide-cpu"),
+                ...portItems(
+                    "bluetooth",
+                    DeviceHandler.showBluetoothOption ? bluetoothPorts.value : [],
+                    "i-lucide-bluetooth",
+                ),
+                ...portItems("tcp", DeviceHandler.showTcpOption ? tcpPorts.value : [], "i-lucide-wifi"),
                 ...(expertMode && devicesStore.showVirtualMode ? buildVirtualItems() : []),
                 ...(devicesStore.manualModeAvailable() ? buildManualItems() : []),
             ];
@@ -274,15 +282,15 @@ export default defineComponent({
 
             // Guard against a persisted selection the UI no longer offers.
             const stale =
-                (selectedDevice.value === "virtual" && !isExpertModeEnabled()) ||
-                (selectedDevice.value === "manual" && !devicesStore.manualModeAvailable());
+                (selected.value?.type === "virtual" && !isExpertModeEnabled()) ||
+                (selected.value?.type === "manual" && !devicesStore.manualModeAvailable());
             if (stale) {
-                devicesStore.select(NO_SELECTION);
+                devicesStore.select(null);
             }
 
-            if (selectedDevice.value === NO_SELECTION) {
+            if (!devicesStore.selected) {
                 DeviceHandler.selectActivePort();
-                if (devicesStore.selectedDevice !== NO_SELECTION) {
+                if (devicesStore.selected) {
                     connectDisconnect();
                     return;
                 }
@@ -293,7 +301,7 @@ export default defineComponent({
                     return;
                 }
                 await DeviceHandler.requestDevicePermission("serial");
-                if (devicesStore.selectedDevice !== NO_SELECTION) {
+                if (devicesStore.selected) {
                     connectDisconnect();
                 }
                 return;

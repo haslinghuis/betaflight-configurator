@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { effectScope } from "vue";
+import { effectScope, type Ref } from "vue";
 
 // ---------------------------------------------------------------------------
 // The connect dropdown is where a saved address turns into an actual connection:
@@ -24,7 +24,7 @@ const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted
 
 vi.mock("../../src/js/device_handler", () => ({ __esModule: true, default: DeviceHandler }));
 vi.mock("../../src/js/serial_backend", () => ({ __esModule: true, connectDisconnect, disconnect: vi.fn() }));
-vi.mock("../../src/js/localization", () => ({ __esModule: true, i18n: { getMessage: (key) => key } }));
+vi.mock("../../src/js/localization", () => ({ __esModule: true, i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/utils/isExpertModeEnabled", () => ({
     __esModule: true,
     isExpertModeEnabled: () => expertMode.enabled,
@@ -38,7 +38,7 @@ vi.mock("../../src/js/utils/checkCompatibility", () => ({
 // The web shell's TCP slot is a WebSocket, so raw tcp:// targets cannot be opened.
 vi.mock("../../src/js/serial", () => ({
     __esModule: true,
-    serial: { canOpen: (target) => !/^tcp:\/\//i.test(target) },
+    serial: { canOpen: (target: string) => !target.toLowerCase().startsWith("tcp://") },
 }));
 vi.mock("../../src/stores/connection", () => ({
     __esModule: true,
@@ -50,8 +50,19 @@ import { useConnectionBookmarksStore } from "../../src/stores/connectionBookmark
 import { get as getConfig } from "../../src/js/ConfigStorage";
 import { useDevicesStore } from "../../src/stores/devices";
 
-const mountLogic = () => effectScope().run(() => ConnectButton.setup({}, { emit: vi.fn() }));
-const item = (api, label) => api.menuItems.value.find((entry) => entry.label === label);
+/** What ConnectButton's setup() returns, as these tests use it. */
+interface ConnectButtonApi {
+    mainLabel: Ref<string>;
+    dialogOpen: Ref<boolean>;
+    dialogMode: Ref<string>;
+    menuItems: Ref<Array<{ label?: string; onSelect?: () => void }>>;
+    onConnectClick: () => Promise<void>;
+}
+
+// setup() is typed for the component runtime; the tests call it directly with an emit only.
+const setup = ConnectButton.setup as unknown as (props: object, ctx: { emit: () => void }) => ConnectButtonApi;
+const mountLogic = (): ConnectButtonApi => effectScope().run(() => setup({}, { emit: vi.fn() }))!;
+const item = (api: ConnectButtonApi, label: string) => api.menuItems.value.find((entry) => entry.label === label);
 
 beforeEach(() => {
     localStorage.clear();
@@ -63,7 +74,7 @@ beforeEach(() => {
     DeviceHandler.requestDevicePermission.mockReset();
     // The device store's real manual-mode gate: the network-only browser, or the development
     // option behind expert mode.
-    useDevicesStore().$patch({ showManualMode: true, selectedDevice: "noselection", portOverride: "" });
+    useDevicesStore().$patch({ showManualMode: true, selected: null, portOverride: "" });
 });
 
 describe("connecting to a bookmark from the dropdown", () => {
@@ -71,9 +82,9 @@ describe("connecting to a bookmark from the dropdown", () => {
         useConnectionBookmarksStore().save("ws://192.168.4.1:6761", "Wi-Fi quad");
 
         const api = mountLogic();
-        item(api, "Wi-Fi quad").onSelect();
+        item(api, "Wi-Fi quad")?.onSelect?.();
 
-        expect(useDevicesStore().selectedDevice).toBe("manual");
+        expect(useDevicesStore().selected).toEqual({ type: "manual" });
         expect(useDevicesStore().portOverride).toBe("ws://192.168.4.1:6761");
         // Persisted, so a restart still has the address to connect to.
         expect(getConfig("portOverride").portOverride).toBe("ws://192.168.4.1:6761");
@@ -84,7 +95,7 @@ describe("connecting to a bookmark from the dropdown", () => {
     it("offers the seeded SITL target too", () => {
         const api = mountLogic();
 
-        item(api, "Betaflight SITL").onSelect();
+        item(api, "Betaflight SITL")?.onSelect?.();
 
         expect(useDevicesStore().portOverride).toBe("ws://127.0.0.1:6761");
         expect(connectDisconnect).toHaveBeenCalledTimes(1);
@@ -142,7 +153,7 @@ describe("connecting to a bookmark from the dropdown", () => {
     it("opens the manual dialog instead of asking for serial permission", async () => {
         networkOnly.enabled = true;
         expertMode.enabled = false;
-        useDevicesStore().select("noselection");
+        useDevicesStore().select(null);
 
         const api = mountLogic();
         await api.onConnectClick();

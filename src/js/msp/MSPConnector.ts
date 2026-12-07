@@ -24,6 +24,7 @@ import { i18n } from "../localization";
 import MSP from "../msp";
 import { useFlightControllerStore } from "../../stores/fc";
 import { serial } from "../serial";
+import type { ConnectableAddress } from "../device_address";
 import MSPCodes from "./MSPCodes";
 import { gui_log } from "../gui_log";
 import { addTimeout, removeTimeout } from "../timers";
@@ -46,7 +47,7 @@ function readSerialAdapter(e: Event) {
 
 class MSPConnectorImpl {
     baud: number | undefined = undefined;
-    port: string | undefined = undefined;
+    port: ConnectableAddress | undefined = undefined;
     onConnectCallback: ConnectorCallback | undefined = undefined;
     onTimeoutCallback: ConnectorCallback | undefined = undefined;
     onFailureCallback: ConnectorCallback | undefined;
@@ -129,7 +130,7 @@ class MSPConnectorImpl {
     }
 
     connect(
-        port: string,
+        port: ConnectableAddress,
         baud: number | undefined,
         onConnectCallback: ConnectorCallback,
         onTimeoutCallback: ConnectorCallback,

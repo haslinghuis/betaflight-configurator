@@ -49,12 +49,12 @@ describe("MSPConnector listeners", () => {
 
     it("removes the very connect/disconnect handlers it added, so a stale one cannot pile up", () => {
         const connector = new MSPConnectorImpl();
-        connector.connect("/dev/ttyACM0", 115200, vi.fn(), vi.fn(), vi.fn());
+        connector.connect({ type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
         const onConnect = added("connect");
         const onDisconnect = added("disconnect");
 
         // A second attempt (the first never fired `connect`) must clear the first's handlers.
-        connector.connect("/dev/ttyACM0", 115200, vi.fn(), vi.fn(), vi.fn());
+        connector.connect({ type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
 
         expect(serialMock.removeEventListener).toHaveBeenCalledWith("connect", onConnect);
         expect(serialMock.removeEventListener).toHaveBeenCalledWith("disconnect", onDisconnect);

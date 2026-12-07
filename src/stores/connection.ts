@@ -22,18 +22,14 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { getLockManager } from "../js/lock_manager";
+import type { ResolvedAddress } from "../js/device_address";
 
 /**
- * A connection target: the device path being connected to / currently connected, or `false`
- * when there is none.
- *
- * `false` rather than `null` or `""` because that is the sentinel the existing code writes —
- * `serial_backend.ts` clears both fields with `= false` and every reader tests truthiness
- * (`if (!connectionStore.connectedTo)`, `connectionStore.connectingTo || ""`). Widening to `string | false`
- * rather than leaving the `ref(false)` initializer to infer `boolean` is what makes
- * `connectedTo === "virtual"` in StatusBar.vue typecheck as the comparison it actually is.
+ * A connection target: the address being connected to / currently connected, or `null` when
+ * there is none. Taken when the attempt starts (device_address.resolveAddress), so a manual
+ * target or virtual version edited later does not change it. Compare with `sameAddress`.
  */
-export type ConnectionTarget = string | false;
+export type ConnectionTarget = ResolvedAddress | null;
 
 function clearMspQueue(): Promise<void> {
     // Dynamic import keeps the store free of a static msp import (msp.ts reaches
@@ -46,8 +42,8 @@ export const useConnectionStore = defineStore("connection", () => {
     // The store owns the connection-target state (was GUI.connecting_to /
     // GUI.connected_to). connectLock delegates to the reactive LockManager (single
     // source of truth); clearMspQueue reaches msp via dynamic import to stay cycle-free.
-    const connectingTo = ref<ConnectionTarget>(false);
-    const connectedTo = ref<ConnectionTarget>(false);
+    const connectingTo = ref<ConnectionTarget>(null);
+    const connectedTo = ref<ConnectionTarget>(null);
 
     // True while the firmware flasher is writing; it blocks connecting and tab switches.
     const flashingInProgress = ref(false);

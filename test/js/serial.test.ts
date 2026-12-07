@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Force the Tauri shell so the protocol list registers both the Rust-backed raw-TCP
 // slot and the WebSocket slot — the case the ws/wss vs tcp routing fix is about.
@@ -276,6 +276,24 @@ describe("serial.shouldBypassCrc — the checksum rule comes from the connected 
 
         expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
         expect(rule).not.toHaveBeenCalled();
+    });
+});
+
+describe("serial traffic counters — read from the current transport", () => {
+    usePlatform();
+
+    afterEach(() => {
+        serial._protocol = undefined;
+    });
+
+    it("reports 0 before any connection", () => {
+        serial._protocol = undefined;
+        expect([serial.bitrate, serial.bytesReceived, serial.bytesSent]).toEqual([0, 0, 0]);
+    });
+
+    it("reports the counters of the current transport", () => {
+        serial._protocol = { bitrate: 115200, bytesReceived: 12, bytesSent: 34 } as SerialProtocol;
+        expect([serial.bitrate, serial.bytesReceived, serial.bytesSent]).toEqual([115200, 12, 34]);
     });
 });
 

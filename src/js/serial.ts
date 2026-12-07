@@ -23,6 +23,7 @@ import WebSerial, { type WebSerialPort } from "./protocols/WebSerial";
 import WebBluetooth from "./protocols/WebBluetooth";
 import Websocket from "./protocols/WebSocket";
 import VirtualSerial, { type VirtualDevice } from "./protocols/VirtualSerial";
+import type { SerialTransport } from "./protocols/SerialTransport";
 import { isAndroid, isTauri, isTauriMacOS } from "./utils/checkCompatibility";
 import CapacitorSerial from "./protocols/CapacitorSerial";
 import CapacitorBle from "./protocols/CapacitorBle";
@@ -90,19 +91,11 @@ export interface SerialDevice {
 type ListedDevice = SerialDevice | VirtualDevice;
 
 /**
- * The part of a transport this facade calls. The transports differ in the rest: some have
- * no `send` (virtual) or no permission prompt (TCP, WebSocket), and those members are
- * optional here.
+ * The part of a transport this facade calls. Every transport extends SerialTransport, which
+ * holds the shared state. The transports differ in the rest: some have no `send` (virtual) or
+ * no permission prompt (TCP, WebSocket), and those members are optional here.
  */
-export interface SerialProtocol extends EventTarget {
-    /** Unset on Android when the native plugin is missing: the constructor returns early. */
-    connected?: boolean;
-    /** The path the transport is connected to; null when it is not connected. */
-    connectionId?: string | null;
-    /** Traffic counters, read by port_usage. */
-    bitrate?: number;
-    bytesSent?: number;
-    bytesReceived?: number;
+export interface SerialProtocol extends SerialTransport {
     connect(path: string, options?: SerialConnectOptions): Promise<boolean | void> | boolean;
     disconnect(): Promise<boolean | void> | boolean;
     send?(data: SerialPayload): Promise<SerialSendResult>;
@@ -118,11 +111,6 @@ export interface SerialProtocol extends EventTarget {
     getConnectedDevice(): unknown;
     /** Web Serial only: the raw W3C port behind a path, for esptool-js to own while flashing. */
     getNativePort?(path: string): WebSerialPort | undefined;
-    /**
-     * Bluetooth only: whether an MSP frame is accepted despite a checksum mismatch (see msp.ts).
-     * `expectedChecksum` is the byte received on the wire, `computedChecksum` the one MSP calculated.
-     */
-    shouldBypassCrc?(expectedChecksum: number, computedChecksum: number): boolean;
 }
 
 /** The longest time a connect waits for the close before it. */
@@ -514,8 +502,8 @@ class Serial extends EventTarget {
 
     /**
      * Whether MSP should accept a frame despite a checksum mismatch. The connected transport decides
-     * per device and per frame (only BT-11/CC2541 bridges, which corrupt the checksum to 0xff); no
-     * transport, or one without the rule, means no bypass.
+     * per device and per frame (only BT-11/CC2541 bridges, which corrupt the checksum to 0xff). No
+     * transport means no bypass, and the base rule in SerialTransport never bypasses.
      * @param expectedChecksum - the checksum byte received on the wire
      * @param computedChecksum - the checksum MSP calculated over the frame
      */
@@ -539,6 +527,21 @@ class Serial extends EventTarget {
      */
     get connectionId(): string | null {
         return this._protocol?.connectionId ?? null;
+    }
+
+    /** The link speed of the current transport in bit/s; 0 when there is none. */
+    get bitrate(): number {
+        return this._protocol?.bitrate ?? 0;
+    }
+
+    /** The bytes that the current transport received on this link. */
+    get bytesReceived(): number {
+        return this._protocol?.bytesReceived ?? 0;
+    }
+
+    /** The bytes that the current transport sent on this link. */
+    get bytesSent(): number {
+        return this._protocol?.bytesSent ?? 0;
     }
 
     /**

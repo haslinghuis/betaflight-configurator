@@ -23,6 +23,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { hexStringToUint8Array, uint8ArrayToHexString } from "../utils/bytes";
 import { registerListeners, removeListeners } from "./capacitorListeners";
 import type { SerialConnectOptions } from "../serial";
+import { SerialTransport } from "./SerialTransport";
 
 /**
  * A USB device as the native plugin reports it (`createDeviceInfo` in
@@ -135,21 +136,16 @@ function nativeSerial(): BetaflightSerialPlugin {
  * Wraps the native BetaflightSerial plugin to provide serial communication
  * on Android devices using USB OTG
  */
-class CapacitorSerial extends EventTarget {
+class CapacitorSerial extends SerialTransport {
     readonly link: string;
     readonly monitorDevices: boolean;
-    connected: boolean;
     openRequested: boolean;
     /** The native side closed this link while an open was in progress; that open must fail. */
     closedWhileOpening: boolean;
     transmitting: boolean;
     connectionInfo: CapacitorSerialConnectionInfo | null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
     ports: CapacitorSerialPort[];
     currentDevice: CapacitorSerialPort | null;
-    connectionId: string | null;
     /**
      * Settles once the native listeners are registered, and rejects if that failed.
      * connect() awaits it, so a transport that cannot hear the device never reports a
@@ -165,19 +161,13 @@ class CapacitorSerial extends EventTarget {
 
         // Set before the plugin check, so the fields hold their declared types even when
         // the plugin is missing and the constructor returns early.
-        this.connected = false;
         this.openRequested = false;
         this.closedWhileOpening = false;
         this.transmitting = false;
         this.connectionInfo = null;
 
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-
         this.ports = [];
         this.currentDevice = null;
-        this.connectionId = null;
         this._listening = null;
 
         if (!BetaflightSerial) {

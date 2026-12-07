@@ -18,6 +18,7 @@
  *
  * If not, see <http://www.gnu.org/licenses/>.
  */
+import { SerialTransport } from "./SerialTransport";
 
 /** The device record this transport reports; a SITL endpoint has no USB identity. */
 export interface WebsocketDevice {
@@ -38,16 +39,9 @@ export interface WebsocketSendResult {
 /** Same payloads `WebSocket.send` accepts, minus the string and Blob forms, which carry no `byteLength`. */
 export type WebsocketPayload = ArrayBuffer | ArrayBufferView<ArrayBuffer>;
 
-class Websocket extends EventTarget {
-    connected: boolean;
-    /** The path passed to connect(), while connected; null otherwise. */
-    connectionId: string | null;
+class Websocket extends SerialTransport {
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     logHead: string;
     address: string;
     ws: WebSocket | null;
@@ -55,14 +49,7 @@ class Websocket extends EventTarget {
     constructor() {
         super();
 
-        this.connected = false;
-        this.connectionId = null;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.logHead = "[WEBSOCKET]";
 
@@ -71,10 +58,6 @@ class Websocket extends EventTarget {
         this.ws = null;
 
         this.connect = this.connect.bind(this);
-    }
-
-    handleReceiveBytes(info: { detail: { byteLength: number } }): void {
-        this.bytesReceived += info.detail.byteLength;
     }
 
     handleDisconnect(): void {

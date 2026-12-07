@@ -23,6 +23,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { base64ToUint8Array, uint8ArrayToBase64 } from "../utils/bytes";
 import { registerListeners, removeListeners } from "./capacitorListeners";
 import { bracketHost, unbracketHost } from "../utils/host";
+import { SerialTransport } from "./SerialTransport";
 
 /**
  * The native BetaflightTcp Capacitor plugin (BetaflightTcpPlugin.java). A call that fails
@@ -78,17 +79,10 @@ export interface CapacitorTcpSendResult {
     bytesSent: number;
 }
 
-class CapacitorTcp extends EventTarget {
+class CapacitorTcp extends SerialTransport {
     readonly link: string;
-    connected: boolean;
-    /** The path passed to connect(), while connected; null otherwise. */
-    connectionId: string | null;
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     logHead: string;
     address: string;
     plugin: BetaflightTcpPlugin | undefined;
@@ -103,14 +97,7 @@ class CapacitorTcp extends EventTarget {
         super();
 
         this.link = options.link ?? DEFAULT_TCP_LINK;
-        this.connected = false;
-        this.connectionId = null;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.logHead = "[TCP]";
 
@@ -174,10 +161,6 @@ class CapacitorTcp extends EventTarget {
      */
     _native(): BetaflightTcpPlugin {
         return this.plugin!;
-    }
-
-    handleReceiveBytes(info: { detail: { byteLength: number } }): void {
-        this.bytesReceived += info.detail.byteLength;
     }
 
     handleDisconnect(): void {

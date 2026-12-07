@@ -36,6 +36,7 @@
  */
 
 import MSPCodes, { MSP2TextType } from "../../src/js/msp/MSPCodes";
+import { SerialTransport } from "../../src/js/protocols/SerialTransport";
 
 /** The MSP reply payload for one request, or null to send no reply. */
 type Responder = (request: Uint8Array) => number[] | null;
@@ -157,15 +158,9 @@ function encodeReply(version: number, code: number, payload: number[]): Uint8Arr
     return Uint8Array.from([DOLLAR, PROTO_V2, FROM_FC, ...body, crc]);
 }
 
-export class LoopbackFc extends EventTarget {
+export class LoopbackFc extends SerialTransport {
     /** The instance the facade made last. */
     static last: LoopbackFc | null = null; // NOSONAR: the constructor sets it, so it cannot be readonly
-
-    connected = false;
-    connectionId: string | null = null;
-    bitrate = 0;
-    bytesSent = 0;
-    bytesReceived = 0;
 
     identity: LoopbackIdentity = structuredClone(DEFAULT_IDENTITY);
     /** Every MSP request received in the current session, in order. */

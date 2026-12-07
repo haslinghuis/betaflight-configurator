@@ -22,6 +22,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { bracketHost, unbracketHost } from "../utils/host";
+import { SerialTransport } from "./SerialTransport";
 
 /** A port entry as this transport lists it; a TCP endpoint has no USB identity. */
 export interface TauriTcpDevice {
@@ -72,17 +73,10 @@ interface TcpClosedPayload {
  * receives bytes via the `tcp-data` / `tcp-closed` events. Each instance owns
  * one named link, so several instances can hold independent sockets.
  */
-class TauriTcp extends EventTarget {
+class TauriTcp extends SerialTransport {
     readonly link: string;
-    connected: boolean;
-    /** The path passed to connect(), while connected; null otherwise. */
-    connectionId: string | null;
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     logHead: string;
     address: string;
     _unlisten: UnlistenFn[];
@@ -95,14 +89,7 @@ class TauriTcp extends EventTarget {
 
         this.link = options.link ?? "main";
 
-        this.connected = false;
-        this.connectionId = null;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.logHead = "[TCP]";
 
@@ -120,10 +107,6 @@ class TauriTcp extends EventTarget {
         if (options.monitorDevices ?? true) {
             this.startDeviceMonitoring();
         }
-    }
-
-    handleReceiveBytes(info: { detail: { byteLength: number } }): void {
-        this.bytesReceived += info.detail.byteLength;
     }
 
     handleDisconnect(): void {

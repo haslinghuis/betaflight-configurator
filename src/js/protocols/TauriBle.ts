@@ -24,6 +24,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { i18n } from "../localization";
 import { gui_log } from "../gui_log";
 import { bluetoothDevices, type BluetoothDeviceProfile } from "./devices";
+import { SerialTransport } from "./SerialTransport";
 
 /** A peripheral as the Rust `ble_scan` command reports it (`ScannedDevice`). The name may be empty. */
 interface BleScannedDevice {
@@ -64,14 +65,8 @@ export type TauriBlePayload = ArrayBuffer | ArrayLike<number>;
  * `ble-data` / `ble-disconnected` events. Presents the same EventTarget interface
  * as `WebBluetooth`, so serial.js and serial_backend treat it identically.
  */
-class TauriBle extends EventTarget {
-    connected: boolean;
-    connectionId: string | null;
+class TauriBle extends SerialTransport {
     deviceDescription: BluetoothDeviceProfile | null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     devices: TauriBlePort[];
     _connectedDevice: TauriBlePort | null;
     _unlisten: UnlistenFn[];
@@ -81,14 +76,7 @@ class TauriBle extends EventTarget {
     constructor() {
         super();
 
-        this.connected = false;
-        this.connectionId = null;
         this.deviceDescription = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.devices = [];
         this._connectedDevice = null;
@@ -100,11 +88,6 @@ class TauriBle extends EventTarget {
 
         this.connect = this.connect.bind(this);
         this.handleDisconnect = this.handleDisconnect.bind(this);
-    }
-
-    /** Counts received bytes. Registered as the "receive" listener, whose CustomEvent carries the chunk. */
-    handleReceiveBytes(info: Event): void {
-        this.bytesReceived += (info as CustomEvent<Uint8Array>).detail.byteLength;
     }
 
     handleDisconnect(): void {

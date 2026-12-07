@@ -24,6 +24,7 @@ import { bluetoothDevices, type BluetoothDeviceProfile } from "./devices";
 import { base64ToUint8Array, uint8ArrayToBase64 } from "../utils/bytes";
 import { registerListeners } from "./capacitorListeners";
 import type { SerialConnectOptions } from "../serial";
+import { SerialTransport } from "./SerialTransport";
 
 /** A scanned device as the native plugin reports it (`getDevices` in BetaflightBlePlugin.java). */
 export interface NativeBleDevice {
@@ -77,13 +78,8 @@ const logHead = "[CAPACITORBLE]";
 const plugin = (Capacitor as typeof Capacitor & { Plugins?: { BetaflightBle?: BetaflightBlePlugin } })?.Plugins
     ?.BetaflightBle;
 
-class CapacitorBle extends EventTarget {
-    connected: boolean;
-    connectionId: string | null;
+class CapacitorBle extends SerialTransport {
     devices: CapacitorBleDevice[];
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
     deviceDescription: BluetoothDeviceProfile | null;
     /**
      * Settles once the native listeners are registered, and rejects if that failed.
@@ -97,12 +93,8 @@ class CapacitorBle extends EventTarget {
 
         // Set before the plugin check, so the fields hold their declared types even when
         // the plugin is missing and the constructor returns early.
-        this.connected = false;
-        this.connectionId = null;
         this.devices = [];
         this.bitrate = 115200;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
         this.deviceDescription = null;
         this._listening = null;
 

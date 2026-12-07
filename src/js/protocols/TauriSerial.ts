@@ -22,6 +22,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { serialDevices, vendorIdNames } from "./devices";
 import { useAppInfoStore } from "../../stores/appInfo";
+import { SerialTransport } from "./SerialTransport";
 
 const logHead = "[TAURI SERIAL]";
 
@@ -215,21 +216,14 @@ function parseId(value: unknown): number | undefined {
  * Used on desktop (Linux/macOS/Windows) when the frontend is wrapped in a
  * Tauri shell. The plugin exposes a stable command interface via `invoke`.
  */
-class TauriSerial extends EventTarget {
-    connected: boolean;
+class TauriSerial extends SerialTransport {
     openRequested: boolean;
     openCanceled: boolean;
     closeRequested: boolean;
     transmitting: boolean;
     connectionInfo: TauriSerialConnectionInfo | null;
 
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
-
     ports: TauriSerialPort[];
-    connectionId: string | null;
 
     isNeedBatchWrite: boolean;
 
@@ -248,24 +242,16 @@ class TauriSerial extends EventTarget {
         super();
 
         this.monitorDevices = options.monitorDevices ?? true;
-        this.connected = false;
         this.openRequested = false;
         this.openCanceled = false;
         this.closeRequested = false;
         this.transmitting = false;
         this.connectionInfo = null;
 
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
-
         this.ports = [];
-        this.connectionId = null;
 
         this.connect = this.connect.bind(this);
         this.disconnect = this.disconnect.bind(this);
-        this.handleReceiveBytes = this.handleReceiveBytes.bind(this);
 
         // macOS AT32 batch-write workaround flag (driver quirk).
         this.isNeedBatchWrite = false;
@@ -289,11 +275,6 @@ class TauriSerial extends EventTarget {
         this.loadDevices()
             .then(() => this.startDeviceMonitoring())
             .catch((error) => console.error(`${logHead} Bootstrap failed:`, error));
-    }
-
-    handleReceiveBytes(info: Event): void {
-        // Registered only for this transport's own "receive" events, which carry the bytes.
-        this.bytesReceived += (info as CustomEvent<Uint8Array>).detail.byteLength;
     }
 
     getConnectedDevice(): string | null {

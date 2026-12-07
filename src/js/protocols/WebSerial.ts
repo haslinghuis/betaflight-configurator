@@ -21,6 +21,7 @@
 
 import { webSerialDevices, vendorIdNames } from "./devices";
 import { useAppInfoStore } from "../../stores/appInfo";
+import { SerialTransport } from "./SerialTransport";
 
 const logHead = "[WEBSERIAL]";
 
@@ -125,7 +126,7 @@ async function* streamAsyncIterable(
 /**
  * WebSerial protocol implementation for the Serial base class
  */
-class WebSerial extends EventTarget {
+class WebSerial extends SerialTransport {
     // Each SerialPort object has its own id. The id stays the same when the code builds the
     // device list again. A counter alone would give a different number each time.
     // But the id changes if the device disconnects and then connects again, because Chrome
@@ -133,19 +134,11 @@ class WebSerial extends EventTarget {
     // current list. The WeakMap lets the browser release the entry with the SerialPort.
     #loadGeneration = 0;
 
-    connected: boolean;
     openRequested: boolean;
     openCanceled: boolean;
     closeRequested: boolean;
     transmitting: boolean;
     connectionInfo: WebSerialPortInfo | null;
-    // The path of the connected port; null when not connected.
-    connectionId: string | null;
-
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
 
     ports: WebSerialDevice[];
     port: WebSerialPort | null;
@@ -159,18 +152,11 @@ class WebSerial extends EventTarget {
     constructor(options: { monitorDevices?: boolean } = {}) {
         super();
 
-        this.connected = false;
-        this.connectionId = null;
         this.openRequested = false;
         this.openCanceled = false;
         this.closeRequested = false;
         this.transmitting = false;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.ports = [];
         this.port = null;
@@ -187,7 +173,6 @@ class WebSerial extends EventTarget {
         this.connect = this.connect.bind(this);
         this.disconnect = this.disconnect.bind(this);
         this.handleDisconnect = this.handleDisconnect.bind(this);
-        this.handleReceiveBytes = this.handleReceiveBytes.bind(this);
 
         // Initialize device connection/disconnection listeners. They are never removed, so an instance made
         // per connection attempt goes without.
@@ -225,11 +210,6 @@ class WebSerial extends EventTarget {
 
         this.ports = this.ports.filter((port) => port.port !== device);
         this.dispatchEvent(new CustomEvent("removedDevice", { detail: removed }));
-    }
-
-    handleReceiveBytes(info: Event): void {
-        // Registered only for this transport's own "receive" events, which carry the bytes.
-        this.bytesReceived += (info as CustomEvent<Uint8Array>).detail.byteLength;
     }
 
     handleDisconnect(): void {

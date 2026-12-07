@@ -22,7 +22,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { serial } = vi.hoisted(() => ({
-    serial: { _protocol: null as { bitrate?: number; bytesReceived?: number; bytesSent?: number } | null },
+    serial: { bitrate: 0, bytesReceived: 0, bytesSent: 0 },
 }));
 
 vi.mock("../../src/js/serial", () => ({ serial }));
@@ -32,7 +32,7 @@ import PortUsage from "../../src/js/port_usage";
 describe("PortUsage", () => {
     beforeEach(() => {
         PortUsage.reset();
-        serial._protocol = null;
+        Object.assign(serial, { bitrate: 0, bytesReceived: 0, bytesSent: 0 });
     });
 
     afterEach(() => {
@@ -40,15 +40,15 @@ describe("PortUsage", () => {
     });
 
     it("reports each direction's load since the last update as a percentage of the bit rate", () => {
-        serial._protocol = { bitrate: 115200, bytesReceived: 5760, bytesSent: 1152 };
+        Object.assign(serial, { bitrate: 115200, bytesReceived: 5760, bytesSent: 1152 });
         PortUsage.update();
 
         // 5760 bytes * 10 bits / 115200 = 50 %; 1152 bytes = 10 %.
         expect(PortUsage.port_usage_down).toBe(50);
         expect(PortUsage.port_usage_up).toBe(10);
 
-        serial._protocol.bytesReceived = 5760 + 1153;
-        serial._protocol.bytesSent = 1152 + 11519;
+        serial.bytesReceived = 5760 + 1153;
+        serial.bytesSent = 1152 + 11519;
         PortUsage.update();
 
         // Fractions are cut off, not rounded: 10.008... and 99.99... %.
@@ -56,13 +56,13 @@ describe("PortUsage", () => {
         expect(PortUsage.port_usage_up).toBe(99);
     });
 
-    it("reports 0 when there is no protocol or it has no bit rate", () => {
+    it("reports 0 when the link has no bit rate", () => {
         PortUsage.port_usage_down = 7;
         PortUsage.port_usage_up = 7;
         PortUsage.update();
         expect([PortUsage.port_usage_down, PortUsage.port_usage_up]).toEqual([0, 0]);
 
-        serial._protocol = { bitrate: 0, bytesReceived: 5760, bytesSent: 1152 };
+        Object.assign(serial, { bitrate: 0, bytesReceived: 5760, bytesSent: 1152 });
         PortUsage.port_usage_down = 7;
         PortUsage.port_usage_up = 7;
         PortUsage.update();
@@ -70,7 +70,7 @@ describe("PortUsage", () => {
     });
 
     it("measures from zero again after a reset", () => {
-        serial._protocol = { bitrate: 115200, bytesReceived: 5760, bytesSent: 1152 };
+        Object.assign(serial, { bitrate: 115200, bytesReceived: 5760, bytesSent: 1152 });
         PortUsage.update();
         PortUsage.reset();
 

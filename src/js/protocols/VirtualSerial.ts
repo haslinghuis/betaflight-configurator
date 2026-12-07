@@ -18,6 +18,7 @@
  *
  * If not, see <http://www.gnu.org/licenses/>.
  */
+import { SerialTransport } from "./SerialTransport";
 
 const VIRTUAL = "virtual";
 
@@ -31,29 +32,17 @@ export interface VirtualDevice {
  * which is required to still have virtual serial port support in the
  * browser.
  *
- * VirtualSerial now extends EventTarget and emits synthetic connect/disconnect
+ * VirtualSerial extends SerialTransport and emits synthetic connect/disconnect
  * events, so the connection state can treat it like any other transport instead
  * of special-casing "virtual" everywhere.
  */
-class VirtualSerial extends EventTarget {
-    connected: boolean;
-    connectionId: typeof VIRTUAL | null;
-    bitrate: number;
-    bytesReceived: number;
-    bytesSent: number;
-    failed: number;
+class VirtualSerial extends SerialTransport {
     connectionType: typeof VIRTUAL;
     transmitting: boolean;
     outputBuffer: unknown[];
 
     constructor() {
         super();
-        this.connected = false;
-        this.connectionId = null;
-        this.bitrate = 0;
-        this.bytesReceived = 0;
-        this.bytesSent = 0;
-        this.failed = 0;
         this.connectionType = VIRTUAL;
         this.transmitting = false;
         this.outputBuffer = [];
@@ -80,7 +69,7 @@ class VirtualSerial extends EventTarget {
         }
         return false;
     }
-    getConnectedDevice(): typeof VIRTUAL | null {
+    getConnectedDevice(): string | null {
         return this.connectionId;
     }
     getDevices(): Promise<VirtualDevice[]> {

@@ -145,17 +145,6 @@ export function isTauriMacOS(): boolean {
 }
 
 /**
- * Tauri on Linux or macOS: their webviews (WebKitGTK, WKWebView) have no WebUSB, so DFU
- * goes through the native transport (TauriDfuTransport, src-tauri/src/dfu.rs). Windows'
- * WebView2 is Chromium and keeps WebUSB.
- *
- * @returns Whether DFU uses the native Tauri transport rather than WebUSB.
- */
-export function usesNativeDfu(): boolean {
-    return isTauri() && !detectableNavigator().usb;
-}
-
-/**
  * @returns Whether running inside a Tauri desktop shell (macOS, Linux or Windows).
  */
 export function isTauriDesktop(): boolean {
@@ -183,8 +172,7 @@ export function isPwaContext(): boolean {
  * @returns Whether network is the only transport this runtime has.
  */
 export function isNetworkOnlyBrowser(): boolean {
-    // isTauri() is also covered by checkSerialSupport() below; it is kept so the native shells
-    // read as one explicit exclusion.
+    // The native shells have their own transports, so the web APIs say nothing about them.
     if (isEmbeddedDeployment() || Capacitor.isNativePlatform() || isTauri()) {
         return false;
     }
@@ -193,7 +181,7 @@ export function isNetworkOnlyBrowser(): boolean {
         return false;
     }
 
-    return !checkSerialSupport() && !checkBluetoothSupport() && !checkUsbSupport();
+    return !hasWebSerial() && !hasWebBluetooth() && !hasWebUsb();
 }
 
 /**
@@ -213,9 +201,9 @@ export function checkCompatibility(): boolean {
         return true;
     }
 
-    const hasSerialSupport = checkSerialSupport();
-    const hasBluetoothSupport = checkBluetoothSupport();
-    const hasUsbSupport = checkUsbSupport();
+    const hasSerialSupport = hasWebSerial();
+    const hasBluetoothSupport = hasWebBluetooth();
+    const hasUsbSupport = hasWebUsb();
     // WebSocket is the floor: every browser has it, and it carries the network transport.
     const hasNetworkSupport = typeof WebSocket !== "undefined";
     const hasWebTransport = hasSerialSupport || hasBluetoothSupport || hasUsbSupport || hasNetworkSupport;
@@ -232,9 +220,9 @@ export function checkCompatibility(): boolean {
     console.log("User Agent: ", detectableNavigator().userAgentData);
     console.log("Native: ", isNative);
     console.log("Chromium: ", isChromiumBrowser());
-    console.log("Serial: ", hasSerialSupport);
-    console.log("Bluetooth: ", hasBluetoothSupport);
-    console.log("USB: ", hasUsbSupport);
+    console.log("Web Serial: ", hasSerialSupport);
+    console.log("Web Bluetooth: ", hasBluetoothSupport);
+    console.log("WebUSB: ", hasUsbSupport);
     console.log("OS: ", getOS());
     console.log("Android: ", isAndroid());
     console.log("iOS: ", isIOS());
@@ -290,55 +278,28 @@ export function checkCompatibility(): boolean {
     throw new Error("No compatible browser found.");
 }
 
-/**
- * @returns Whether a serial transport is available on this platform.
+/*
+ * The web device APIs. These say only what the browser or webview exposes. The transports that a
+ * platform uses (native ones included) are chosen in src/js/platform.ts.
  */
-export function checkSerialSupport(): boolean {
-    let result = false;
-    if (isAndroid() || isTauri()) {
-        result = true;
-    } else if (detectableNavigator().serial) {
-        result = true;
-    } else if (isIOS()) {
-        // Not implemented yet
-    }
 
-    return result;
+/**
+ * @returns Whether the browser or webview has Web Serial (`navigator.serial`).
+ */
+export function hasWebSerial(): boolean {
+    return Boolean(detectableNavigator().serial);
 }
 
 /**
- * @returns Whether a Bluetooth transport is available on this platform.
+ * @returns Whether the browser or webview has Web Bluetooth (`navigator.bluetooth`).
  */
-export function checkBluetoothSupport(): boolean {
-    let result = false;
-    if (isAndroid()) {
-        result = true;
-    } else if (isTauriMacOS()) {
-        // Native BLE transport, as WKWebView doesn't expose navigator.bluetooth.
-        result = true;
-    } else if (detectableNavigator().bluetooth) {
-        result = true;
-    } else if (isIOS()) {
-        // Not implemented yet
-    }
-    return result;
+export function hasWebBluetooth(): boolean {
+    return Boolean(detectableNavigator().bluetooth);
 }
 
 /**
- * @returns Whether a USB transport is available on this platform.
+ * @returns Whether the browser or webview has WebUSB (`navigator.usb`).
  */
-export function checkUsbSupport(): boolean {
-    let result = false;
-    if (isAndroid()) {
-        // Native USB DFU, as the Android system webview has no WebUSB.
-        result = true;
-    } else if (detectableNavigator().usb) {
-        result = true;
-    } else if (usesNativeDfu()) {
-        // Native USB DFU, as WebKitGTK and WKWebView have no WebUSB.
-        result = true;
-    } else if (isIOS()) {
-        // Not implemented yet
-    }
-    return result;
+export function hasWebUsb(): boolean {
+    return Boolean(detectableNavigator().usb);
 }

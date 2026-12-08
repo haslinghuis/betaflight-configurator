@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { stubWebDeviceApis } from "./webDeviceApis";
 import type { BleDevice } from "../../src/js/protocols/WebBluetooth";
 import type { BluetoothDeviceProfile } from "../../src/js/protocols/devices";
 
@@ -696,6 +697,17 @@ describe("WebBluetooth characteristic selection on the FFE0 service", () => {
 });
 
 describe("(c) selectProtocol routes a Bluetooth address to the BLE protocol", () => {
+    // The platform registry makes a slot only for a web API the browser has. Give the browser
+    // Web Serial too, so the other address types have their slots.
+    let restoreApis: () => void;
+    beforeEach(() => {
+        restoreApis = stubWebDeviceApis("serial");
+    });
+
+    afterEach(() => {
+        restoreApis();
+    });
+
     // Exercises the REAL serial.selectProtocol on the exported singleton: the address type,
     // not the id's prefix, picks the WebBluetooth protocol.
     it("routes a listed Bluetooth device to the WebBluetooth protocol", async () => {

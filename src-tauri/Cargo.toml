@@ -58,7 +58,8 @@ libc = "0.2"
 # Native BLE for macOS, whose webview (WKWebView) has no Web Bluetooth. blec wraps btleplug.
 #
 # Not compiled on Linux/Windows: btleplug pulls dbus there, which would add libdbus-1-dev to
-# desktop builds and CI for a path the frontend doesn't use (they keep Web Bluetooth).
+# desktop builds and CI. Windows keeps WebView2's Web Bluetooth. Linux has no Bluetooth transport:
+# WebKitGTK has no Web Bluetooth (tested on WebKitGTK 2.52, 2026-12-08). See src/js/platform.ts.
 #
 # Pinned to a commit rather than 0.12.0: that release drops every device from an Android scan
 # when the per-device is_bonded() IPC fails. Revisit once a fixed version is published.

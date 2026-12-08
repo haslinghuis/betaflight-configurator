@@ -21,6 +21,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { stubWebDeviceApis } from "./webDeviceApis";
 
 // The loopback takes the facade's serial slot. The facade, MSP, MSPHelper and serial_backend are real.
 vi.mock("../../src/js/protocols/WebSerial", async () => ({
@@ -31,6 +32,9 @@ vi.mock("../../src/js/tab_switch", () => ({
     selectDefaultTabWhenConnected: vi.fn(),
     switchTab: vi.fn(),
 }));
+
+// The browser registry makes the serial slot only where Web Serial exists.
+stubWebDeviceApis("serial");
 
 const { DEFAULT_IDENTITY, LoopbackFc } = await import("./loopbackFc");
 const { serial } = await import("../../src/js/serial");

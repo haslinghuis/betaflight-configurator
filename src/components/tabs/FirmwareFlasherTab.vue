@@ -156,6 +156,7 @@ import BuildApi from "../../js/BuildApi";
 import { hasCustomDefaultsArea } from "../../js/ConfigInserter";
 import { getTracking } from "../../js/Analytics";
 import DeviceHandler from "../../js/device_handler";
+import { getDfuProtocol, getPlatformOptions } from "../../js/platform";
 import { useDevicesStore } from "../../stores/devices";
 import { gui_log } from "../../js/gui_log";
 import semver from "semver";
@@ -1045,7 +1046,7 @@ export default defineComponent({
                 $t("stm32DfuPermissionRequired"),
                 async () => {
                     try {
-                        const device = await DeviceHandler.dfuProtocol.requestPermission();
+                        const device = await getDfuProtocol().requestPermission();
                         if (!device) {
                             onCancel();
                         }
@@ -1432,7 +1433,7 @@ export default defineComponent({
         };
 
         // DFU permission request — moved here from the global ConnectButton dropdown
-        const showDfuButton = DeviceHandler.showUsbOption;
+        const showDfuButton = getPlatformOptions().usb;
         const handleRequestDfuPermission = () => DeviceHandler.requestDevicePermission("usb");
 
         // Click event handlers for buttons

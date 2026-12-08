@@ -29,7 +29,8 @@ const { platform, protocol, loader, transport, esptool } = vi.hoisted(() => {
     };
     const transport = { disconnect: vi.fn() };
     return {
-        platform: { tauri: false, android: false },
+        // What the facade's serial slot reports: only WebSerial gives a native port.
+        platform: { nativePort: true },
         protocol: {
             connected: false,
             disconnect: vi.fn(),
@@ -63,11 +64,8 @@ vi.mock("../../src/js/serial", () => ({
             }
             return port;
         }),
+        capabilitiesOf: vi.fn(() => ({ nativePort: platform.nativePort })),
     },
-}));
-vi.mock("../../src/js/utils/checkCompatibility", () => ({
-    isTauri: () => platform.tauri,
-    isAndroid: () => platform.android,
 }));
 vi.mock("esptool-js", () => esptool);
 
@@ -89,7 +87,6 @@ function flash(image = IMAGE) {
 }
 
 beforeEach(() => {
-    vi.stubGlobal("navigator", { serial: {} });
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -102,21 +99,16 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.clearAllMocks();
-    platform.tauri = false;
-    platform.android = false;
+    platform.nativePort = true;
     protocol.connected = false;
 });
 
 describe("ESP32 flashing preconditions", () => {
-    it.each([
-        ["Tauri", () => (platform.tauri = true)],
-        ["Android", () => (platform.android = true)],
-        ["a browser without Web Serial", () => vi.stubGlobal("navigator", {})],
-    ])("refuses on %s", async (_name, arrange) => {
-        arrange();
+    // Tauri, Android and a browser without Web Serial: their serial transport gives no W3C SerialPort.
+    it("refuses when the serial transport gives no native port", async () => {
+        platform.nativePort = false;
         const { result, flashingMessage } = flash();
 
         expect(await result).toBe(false);

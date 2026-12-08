@@ -145,6 +145,7 @@ class WebSerial extends SerialTransport {
         permissionPrompt: true,
         serialOptions: true,
         backupSupported: true,
+        nativePort: true,
     };
 
     // Each SerialPort object has its own id. The id stays the same when the code builds the

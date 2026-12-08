@@ -28,9 +28,12 @@ vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({}) }));
 vi.mock("../../src/js/Analytics", () => ({ getTracking: () => null }));
 vi.mock("../../src/js/device_handler", () => ({
     default: {
-        dfuProtocol: { connect: dfuConnect },
         isListedDevice: () => false,
     },
+}));
+vi.mock("../../src/js/platform", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/platform")>()),
+    getDfuProtocol: () => ({ connect: dfuConnect }),
 }));
 
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";

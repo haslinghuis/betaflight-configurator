@@ -9537,7 +9537,7 @@
         "message": "Disconnect"
     },
     "mavlinkTcpUnsupported": {
-        "message": "A browser can't open a raw TCP connection. Use a ws:// bridge, or the desktop or Android app."
+        "message": "This target cannot be opened here. A browser has no raw TCP connection. A browser without Web Serial has no serial port. Use a ws:// bridge, or the desktop or Android app."
     },
     "mavlinkConnectFailed": {
         "message": "Could not open {{target}}."

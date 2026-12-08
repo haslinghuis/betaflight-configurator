@@ -23,40 +23,16 @@ import { watch } from "vue";
 import { EventBus } from "../components/eventBus";
 import { serial, type SerialProtocolName } from "./serial";
 import { getConnectionState } from "./connection_state";
-import defaultDfu, { UsbDfuProtocol } from "./protocols/usbdfu";
-import CapacitorDfuTransport from "./protocols/CapacitorDfuTransport";
-import TauriDfuTransport from "./protocols/TauriDfuTransport";
+import { getDfuProtocol, getPlatformOptions } from "./platform";
 import { isExpertModeEnabled } from "./utils/isExpertModeEnabled";
-import {
-    checkCompatibility,
-    checkBluetoothSupport,
-    checkSerialSupport,
-    checkUsbSupport,
-    isAndroid,
-    isTauri,
-    usesNativeDfu,
-} from "./utils/checkCompatibility";
+import { checkCompatibility, isAndroid } from "./utils/checkCompatibility";
 import { useDevicesStore, type DeviceEntry, type DeviceType } from "../stores/devices";
 import { useConnectionStore } from "../stores/connection";
 import { isListedAddress, listedAddress, sameAddress, type DeviceAddress, type ListedAddress } from "./device_address";
 
 export { DEFAULT_BAUDS, type DeviceType } from "../stores/devices";
 
-// Create the platform-appropriate DFU protocol instance.
-// On Android, use the native Capacitor transport. In the Tauri app on Linux and
-// macOS, whose webviews have no WebUSB, use the native Tauri transport. Everywhere
-// else, use the default WEBUSBDFU singleton (WebUSB).
-function createDfuProtocol() {
-    if (isAndroid()) {
-        return new UsbDfuProtocol(new CapacitorDfuTransport());
-    }
-    if (usesNativeDfu()) {
-        return new UsbDfuProtocol(new TauriDfuTransport());
-    }
-    return defaultDfu;
-}
-
-const dfuProtocol = createDfuProtocol();
+const dfuProtocol = getDfuProtocol();
 
 /** A listed port, as the serial facade and the DFU protocol report it. */
 export type PortDevice = DeviceEntry;
@@ -125,26 +101,13 @@ function samePaths(a: PortDevice[], b: PortDevice[]) {
 class DeviceHandler {
     logHead = "[DEVICEHANDLER]";
 
-    // Fixed for the platform, set once in the constructor.
-    showBluetoothOption: boolean;
-    showSerialOption: boolean;
-    showUsbOption: boolean;
-    showTcpOption: boolean;
-
-    // Expose the DFU protocol instance for other modules
-    dfuProtocol = dfuProtocol;
-
     constructor() {
         checkCompatibility();
 
-        this.showBluetoothOption = checkBluetoothSupport();
-        this.showSerialOption = checkSerialSupport();
-        this.showUsbOption = checkUsbSupport();
-        this.showTcpOption = isTauri();
-
-        console.log(`${this.logHead} Bluetooth available: ${this.showBluetoothOption}`);
-        console.log(`${this.logHead} Serial available: ${this.showSerialOption}`);
-        console.log(`${this.logHead} DFU available: ${this.showUsbOption}`);
+        const available = getPlatformOptions();
+        console.log(`${this.logHead} Bluetooth available: ${available.bluetooth}`);
+        console.log(`${this.logHead} Serial available: ${available.serial}`);
+        console.log(`${this.logHead} DFU available: ${available.usb}`);
     }
 
     /**
@@ -509,22 +472,22 @@ class DeviceHandler {
         try {
             switch (deviceType) {
                 case "bluetooth":
-                    if (this.showBluetoothOption) {
+                    if (getPlatformOptions().bluetooth) {
                         ports = await serial.getDevices("bluetooth");
                     }
                     break;
                 case "usb":
-                    if (this.showUsbOption) {
+                    if (getPlatformOptions().usb) {
                         ports = await dfuProtocol.getDevices();
                     }
                     break;
                 case "serial":
-                    if (this.showSerialOption) {
+                    if (getPlatformOptions().serial) {
                         ports = await serial.getDevices("serial");
                     }
                     break;
                 case "tcp":
-                    if (this.showTcpOption) {
+                    if (getPlatformOptions().tcp) {
                         ports = await serial.getDevices("tcp");
                     }
                     break;

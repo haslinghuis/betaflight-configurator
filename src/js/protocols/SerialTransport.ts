@@ -42,6 +42,8 @@ export interface TransportCapabilities {
     readonly serialOptions: boolean;
     /** AutoBackup can back up the configuration over this transport before a flash. */
     readonly backupSupported: boolean;
+    /** getNativePort() gives a W3C SerialPort with DTR/RTS control, as esptool-js needs. */
+    readonly nativePort: boolean;
 }
 
 /** The capabilities of a transport that has none of them. */
@@ -50,6 +52,7 @@ export const NO_CAPABILITIES: TransportCapabilities = Object.freeze({
     permissionPrompt: false,
     serialOptions: false,
     backupSupported: false,
+    nativePort: false,
 });
 
 /** The parity and stop bits that a transport with `serialOptions` applies. */

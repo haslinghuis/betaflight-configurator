@@ -59,6 +59,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import { useConnectionStore } from "../../stores/connection";
 import { useConnectionBookmarksStore, type ConnectionBookmark } from "../../stores/connectionBookmarks";
 import DeviceHandler from "../../js/device_handler";
+import { getPlatformOptions } from "../../js/platform";
 import { useDevicesStore, type DeviceEntry, type DeviceType } from "../../stores/devices";
 import {
     isNetworkAddress,
@@ -134,14 +135,14 @@ function toggleAutoConnect(value: boolean) {
 // Reads only module state, so it lives outside setup.
 function buildPermissionItems() {
     const items: DropdownMenuItem[] = [];
-    if (DeviceHandler.showSerialOption) {
+    if (getPlatformOptions().serial) {
         items.push({
             label: i18n.getMessage("portsSelectPermission"),
             icon: "i-lucide-plug-zap",
             onSelect: () => DeviceHandler.requestDevicePermission("serial"),
         });
     }
-    if (DeviceHandler.showBluetoothOption) {
+    if (getPlatformOptions().bluetooth) {
         items.push({
             label: i18n.getMessage("portsSelectPermissionBluetooth"),
             icon: "i-lucide-bluetooth",
@@ -245,14 +246,14 @@ export default defineComponent({
             const expertMode = isExpertModeEnabled();
 
             return [
-                ...portItems("serial", DeviceHandler.showSerialOption ? serialPorts.value : [], "i-lucide-usb"),
-                ...portItems("usb", DeviceHandler.showUsbOption ? usbPorts.value : [], "i-lucide-cpu"),
+                ...portItems("serial", getPlatformOptions().serial ? serialPorts.value : [], "i-lucide-usb"),
+                ...portItems("usb", getPlatformOptions().usb ? usbPorts.value : [], "i-lucide-cpu"),
                 ...portItems(
                     "bluetooth",
-                    DeviceHandler.showBluetoothOption ? bluetoothPorts.value : [],
+                    getPlatformOptions().bluetooth ? bluetoothPorts.value : [],
                     "i-lucide-bluetooth",
                 ),
-                ...portItems("tcp", DeviceHandler.showTcpOption ? tcpPorts.value : [], "i-lucide-wifi"),
+                ...portItems("tcp", getPlatformOptions().tcp ? tcpPorts.value : [], "i-lucide-wifi"),
                 ...(expertMode && devicesStore.showVirtualMode ? buildVirtualItems() : []),
                 ...(devicesStore.manualModeAvailable() ? buildManualItems() : []),
             ];

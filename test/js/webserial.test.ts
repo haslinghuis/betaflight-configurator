@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { stubWebDeviceApis } from "./webDeviceApis";
 import type { WebSerialPort } from "../../src/js/protocols/WebSerial";
 
 // ---------------------------------------------------------------------------
@@ -311,6 +312,17 @@ describe("WebSerial line options", () => {
 });
 
 describe("(d) selectProtocol routes the stable serial id to WebSerial", () => {
+    // The platform registry makes a slot only for a web API the browser has. Give the browser
+    // Web Bluetooth too, so the other address types have their slots.
+    let restoreApis: () => void;
+    beforeEach(() => {
+        restoreApis = stubWebDeviceApis("bluetooth");
+    });
+
+    afterEach(() => {
+        restoreApis();
+    });
+
     // Exercises the REAL serial.selectProtocol on the exported singleton, proving
     // "serial_N" falls through to the WebSerial protocol (not virtual/tcp/bt).
     it("routes serial_0 / serial_42 to the WebSerial protocol", async () => {

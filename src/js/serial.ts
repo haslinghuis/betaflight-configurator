@@ -19,23 +19,15 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import WebSerial, { type WebSerialPort } from "./protocols/WebSerial";
-import WebBluetooth from "./protocols/WebBluetooth";
-import Websocket from "./protocols/WebSocket";
-import VirtualSerial, { type VirtualDevice } from "./protocols/VirtualSerial";
+import type { WebSerialPort } from "./protocols/WebSerial";
+import type { VirtualDevice } from "./protocols/VirtualSerial";
 import {
     NO_CAPABILITIES,
     type SerialDevice,
     type SerialTransport,
     type TransportCapabilities,
 } from "./protocols/SerialTransport";
-import { isAndroid, isTauri, isTauriMacOS } from "./utils/checkCompatibility";
-import CapacitorSerial from "./protocols/CapacitorSerial";
-import CapacitorBle from "./protocols/CapacitorBle";
-import CapacitorTcp from "./protocols/CapacitorTcp";
-import TauriSerial from "./protocols/TauriSerial";
-import TauriTcp from "./protocols/TauriTcp";
-import TauriBle from "./protocols/TauriBle";
+import { createSerialTransports, type TransportSlot } from "./platform";
 import {
     connectionPath,
     describeAddress,
@@ -108,11 +100,6 @@ export interface SerialProtocol extends SerialTransport {
     getConnectedDevice(): unknown;
 }
 
-interface ProtocolSlot {
-    name: SerialProtocolName;
-    instance: SerialProtocol;
-}
-
 /**
  * Base Serial class that manages all protocol implementations
  * and handles event forwarding.
@@ -125,7 +112,7 @@ class Serial extends EventTarget {
     _protocol: SerialProtocol | null | undefined;
     _eventHandlers: Record<string, unknown>;
     logHead: string;
-    _protocols: ProtocolSlot[];
+    _protocols: TransportSlot[];
     /**
      * Transports whose running close a connect replaced. Their lifecycle events are stale until
      * the close ends (see _isStale).
@@ -140,40 +127,8 @@ class Serial extends EventTarget {
 
         this.logHead = "[SERIAL]";
 
-        // Initialize protocols with metadata for easier lookup
-
-        if (isAndroid()) {
-            this._protocols = [
-                { name: "serial", instance: new CapacitorSerial() },
-                { name: "bluetooth", instance: new CapacitorBle() },
-                { name: "tcp", instance: new CapacitorTcp() },
-            ];
-        } else if (isTauri()) {
-            // Tauri shell: raw TCP via the Rust tcp_* commands (so the Betaflight bridge
-            // on 5761 works), and WebSocket (ws://, wss://) via the WebSocket API the webview
-            // exposes — these are distinct transports, so they get distinct slots. Native
-            // serial via tauri-plugin-serialplugin.
-            this._protocols = [
-                { name: "serial", instance: new TauriSerial() },
-                // WKWebView (macOS) doesn't expose Web Bluetooth, so macOS uses the native
-                // transport; Linux and Windows keep the webview's own Web Bluetooth.
-                {
-                    name: "bluetooth",
-                    instance: isTauriMacOS() ? new TauriBle() : new WebBluetooth(),
-                },
-                { name: "tcp", instance: new TauriTcp() },
-                { name: "websocket", instance: new Websocket() },
-            ];
-        } else {
-            this._protocols = [
-                { name: "serial", instance: new WebSerial() },
-                { name: "bluetooth", instance: new WebBluetooth() },
-                { name: "tcp", instance: new Websocket() },
-            ];
-        }
-
-        // Always add virtual protocol
-        this._protocols.push({ name: "virtual", instance: new VirtualSerial() });
+        // The platform registry chooses the transports (src/js/platform.ts).
+        this._protocols = createSerialTransports();
 
         // Forward events from all protocols to the Serial class
         this._setupEventForwarding();
@@ -318,15 +273,23 @@ class Serial extends EventTarget {
     }
 
     /**
-     * Whether a manual target can be opened here, judged by its scheme. A browser has no raw
-     * sockets, so a tcp:// address (SITL, the Betaflight bridge) is unreachable from one
-     * however it is routed, and offering it only produces a connection that always fails.
+     * Whether a manual target can be opened here. Two cases fail:
+     * - A target that routes to a slot this platform does not have. For example, a browser without
+     *   Web Serial has no serial slot, so a path such as COM3 or a host with no scheme cannot open.
+     * - A raw tcp:// target where the "tcp" slot is a WebSocket. A browser has no raw sockets, so
+     *   SITL and the Betaflight bridge are unreachable from one however the target is routed.
      * @param target - a manual target (URL or bare host[:port])
      * @returns true when a transport on this platform understands it
      */
     canOpen(target: string): boolean {
+        if (typeof target !== "string" || target === "") {
+            return true;
+        }
+        if (!this.selectProtocol({ type: "manual", target })) {
+            return false;
+        }
         // In a browser the "tcp" slot is a WebSocket, which opens ws:// and wss:// only.
-        return !isRawTcpTarget(typeof target === "string" ? target : "") || this.capabilitiesOf("tcp").rawTcp;
+        return !isRawTcpTarget(target) || this.capabilitiesOf("tcp").rawTcp;
     }
 
     /**
@@ -345,8 +308,14 @@ class Serial extends EventTarget {
             // The transport waits for its own close before it opens. Drop the events of that close.
             this._supersedeClose();
             this._protocol = this.selectProtocol(address);
-            // An address with no slot on this platform throws here, and is logged below.
-            result = await this._protocol!.connect(connectionPath(address), options);
+            if (this._protocol) {
+                result = await this._protocol.connect(connectionPath(address), options);
+            } else {
+                // This platform has no transport for the address. Fail at once, as a transport
+                // does for a path it does not know: the caller waits for the "connect" event.
+                console.error(`${this.logHead} No transport on this platform for '${describeAddress(address)}'`);
+                this.dispatchEvent(new CustomEvent("connect", { detail: false }));
+            }
         } catch (error) {
             console.error(
                 `${this.logHead} Error during connection to '${describeAddress(address)}' with protocol '${this._protocol?.constructor?.name || "undefined"}':`,

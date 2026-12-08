@@ -2,9 +2,9 @@ mod dfu;
 mod mdns;
 mod tcp;
 
-// Native BLE covers macOS, whose webview (WKWebView) has no Web Bluetooth. Linux and Windows
-// keep the webview's own Web Bluetooth, which also keeps btleplug's libdbus/WinRT paths out of
-// their builds and CI.
+// Native BLE covers macOS, whose webview (WKWebView) has no Web Bluetooth. Windows keeps
+// WebView2's Web Bluetooth. Linux has none, because WebKitGTK has no Web Bluetooth. Leaving it out
+// also keeps btleplug's libdbus/WinRT paths out of the Linux and Windows builds and CI.
 #[cfg(target_os = "macos")]
 mod ble;
 

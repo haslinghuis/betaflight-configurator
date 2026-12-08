@@ -32,16 +32,16 @@ const { connectDisconnect, expertMode, DeviceHandler } = vi.hoisted(() => ({
     connectDisconnect: vi.fn(),
     expertMode: { enabled: true },
     DeviceHandler: {
-        showSerialOption: true,
-        showUsbOption: true,
-        showBluetoothOption: true,
-        showTcpOption: false,
         selectActivePort: vi.fn(),
         requestDevicePermission: vi.fn(),
     },
 }));
 
 vi.mock("../../src/js/device_handler", () => ({ default: DeviceHandler }));
+vi.mock("../../src/js/platform", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/platform")>()),
+    getPlatformOptions: () => ({ serial: true, bluetooth: true, usb: true, tcp: false }),
+}));
 vi.mock("../../src/js/serial_backend", () => ({ connectDisconnect, disconnect: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({
     i18n: {
@@ -58,7 +58,9 @@ vi.mock("../../src/js/utils/checkCompatibility", async (importOriginal) => ({
     isTauri: () => false,
     isNetworkOnlyBrowser: () => false,
 }));
-vi.mock("../../src/js/serial", () => ({ serial: { canOpen: () => true } }));
+vi.mock("../../src/js/serial", () => ({
+    serial: { canOpen: () => true, capabilitiesOf: () => ({ rawTcp: false }) },
+}));
 
 import ConnectButton from "../../src/components/device-picker/ConnectButton.vue";
 import OptionsDialog from "../../src/components/dialogs/OptionsDialog.vue";

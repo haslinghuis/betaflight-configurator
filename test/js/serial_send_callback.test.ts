@@ -39,6 +39,9 @@ vi.mock("../../src/js/utils/checkCompatibility", () => ({
     isAndroid: () => false,
     isTauri: () => false,
     isTauriMacOS: () => false,
+    hasWebSerial: () => true,
+    hasWebBluetooth: () => true,
+    hasWebUsb: () => true,
 }));
 
 const stub = (tag: string) =>

@@ -42,7 +42,8 @@ vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) 
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 
 const TRANSPORTS = [
-    ["WebSerial", { permissionPrompt: true, serialOptions: true, backupSupported: true }],
+    // The only transport that hands esptool-js a W3C SerialPort.
+    ["WebSerial", { permissionPrompt: true, serialOptions: true, backupSupported: true, nativePort: true }],
     ["WebBluetooth", { permissionPrompt: true }],
     ["WebSocket", {}],
     ["VirtualSerial", {}],
@@ -68,6 +69,7 @@ describe("transport capabilities", () => {
             permissionPrompt: false,
             serialOptions: false,
             backupSupported: false,
+            nativePort: false,
             ...flags,
         });
         vi.restoreAllMocks();

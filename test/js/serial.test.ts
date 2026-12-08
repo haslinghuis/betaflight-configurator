@@ -27,12 +27,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const platform = vi.hoisted(() => ({
     isTauri: true,
     isTauriMacOS: false,
+    webBluetooth: true,
+    webSerial: true,
 }));
 
+// The platform registry (src/js/platform.ts) reads these to choose the slots.
 vi.mock("../../src/js/utils/checkCompatibility", () => ({
     isAndroid: () => false,
     isTauri: () => platform.isTauri,
     isTauriMacOS: () => platform.isTauriMacOS,
+    hasWebSerial: () => platform.webSerial,
+    hasWebBluetooth: () => platform.webBluetooth,
+    hasWebUsb: () => true,
 }));
 
 // Replace each protocol with a tiny EventTarget stub so construction is side-effect free
@@ -45,6 +51,7 @@ const stub = (tag: string, capabilities: Record<string, boolean> = {}) =>
                 permissionPrompt: false,
                 serialOptions: false,
                 backupSupported: false,
+                nativePort: false,
                 ...capabilities,
             };
         },
@@ -76,17 +83,19 @@ const VIRTUAL: ConnectableAddress = { type: "virtual", apiVersion: "1.46.0" };
 const slot = (address: ConnectableAddress): string | undefined => serial.selectProtocol(address)?.constructor.name;
 
 /**
- * Rebuilds the serial singleton on the given Tauri platform. It builds its slot table at
- * module load, so the registry has to be reset for a changed platform to take effect.
- * @param {{macos?: boolean, tauri?: boolean}} on - the
- *   platform to report; everything omitted is false, which is desktop Linux/Windows, except
- *   `tauri`, which defaults to true.
+ * Rebuilds the serial singleton on the given platform. It builds its slot table at module load,
+ * so the modules have to be reset for a changed platform to take effect.
+ * @param {{macos?: boolean, tauri?: boolean, webBluetooth?: boolean, webSerial?: boolean}} on -
+ *   the platform to report. `tauri`, `webBluetooth` and `webSerial` default to true (Tauri on
+ *   Windows, or a Chromium browser); `macos` defaults to false.
  * @returns {void}
  */
-function usePlatform(on: { macos?: boolean; tauri?: boolean } = {}): void {
+function usePlatform(on: { macos?: boolean; tauri?: boolean; webBluetooth?: boolean; webSerial?: boolean } = {}): void {
     beforeEach(async () => {
         platform.isTauri = on.tauri ?? true;
         platform.isTauriMacOS = on.macos ?? false;
+        platform.webBluetooth = on.webBluetooth ?? true;
+        platform.webSerial = on.webSerial ?? true;
         vi.resetModules();
         ({ serial } = await import("../../src/js/serial"));
     });
@@ -148,7 +157,7 @@ describe("serial.selectProtocol — Tauri transport routing", () => {
 });
 
 describe("serial protocol slots — Tauri macOS", () => {
-    usePlatform({ macos: true });
+    usePlatform({ macos: true, webBluetooth: false });
 
     it("uses the native BLE transport, since WKWebView has no Web Bluetooth", () => {
         expect(slot(listedBle("bluetooth_1B2C3D4E"))).toBe("TauriBle");
@@ -159,11 +168,25 @@ describe("serial protocol slots — Tauri macOS", () => {
     });
 });
 
-describe("serial protocol slots — Tauri desktop (Linux/Windows)", () => {
+describe("serial protocol slots — Tauri Windows", () => {
     usePlatform();
 
-    it("keeps the webview's Web Bluetooth", () => {
+    it("keeps WebView2's Web Bluetooth", () => {
         expect(slot(listedBle("bluetooth_AA:BB:CC:DD:EE:FF"))).toBe("WebBluetooth");
+    });
+});
+
+// WebKitGTK has no Web Bluetooth, and the native BLE plugin is built for macOS only.
+describe("serial protocol slots — Tauri Linux", () => {
+    usePlatform({ webBluetooth: false });
+
+    it("has no Bluetooth transport", () => {
+        expect(slot(listedBle("bluetooth_AA:BB:CC:DD:EE:FF"))).toBeUndefined();
+        expect(serial.capabilitiesOf("bluetooth").permissionPrompt).toBe(false);
+    });
+
+    it("keeps the native serial transport", () => {
+        expect(slot(listedSerial("/dev/ttyACM0"))).toBe("TauriSerial");
     });
 });
 
@@ -237,6 +260,21 @@ describe("serial.canOpen — which manual targets a platform understands", () =>
         });
     });
 
+    // Firefox and Safari: no Web Serial, so no serial slot.
+    describe("in a browser without Web Serial", () => {
+        usePlatform({ tauri: false, webSerial: false });
+
+        it("rejects a target that routes to the missing serial slot", () => {
+            expect(serial.canOpen("COM3")).toBe(false);
+            expect(serial.canOpen("/dev/ttyUSB0")).toBe(false);
+            expect(serial.canOpen("192.168.4.1")).toBe(false);
+        });
+
+        it("accepts a WebSocket target", () => {
+            expect(serial.canOpen("ws://192.168.4.1")).toBe(true);
+        });
+    });
+
     describe("in a Tauri shell", () => {
         usePlatform();
 
@@ -264,6 +302,7 @@ describe("serial.capabilitiesOf — what the transport for a target can do", () 
                 permissionPrompt: false,
                 serialOptions: false,
                 backupSupported: false,
+                nativePort: false,
             });
         });
     });
@@ -427,5 +466,28 @@ describe("serial.connect and takeNativePort — opened with the address's path",
 
         await expect(serial.takeNativePort({ type: "serial", id: "serial_9" })).resolves.toBeUndefined();
         expect(disconnect).not.toHaveBeenCalled();
+    });
+});
+
+describe("serial.connect — an address this platform has no transport for", () => {
+    usePlatform({ tauri: false, webSerial: false });
+
+    // serial_backend waits for the "connect" event, so the failure must come as one, at once.
+    it("fails at once with a connect event, and does not throw", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const events: unknown[] = [];
+        const listener = (event: Event) => events.push((event as CustomEvent).detail);
+        serial.addEventListener("connect", listener);
+        const callback = vi.fn();
+
+        try {
+            await expect(serial.connect(manual("COM3"), undefined, callback)).resolves.toBe(false);
+        } finally {
+            serial.removeEventListener("connect", listener);
+            vi.restoreAllMocks();
+        }
+
+        expect(events).toEqual([false]);
+        expect(callback).toHaveBeenCalledWith(false);
     });
 });

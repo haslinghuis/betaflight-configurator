@@ -42,10 +42,10 @@ const { dfuConnect, dfuRequestPermission, stm32Connect, handler } = vi.hoisted((
 vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({}) }));
 vi.mock("../../src/js/Analytics", () => ({ getTracking: () => null }));
 vi.mock("../../src/js/protocols/webstm32", () => ({ default: { connect: stm32Connect } }));
-vi.mock("../../src/js/device_handler", () => ({
-    default: Object.assign(handler, {
-        dfuProtocol: { connect: dfuConnect, requestPermission: dfuRequestPermission },
-    }),
+vi.mock("../../src/js/device_handler", () => ({ default: handler }));
+vi.mock("../../src/js/platform", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/platform")>()),
+    getDfuProtocol: () => ({ connect: dfuConnect, requestPermission: dfuRequestPermission }),
 }));
 
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";

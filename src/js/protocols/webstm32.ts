@@ -42,7 +42,7 @@ import { getConnectionState } from "../connection_state";
 // orchestrator). During flashing the received bytes are always MSP, so we feed
 // MSP.read directly instead of serial_backend.read_serial.
 import { DFU_AUTH_REQUIRED } from "../protocols/usbdfu";
-import DeviceHandler from "../device_handler";
+import { getDfuProtocol } from "../platform";
 import NotificationManager from "../utils/notifications";
 import { get as getConfig } from "../ConfigStorage";
 import { MspBuffer } from "../msp/mspBytes";
@@ -229,7 +229,7 @@ class STM32Protocol {
             // Poll for an already-authorized DFU device (no user gesture needed).
             // Keep timeout short (~4s) so the Flash button's transient user
             // activation is still valid if we need to fall back to requestPermission.
-            const device = await DeviceHandler.dfuProtocol.waitForDfu(4000, 500);
+            const device = await getDfuProtocol().waitForDfu(4000, 500);
             console.log(`${this.logHead} DFU device found via waitForDfu:`, device);
         } catch (e) {
             if ((e as { code?: unknown }).code !== DFU_AUTH_REQUIRED) {
@@ -251,13 +251,13 @@ class STM32Protocol {
         gui_log(i18n.getMessage("stm32UsbDfuNotFound"));
         connectionStore.connectLock = false;
 
-        const device = await DeviceHandler.dfuProtocol.requestPermission();
+        const device = await getDfuProtocol().requestPermission();
         if (device) {
             // Only WebUSB needs a manual dispatch here. The Android
             // Capacitor adapter already emits addedDevice from
             // requestPermission().
-            if (!DeviceHandler.dfuProtocol.transport?.emitsAddedDeviceOnPermissionGrant) {
-                DeviceHandler.dfuProtocol.dispatchEvent(new CustomEvent("addedDevice", { detail: device }));
+            if (!getDfuProtocol().transport?.emitsAddedDeviceOnPermissionGrant) {
+                getDfuProtocol().dispatchEvent(new CustomEvent("addedDevice", { detail: device }));
             }
             return;
         }

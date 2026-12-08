@@ -34,7 +34,6 @@
 import { i18n } from "../localization";
 import { serial } from "../serial";
 import { describeAddress, isConnectable, type ResolvedAddress } from "../device_address";
-import { isAndroid, isTauri } from "../utils/checkCompatibility";
 import type { ESPLoader, Transport } from "esptool-js";
 
 type FlashMessageType = "NEUTRAL" | "VALID" | "INVALID" | "ACTION" | "FLASHING";
@@ -72,11 +71,7 @@ class ESP32Protocol {
             flashingMessage?.(args.length ? i18n.getMessage(key, args) : i18n.getMessage(key), type);
 
         // esptool-js requires a W3C SerialPort with DTR/RTS control — browser Web Serial only.
-        if (
-            isTauri() ||
-            isAndroid() ||
-            !(globalThis.navigator as (Navigator & { serial?: unknown }) | undefined)?.serial
-        ) {
+        if (!serial.capabilitiesOf("serial").nativePort) {
             console.warn(`${logHead} ESP32 flashing requires the browser Web Serial path`);
             message("firmwareFlasherEsp32NotSupported", TYPES?.INVALID);
             flashProgress?.(0);

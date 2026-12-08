@@ -11,9 +11,6 @@ import { effectScope, type Ref } from "vue";
 
 const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted(() => ({
     DeviceHandler: {
-        showSerialOption: false,
-        showUsbOption: false,
-        showBluetoothOption: false,
         selectActivePort: vi.fn(),
         requestDevicePermission: vi.fn(),
     },
@@ -23,6 +20,10 @@ const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted
 }));
 
 vi.mock("../../src/js/device_handler", () => ({ __esModule: true, default: DeviceHandler }));
+vi.mock("../../src/js/platform", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/platform")>()),
+    getPlatformOptions: () => ({ serial: false, bluetooth: false, usb: false, tcp: false }),
+}));
 vi.mock("../../src/js/serial_backend", () => ({ __esModule: true, connectDisconnect, disconnect: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ __esModule: true, i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/utils/isExpertModeEnabled", () => ({
@@ -31,14 +32,15 @@ vi.mock("../../src/js/utils/isExpertModeEnabled", () => ({
 }));
 vi.mock("../../src/js/utils/checkCompatibility", () => ({
     __esModule: true,
-    isAndroid: () => false,
-    isTauri: () => false,
     isNetworkOnlyBrowser: () => networkOnly.enabled,
 }));
 // The web shell's TCP slot is a WebSocket, so raw tcp:// targets cannot be opened.
 vi.mock("../../src/js/serial", () => ({
     __esModule: true,
-    serial: { canOpen: (target: string) => !target.toLowerCase().startsWith("tcp://") },
+    serial: {
+        canOpen: (target: string) => !target.toLowerCase().startsWith("tcp://"),
+        capabilitiesOf: () => ({ rawTcp: false }),
+    },
 }));
 vi.mock("../../src/stores/connection", () => ({
     __esModule: true,

@@ -6,7 +6,7 @@
  * Hops:
  *   4.3.2 (60c9521da) -> 4.4.3 (738127e7e)  63 change(s) without a rule
  *   4.4.3 (738127e7e) -> 4.5.5 (4adbd3ef7)  11 change(s) without a rule
- *   4.5.5 (4adbd3ef7) -> 2025.12.5 (7348054f2)  33 change(s) without a rule
+ *   4.5.5 (4adbd3ef7) -> 2025.12.5 (7348054f2)  32 change(s) without a rule
  *   2025.12.5 (7348054f2) -> 2026.6.2 (e0b7bb01b)  24 change(s) without a rule
  *   2026.6.2 (e0b7bb01b) -> 2026.12.1 (f788303e0)
  *   2026.12.1 (f788303e0) -> 2027.6.0-dev (e344cae93)
@@ -138,7 +138,7 @@ export const CLI_MIGRATIONS: readonly CliMigrationHop[] = [
     {
         from: { version: "4.5.5", series: "4.5", git: "4adbd3ef7", dev: false },
         to: { version: "2025.12.5", series: "2025.12", git: "7348054f2", dev: false },
-        uncovered: 33,
+        uncovered: 32,
         removed: [
             "crashflip_expo",
             "d_min_pitch",
@@ -191,7 +191,7 @@ export const CLI_MIGRATIONS: readonly CliMigrationHop[] = [
             iterm_windup: [20, 100],
             mag_declination: [-300, 300],
         },
-        featuresRemoved: ["", "RX_MSP"],
+        featuresRemoved: ["RX_MSP"],
         commandsRemoved: [],
         rules: [],
     },

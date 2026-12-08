@@ -58,6 +58,7 @@ describe("detect", () => {
             series: "4.4",
         });
         expect(detectCliVersion("set foo = 1")).toBeNull();
+        expect(detectCliVersion("# INAV / STM32F405 (S405) 4.4.3 Nov 12 2024")).toBeNull();
     });
 
     it("orders series numerically", () => {
@@ -132,6 +133,30 @@ describe("convertCliText", () => {
     it("keeps indentation, case-insensitive names and Windows line endings", () => {
         const result = convert("  SET Old_Name = 5\r\n# set old_gone = 1\r\n", "4.5", "4.4.3");
         expect(result.text).toBe("  set new_name = 5\n# set old_gone = 1\n");
+    });
+
+    it("reads values the way the firmware does: up to the first #", () => {
+        const result = convert(
+            [
+                "set old_name = 250 # was tuned",
+                "feature -DEADFEAT # off",
+                "set debug_mode = GONE_MODE#x",
+                "# set x = 1",
+            ].join("\n"),
+            "2025.12",
+            "4.4",
+        );
+        expect(result.text).toBe("set new_name = 100 # was tuned\n# set x = 1");
+        expect(result.changes.map((c) => c.outcome)).toEqual(["renamed", "clamped", "removed", "value_removed"]);
+    });
+
+    it("passes through settings named like Object properties", () => {
+        const result = convert("set constructor = 1\nset toString = 2", "2025.12", "4.4");
+        expect(result).toMatchObject({
+            status: "converted",
+            text: "set constructor = 1\nset toString = 2",
+            changes: [],
+        });
     });
 
     it("leaves non-numeric values alone where it would scale or clamp", () => {

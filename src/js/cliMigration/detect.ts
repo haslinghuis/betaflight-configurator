@@ -12,7 +12,9 @@ export interface CliTextVersion {
     readonly board: string;
 }
 
-const HEADER = /^#\s*\w+\s*\/\s*(\S+)\s*\(([^)]*)\)\s+(\d+\.\d+\.\d+)\b/m;
+// "Betaflight" is the firmware's FC_FIRMWARE_NAME: a diff from other firmware has no
+// route through this data, so its version is not read.
+const HEADER = /^#[ \t]*Betaflight[ \t]*\/[ \t]*([^\s(]+)[ \t]*\(([^)\n]*)\)[ \t]+(\d+\.\d+\.\d+)\b/m;
 
 /** "2026.12.1" or "2026.12.1-dev" -> "2026.12"; "4.5.1" -> "4.5". */
 export function seriesOf(version: string): string | null {

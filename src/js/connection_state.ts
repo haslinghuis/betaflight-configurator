@@ -39,6 +39,7 @@
  */
 import { ref } from "vue";
 import type { DeviceDescriptor } from "./device_handler";
+import type { ResolvedAddress } from "./device_address";
 
 /** Lifecycle phases (read-model values). */
 export const State = Object.freeze({
@@ -55,11 +56,26 @@ export const State = Object.freeze({
 
 export type Phase = (typeof State)[keyof typeof State];
 
+/**
+ * The device that a reboot waits for, recorded when the reboot starts. The reboot rules read this
+ * record and not the live selection: the selection can change, and the device can leave the list,
+ * before the rules run.
+ */
+export interface RebootTarget {
+    /** The address of the link that reboots: its type tells how the link behaves across the reboot. */
+    address: ResolvedAddress | null;
+    /**
+     * The USB ids find a device that comes back on a new path. Null when the address is not a listed
+     * serial or Bluetooth device (for example a manual, network or virtual link).
+     */
+    device: DeviceDescriptor | null;
+}
+
 /** The open reboot reconnect window; see ConnectionState.requestReboot. */
 interface RebootWindow {
     startedAt: number;
     durationMs: number;
-    target: DeviceDescriptor | null;
+    target: RebootTarget | null;
 }
 
 /**
@@ -147,10 +163,10 @@ export class ConnectionState {
      * refreshed — a second save inside the window restarts the clock, matching the
      * retry loop's own restart.
      * @param windowMs - how long the reconnect may take
-     * @param target - which device is coming back (device_handler's describeDevice output).
-     *   Held opaquely: this module knows the window, not devices.
+     * @param target - which device is coming back. Held opaquely: this module knows the window,
+     *   not devices.
      */
-    requestReboot(windowMs = 10000, target: DeviceDescriptor | null = null): void {
+    requestReboot(windowMs = 10000, target: RebootTarget | null = null): void {
         this._rebootWindow.value = { startedAt: Date.now(), durationMs: windowMs, target };
         if (this.isReconnecting) {
             return;
@@ -169,7 +185,7 @@ export class ConnectionState {
     }
 
     /** The device the open window is waiting for (null if none, or if it was not identified). */
-    get rebootTarget(): DeviceDescriptor | null {
+    get rebootTarget(): RebootTarget | null {
         return this._rebootWindow.value?.target ?? null;
     }
 

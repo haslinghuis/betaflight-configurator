@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, nextTick, toRaw } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 
@@ -129,6 +129,7 @@ vi.mock("../../src/js/utils/checkCompatibility", () => ({
 }));
 
 import DeviceHandler from "../../src/js/device_handler";
+import { useConnectionStore } from "../../src/stores/connection";
 import { useDevicesStore } from "../../src/stores/devices";
 import type { DeviceAddress, ListedAddress, ListedType } from "../../src/js/device_address";
 
@@ -333,6 +334,69 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
     });
 });
 
+describe("DeviceHandler.selectActivePort — open manual link", () => {
+    const FC = { path: "/dev/ttyACM0", displayName: "Betaflight STM Electronics" };
+    const MANUAL_TARGET = "tcp://192.168.4.1:5761";
+    const MANUAL = { type: "manual" } as const;
+
+    /** A device event for the FC: the result of selectActivePort() when the FC is added. */
+    const addFc = () => DeviceHandler.selectActivePort(listed("serial", FC));
+
+    /** Save and Reboot closed the manual link, and the window waits for the manual target. */
+    const waitForManualReboot = () => {
+        getConnectionState().requestReboot(20000, { address: { ...MANUAL, target: MANUAL_TARGET }, device: null });
+        useConnectionStore().connectedTo = null;
+    };
+
+    beforeEach(() => {
+        resetPortHandler();
+        devices().selected = MANUAL;
+        devices().lists.serial = [FC];
+    });
+
+    afterEach(() => {
+        serial.connected = false;
+        serial.protocol = null;
+        serial.connectionId = null;
+    });
+
+    // A manual target is in no device list. A device event while its link is open must not move
+    // the selection to the new device: a Save and Reboot would then wait for, and reconnect to,
+    // the wrong device.
+    it("keeps the manual selection when a device is added while the manual link is open", () => {
+        useConnectionStore().connectedTo = { ...MANUAL, target: MANUAL_TARGET };
+        serial.connected = true;
+        serial.protocol = "tcp";
+        serial.connectionId = MANUAL_TARGET;
+
+        expect(addFc()).toEqual(MANUAL);
+        expect(devices().selected).toEqual(MANUAL);
+    });
+
+    // Save and Reboot closes the manual link at the flush. The target does not come back in a
+    // list, so the reboot cannot find it there: the selection must stay until the window ends.
+    it("keeps the manual selection while a reboot waits for the manual target", () => {
+        waitForManualReboot();
+
+        expect(addFc()).toEqual(MANUAL);
+        expect(devices().selected).toEqual(MANUAL);
+    });
+
+    // A refused retry inside the window sets the phase to FAILED until the next tick.
+    it("keeps the manual selection between two failed retries of a reboot", () => {
+        waitForManualReboot();
+        getConnectionState().setPhase("FAILED");
+
+        expect(addFc()).toEqual(MANUAL);
+    });
+
+    it("selects the added device once the manual link is closed", () => {
+        useConnectionStore().connectedTo = null;
+
+        expect(addFc()).toEqual(at("serial", "/dev/ttyACM0"));
+    });
+});
+
 // Regression. On Linux the FC gives two ports quickly, because udev and ModemManager remove
 // the CDC-ACM node and add it again. Only the second port stays in the list after the refresh.
 // The addedDevice event of the first port put a dead path in the selection. Auto-connect then
@@ -473,7 +537,10 @@ describe("DeviceHandler reboot-target identity", () => {
         // The burst case: our FC comes back as serial_13 while an unrelated device is added
         // too. Without the preference the selection follows whichever event arrived last.
         devices().lists.serial = [other, { ...fc, path: "serial_13" }];
-        getConnectionState().requestReboot(10000, { path: "serial_6", vendorId: 1155, productId: 22336 });
+        getConnectionState().requestReboot(10000, {
+            address: { type: "serial", id: "serial_6" },
+            device: { path: "serial_6", vendorId: 1155, productId: 22336 },
+        });
 
         const selected = DeviceHandler.selectActivePort(listed("serial", other));
 
@@ -484,7 +551,10 @@ describe("DeviceHandler reboot-target identity", () => {
         // A board that comes back as something else (different USB descriptor) must not be
         // locked out — the normal rules still apply when the target is not found.
         devices().lists.serial = [other];
-        getConnectionState().requestReboot(10000, { path: "serial_6", vendorId: 1155, productId: 22336 });
+        getConnectionState().requestReboot(10000, {
+            address: { type: "serial", id: "serial_6" },
+            device: { path: "serial_6", vendorId: 1155, productId: 22336 },
+        });
 
         expect(DeviceHandler.selectActivePort(listed("serial", other))).toEqual(at("serial", "serial_2"));
     });

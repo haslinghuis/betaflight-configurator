@@ -24,14 +24,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // ---------------------------------------------------------------------------
 // A CLI save/exit has already rebooted the FC, so the wait that follows is the same one a
 // Save & Reboot runs. These pin that it IS the same one: scheduleReconnect hands every
-// transport to serial_backend's reconnect cycle, and cancelScheduledReconnect abandons it.
+// transport to serial_backend's reconnect cycle. The tab does not own that cycle: when the
+// reboot closes the link, the teardown unmounts the tab, and the cycle must continue.
 //
 // It used to split by transport — serial got a private 500 ms one-shot and a RECONNECTING
 // phase with no window, so a device that never came back left the phase there for good;
 // only BLE/manual reached the cycle.
 // ---------------------------------------------------------------------------
 
-const { timers, connectDisconnect, disconnect, scheduleRebootReconnect, cancelRebootReconnect } = vi.hoisted(() => {
+const { timers, connectDisconnect, disconnect, prepareRebootReconnect, scheduleRebootReconnect } = vi.hoisted(() => {
     return {
         timers: {
             // Minimal name-keyed timeout registry mirroring js/timers addTimeout/removeTimeout.
@@ -56,8 +57,8 @@ const { timers, connectDisconnect, disconnect, scheduleRebootReconnect, cancelRe
         },
         connectDisconnect: vi.fn(),
         disconnect: vi.fn(),
+        prepareRebootReconnect: vi.fn(),
         scheduleRebootReconnect: vi.fn(),
-        cancelRebootReconnect: vi.fn(),
     };
 });
 
@@ -71,8 +72,8 @@ vi.mock("../../src/js/serial_backend", () => ({
     __esModule: true,
     connectDisconnect,
     disconnect,
+    prepareRebootReconnect,
     scheduleRebootReconnect,
-    cancelRebootReconnect,
 }));
 
 // Keep the rest of the import graph light — useMspCliSession also imports MSP.
@@ -81,7 +82,7 @@ vi.mock("../../src/js/msp", () => ({
     default: { send_cli_command: vi.fn() },
 }));
 
-import { scheduleReconnect, cancelScheduledReconnect, saveAndReconnect } from "../../src/composables/useMspCliSession";
+import { scheduleReconnect, saveAndReconnect } from "../../src/composables/useMspCliSession";
 import MSP from "../../src/js/msp";
 import { createPinia, setActivePinia } from "pinia";
 import { useDevicesStore } from "../../src/stores/devices";
@@ -130,15 +131,6 @@ describe("useMspCliSession.scheduleReconnect", () => {
         expect(scheduleRebootReconnect).toHaveBeenCalledTimes(1);
     });
 
-    it("cancelScheduledReconnect abandons the cycle", () => {
-        scheduleReconnect();
-        cancelScheduledReconnect();
-
-        expect(cancelRebootReconnect).toHaveBeenCalledTimes(1);
-        vi.advanceTimersByTime(10000);
-        expect(disconnect).not.toHaveBeenCalled();
-    });
-
     it("treats a save-reboot connection-closed drain as success, not an error", async () => {
         useDevicesStore().autoConnect = false;
         const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -153,6 +145,23 @@ describe("useMspCliSession.scheduleReconnect", () => {
         expect(result.ok).toBe(true);
         expect(errSpy).not.toHaveBeenCalled();
         errSpy.mockRestore();
+    });
+
+    // The save closes the port. The reboot window must be open before that, so the close cannot
+    // move the selection to a fallback, and the target is recorded while the link is open.
+    it("opens the reboot window before it sends save, and starts the cycle after", async () => {
+        useDevicesStore().autoConnect = false;
+        const order: string[] = [];
+        prepareRebootReconnect.mockImplementation(() => order.push("prepare"));
+        scheduleRebootReconnect.mockImplementation(() => order.push("schedule"));
+        vi.mocked(MSP.send_cli_command).mockImplementation((_cmd, cb) => {
+            order.push("save");
+            cb?.([], Object.assign(new Error("Serial connection closed"), { connectionClosed: true }));
+        });
+
+        await saveAndReconnect();
+
+        expect(order).toEqual(["prepare", "save", "schedule"]);
     });
 
     it("still reports a genuine save failure", async () => {

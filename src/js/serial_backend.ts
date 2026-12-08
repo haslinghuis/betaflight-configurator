@@ -51,11 +51,11 @@ import {
     isConnectable,
     isNetworkAddress,
     parseAddress,
+    sameAddress,
     type ConnectableAddress,
-    type DeviceAddress,
     type ResolvedAddress,
 } from "./device_address";
-import { getConnectionState, State as ConnPhase } from "./connection_state";
+import { getConnectionState, State as ConnPhase, type RebootTarget } from "./connection_state";
 import { EventBus } from "../components/eventBus";
 import { ispConnected } from "./utils/connection";
 import { unmountVueTab } from "./vue_tab_mounter";
@@ -144,32 +144,47 @@ let rebootHandshakeSawTraffic = false;
  * Whether a target's transport never re-enumerates after an FC reboot (BLE, manual/TCP).
  * Such a link survives the reboot and gets no disconnect event, and with Auto-Connect off
  * there is nothing for the reconnect cycle to wait for.
- * @param selection - the selected address
+ * @param target - the reboot target
  */
-function isDrivenRebootTarget(selection: DeviceAddress | null): boolean {
-    return selection?.type === "bluetooth" || selection?.type === "manual";
+function isDrivenRebootTarget(target: RebootTarget | null): boolean {
+    const address = target?.address;
+    return address?.type === "bluetooth" || address?.type === "manual";
 }
 
 /**
  * Whether the link to this target stays open across an FC reboot and must be dropped by the
  * reconnect cycle itself for serial ports behind a USB-UART bridge.
- * @param selection - the selected address
+ * @param target - the reboot target
  */
-function linkSurvivesReboot(selection: DeviceAddress | null): boolean {
-    const device = DeviceHandler.describeDevice(selection);
+function linkSurvivesReboot(target: RebootTarget | null): boolean {
+    const device = target?.device;
     return Boolean(device && isPersistentUsbBridge(device.vendorId, device.productId));
 }
 
 /**
- * Reconnect-window duration for the currently-selected target: driven (BLE/manual) reboots
- * get the longer window, serial re-enumeration keeps the original. Evaluated once per reboot
- * (passed to requestReboot) so the loop, dialog and dialog-suppression share one snapshot.
- * @returns {number} window in milliseconds
+ * Record the device that a reboot waits for, while it is still listed. This is the address of the
+ * open link: during a manual link, a device event can move the selection to another device. The
+ * selection is used only when no link is open (a CLI save closes the port before the reboot).
+ * @returns the reboot target for ConnectionState.requestReboot
  */
-function rebootConnectWindowMs() {
-    return isDrivenRebootTarget(useDevicesStore().selected)
-        ? REBOOT_CONNECT_MAX_TIME_DRIVEN_MS
-        : REBOOT_CONNECT_MAX_TIME_MS;
+function snapshotRebootTarget(): RebootTarget {
+    const devicesStore = useDevicesStore();
+    const connectedTo = useConnectionStore().connectedTo;
+    return {
+        address: connectedTo ?? devicesStore.resolvedSelection(),
+        device: DeviceHandler.describeDevice(connectedTo ?? devicesStore.selected),
+    };
+}
+
+/**
+ * Open the reboot window for the selected device. Driven (BLE/manual) reboots get the longer
+ * window, serial re-enumeration keeps the original. The window and the target are recorded
+ * once per reboot, so the loop, the dialog and the dialog suppression read the same values.
+ * @param target - the reboot target; by default, recorded now
+ */
+function openRebootWindow(target: RebootTarget = snapshotRebootTarget()) {
+    const windowMs = isDrivenRebootTarget(target) ? REBOOT_CONNECT_MAX_TIME_DRIVEN_MS : REBOOT_CONNECT_MAX_TIME_MS;
+    getConnectionState().requestReboot(windowMs, target);
 }
 
 function isCliOnlyMode() {
@@ -488,6 +503,18 @@ function beginConnect(address: ConnectableAddress, automatic: boolean) {
     // listeners, so that onClosed does not see the new attempt.
     if (getConnectionState().intentionalDisconnect) {
         onClosed(true);
+    }
+
+    // The user connects to another device while a reboot waits for its own device: the user
+    // ends the reboot, as a user disconnect does. Else the reboot cycle acts on the new link (at
+    // the flush it drops or resets the link that it takes for the rebooted one), and the new
+    // connect inherits the reboot phase and the tab that a save was going to open.
+    const state = getConnectionState();
+    if (!automatic && state.isRebootWindowOpen && !sameAddress(address, state.rebootTarget?.address ?? null)) {
+        stopRebootReconnect();
+        closeRebootDialog();
+        state.concludeReboot(false);
+        dropTabAfterReconnect();
     }
 
     console.log(`${logHead} Connecting to: ${describeAddress(address)}`);
@@ -1573,12 +1600,9 @@ export function reinitializeConnection() {
     // Open the reboot window in the connection state: the single owner of the reboot
     // lifecycle's start time, duration, phase — and which device it is waiting for, captured
     // now while that device is still listed.
-    getConnectionState().requestReboot(
-        rebootConnectWindowMs(),
-        DeviceHandler.describeDevice(useDevicesStore().selected),
-    );
+    openRebootWindow();
 
-    // requestReboot() above sets the connection state to REBOOTING. selectActivePort() then
+    // openRebootWindow() above sets the connection state to REBOOTING. selectActivePort() then
     // reports isReconnecting and keeps the current selection. It does not change the selection
     // to the expert-mode virtual or manual device while the FC is off the port list, and it
     // re-points the selection when the device returns under a new id.
@@ -1614,27 +1638,22 @@ export function reinitializeConnection() {
  * -> retry cycle as a BLE/manual Save & Reboot; Auto-Connect is honored inside rebootReconnect().
  */
 export function scheduleRebootReconnect() {
-    getConnectionState().requestReboot(
-        rebootConnectWindowMs(),
-        DeviceHandler.describeDevice(useDevicesStore().selected),
-    );
+    // A window from prepareRebootReconnect() keeps the target that it recorded before the port
+    // closed. Open the window again with that target, to start its clock when the cycle starts.
+    openRebootWindow(getConnectionState().rebootTarget ?? undefined);
     rebootReconnect();
 }
 
 /**
- * Abandon a reconnect cycle in progress (a tab leaving, a flow cancelling its own reboot).
- * Stops the timers and settles the window; harmless when no reboot is running.
+ * Open the reboot window before a CLI command that reboots the FC (`save`, `exit`). The command
+ * closes the port before scheduleRebootReconnect() runs. Without the window, the close clears
+ * the connected address and a removedDevice event moves the selection to a fallback (another
+ * device, or virtual or manual in expert mode), and the reconnect then goes there. Save & Reboot
+ * opens its window before MSP_REBOOT for the same reason. Call scheduleRebootReconnect() after
+ * the command, also when the command fails.
  */
-export function cancelRebootReconnect() {
-    const connectionStore = useConnectionStore();
-    stopRebootReconnect();
-    if (getConnectionState().isRebootWindowOpen) {
-        getConnectionState().concludeReboot(connectionStore.connectionValid);
-    }
-    // Abandoned without a connection, nothing will reopen the tab a save was heading for.
-    if (!connectionStore.connectionValid) {
-        dropTabAfterReconnect();
-    }
+export function prepareRebootReconnect() {
+    openRebootWindow();
 }
 
 // A reboot window that ends without a reconnect (timed out, Auto-Connect off, board unplugged)
@@ -1654,7 +1673,10 @@ function rebootReconnect() {
     stopRebootReconnect();
 
     rebootReconnectTimerId = setTimeout(() => {
-        const driven = isDrivenRebootTarget(useDevicesStore().selected);
+        // The target recorded when the reboot started: by now the selection can have changed,
+        // and the device can be off the list.
+        const rebootTarget = getConnectionState().rebootTarget;
+        const driven = isDrivenRebootTarget(rebootTarget);
 
         // Only a driven link is dropped here. It survives the reboot — just the MCU restarts —
         // and gets no disconnect event, so without this the app holds a dead connection. A
@@ -1665,9 +1687,8 @@ function rebootReconnect() {
         // GATT session (softResetForReboot), because re-establishing it produces deaf sessions
         // on Linux/BlueZ. A serial port behind a USB-UART bridge also survives the reboot (the
         // bridge does not re-enumerate), so it is closed and reopened like a manual link.
-        const target = useDevicesStore().selected;
-        if ((driven || linkSurvivesReboot(target)) && isConnected()) {
-            const keepBleLink = target?.type === "bluetooth" && useDevicesStore().autoConnect;
+        if ((driven || linkSurvivesReboot(rebootTarget)) && isConnected()) {
+            const keepBleLink = rebootTarget?.address?.type === "bluetooth" && useDevicesStore().autoConnect;
             if (keepBleLink) {
                 softResetForReboot();
             } else {
@@ -1713,8 +1734,8 @@ function rebootReconnect() {
             // about port count: a machine with other serial ports must not end the wait while
             // the rebooting one is still away.
             const target = state.rebootTarget;
-            const ourDeviceBack = target
-                ? Boolean(DeviceHandler.findDescribedDevice(target))
+            const ourDeviceBack = target?.device
+                ? Boolean(DeviceHandler.findDescribedDevice(target.device))
                 : DeviceHandler.isListedDevice(useDevicesStore().selected);
             // A tab that owns the port ends the window at once rather than waiting for the
             // device: holding it open keeps selectActivePort pinned to the serial selection,

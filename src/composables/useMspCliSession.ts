@@ -23,7 +23,7 @@ import { ref, type Ref } from "vue";
 import semver from "semver";
 import MSP from "../js/msp";
 import { useFlightControllerStore } from "@/stores/fc";
-import { cancelRebootReconnect, scheduleRebootReconnect } from "../js/serial_backend";
+import { prepareRebootReconnect, scheduleRebootReconnect } from "../js/serial_backend";
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 2000;
 const SAVE_COMMAND_TIMEOUT_MS = 5000;
@@ -150,6 +150,14 @@ export function readDumpAll(): Promise<string[]> {
 }
 
 /**
+ * Call before a CLI command that reboots the FC (`save`, `exit`), and call scheduleReconnect()
+ * after it. The reboot target is recorded while the link is still open.
+ */
+export function prepareReconnect(): void {
+    prepareRebootReconnect();
+}
+
+/**
  * A CLI `save`/`exit` has already rebooted the FC. Hand the wait to serial_backend's reconnect
  * cycle — the same one a Save & Reboot uses, minus the reboot command it does not need to send.
  * The cycle drops the stale link, retries while Auto-Connect is on, and ends the window on a
@@ -158,11 +166,6 @@ export function readDumpAll(): Promise<string[]> {
  */
 export function scheduleReconnect(): void {
     scheduleRebootReconnect();
-}
-
-/** Abandon that wait (a tab unmounting mid-reconnect). */
-export function cancelScheduledReconnect(): void {
-    cancelRebootReconnect();
 }
 
 // A `save`/`exit` reboots the FC, so the port closes before the command can reply and its
@@ -228,6 +231,7 @@ export function findCliSettingAllowedValues(lines: string[] | null | undefined):
 
 export async function saveAndReconnect(): Promise<SaveAndReconnectResult> {
     let saveError: unknown = null;
+    prepareReconnect();
     try {
         await sendSave();
     } catch (error) {

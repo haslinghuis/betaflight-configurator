@@ -254,10 +254,10 @@ import { gui_log } from "@/js/gui_log";
 import { useConnectionStore } from "@/stores/connection";
 import {
     MIN_FC_VERSION_FOR_MSP_CLI,
-    cancelScheduledReconnect,
     isConnectionClosedError,
     isMspCliSupported,
     saveAndReconnect,
+    prepareReconnect,
     scheduleReconnect,
     useMspCliSession,
 } from "@/composables/useMspCliSession";
@@ -548,6 +548,7 @@ async function handleRestoreErrorsClose() {
         return;
     }
 
+    prepareReconnect();
     try {
         await cliSession.send("exit");
     } catch (error) {
@@ -594,7 +595,6 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-    cancelScheduledReconnect();
     cliSession.cancel();
     unsubscribeLogin?.();
     unsubscribeLogout?.();

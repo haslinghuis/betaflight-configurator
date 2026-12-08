@@ -37,6 +37,7 @@ import {
     usesNativeDfu,
 } from "./utils/checkCompatibility";
 import { useDevicesStore, type DeviceEntry, type DeviceType } from "../stores/devices";
+import { useConnectionStore } from "../stores/connection";
 import { isListedAddress, listedAddress, sameAddress, type DeviceAddress, type ListedAddress } from "./device_address";
 
 export { DEFAULT_BAUDS, type DeviceType } from "../stores/devices";
@@ -393,7 +394,7 @@ class DeviceHandler {
             // follows whichever event arrived last, and the reconnect aims at a device nobody
             // asked for. A preference, not a restriction: if the rebooted device is not back, the
             // rules below still apply, so a board that returns as something else is not locked out.
-            this.findDescribedDevice(getConnectionState().rebootTarget) ||
+            this.findDescribedDevice(getConnectionState().rebootTarget?.device) ||
             // The code reads suggestedDevice from an addedDevice event. updateDeviceList() reads
             // the transport again after that. The device can be absent at this point. On Linux,
             // udev and ModemManager remove a CDC-ACM node and add it again while they examine it.
@@ -446,6 +447,18 @@ class DeviceHandler {
         if (connected) {
             console.log(`${this.logHead} Using connected device: ${connected.id}`);
             return connected;
+        }
+
+        // A manual target is in no device list, so connectedDevice() cannot find it, and a reboot
+        // cannot find it when it comes back. Keep the selection while its link is open and while
+        // a reboot window waits for it, also between two failed retries (phase FAILED): else a
+        // device event moves the selection to another device, and the reboot record or the
+        // reconnect then goes to that device. The window has a deadline, so this ends.
+        if (
+            (serial.connected && useConnectionStore().connectedTo?.type === "manual") ||
+            getConnectionState().rebootTarget?.address?.type === "manual"
+        ) {
+            return useDevicesStore().selected;
         }
 
         const selected = this.fallbackAddress(suggestedDevice);

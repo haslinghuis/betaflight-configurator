@@ -109,10 +109,12 @@ describe("CapacitorDfuTransport lifecycle", () => {
         expect(transport.connectionId).toBe("usb_3276");
     });
 
-    it("throws when the device does not open", async () => {
+    it("throws and reports no open device when the device does not open", async () => {
         adapter.openDevice.mockResolvedValue({ success: false, productName: "" });
 
         await expect(transport.open(PORT)).rejects.toThrow("Failed to open DFU device");
+        expect(transport.connectionId).toBeNull();
+        expect(transport.currentDeviceId).toBeNull();
     });
 
     it("throws when the interface cannot be claimed", async () => {

@@ -428,6 +428,208 @@ describe("WebBluetooth characteristic selection on the FFE0 service", () => {
         return { ffe1, characteristics };
     }
 
+    // gatt.disconnect() returns before the OS drops the link. A connect soon after a disconnect
+    // can use the old link, and its setup then fails with "GATT Error Unknown" (seen on a
+    // SpeedyBee F7 V3 with Chrome on Linux).
+    describe("an open soon after a close", () => {
+        const GATT_ERROR = new Error("NotSupportedError: GATT Error Unknown.");
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        async function connectedThenClosed() {
+            const { ffe1, characteristics } = tmotorModule();
+            const { bt, results } = await connectTo(characteristics);
+            const device = bt.device as ReturnType<typeof makeFakeDevice>;
+            await bt.disconnect();
+            // The constructor loads the browser's device list, which is empty here.
+            bt.devices = [bt.createPort(device)];
+            return { bt, results, ffe1, device };
+        }
+
+        async function connectAgain(bt: Awaited<ReturnType<typeof connectedThenClosed>>["bt"]) {
+            const open = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            await vi.advanceTimersByTimeAsync(1000);
+            await open;
+        }
+
+        it("tries again when the setup fails, and connects", async () => {
+            const { bt, results, ffe1, device } = await connectedThenClosed();
+            ffe1.startNotifications.mockRejectedValueOnce(GATT_ERROR);
+
+            await connectAgain(bt);
+
+            expect(results).toEqual([true, true]);
+            expect(bt.connected).toBe(true);
+            expect(ffe1.startNotifications).toHaveBeenCalledTimes(3);
+            // The failed try lets go of the old link and of its drop event.
+            expect(device.removeEventListener).toHaveBeenCalledWith("gattserverdisconnected", bt.handleDisconnect);
+        });
+
+        it("does not try again when the close ended longer ago", async () => {
+            const { bt, results, ffe1 } = await connectedThenClosed();
+            await vi.advanceTimersByTimeAsync(6000);
+            ffe1.startNotifications.mockRejectedValueOnce(GATT_ERROR);
+
+            await connectAgain(bt);
+
+            expect(results).toEqual([true, false]);
+            expect(ffe1.startNotifications).toHaveBeenCalledTimes(2);
+        });
+
+        it("does not try again after a disconnect during the delay", async () => {
+            const { bt, results, ffe1 } = await connectedThenClosed();
+            ffe1.startNotifications.mockRejectedValueOnce(GATT_ERROR);
+
+            const open = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            await vi.advanceTimersByTimeAsync(100);
+            await bt.disconnect();
+            await vi.advanceTimersByTimeAsync(1000);
+            await open;
+
+            expect(results).toEqual([true, false]);
+            expect(bt.connected).toBe(false);
+            expect(ffe1.startNotifications).toHaveBeenCalledTimes(2);
+        });
+
+        it("does not try again after a cancel that does not come through disconnect()", async () => {
+            const { bt, results, ffe1 } = await connectedThenClosed();
+            ffe1.startNotifications.mockRejectedValueOnce(GATT_ERROR);
+
+            const open = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            await vi.advanceTimersByTimeAsync(100);
+            // What serial.cancelPendingOpen() does when serial_backend gives up on the attempt.
+            bt.cancelWaitingOpens();
+            await vi.advanceTimersByTimeAsync(1000);
+            await open;
+
+            expect(results).toEqual([true, false]);
+            expect(bt.connected).toBe(false);
+            expect(ffe1.startNotifications).toHaveBeenCalledTimes(2);
+        });
+
+        it("does not change a newer open when it wakes after a cancel", async () => {
+            const { bt, results, ffe1, device } = await connectedThenClosed();
+            ffe1.startNotifications.mockRejectedValueOnce(GATT_ERROR);
+
+            const replacedOpen = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            await vi.advanceTimersByTimeAsync(100);
+            // serial_backend gives up on the attempt, and the user presses Connect again at once.
+            bt.cancelWaitingOpens();
+            await bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            const linkDrops = device.gatt.disconnect.mock.calls.length;
+
+            await vi.advanceTimersByTimeAsync(1000);
+
+            await expect(replacedOpen).resolves.toBe(false);
+            expect(results).toEqual([true, true]);
+            expect(bt.connected).toBe(true);
+            expect(bt.openRequested).toBe(false);
+            expect(bt.readCharacteristic).toBe(ffe1);
+            expect(device.gatt.disconnect.mock.calls).toHaveLength(linkDrops);
+        });
+
+        it("does not close a newer open after a cancelled open that came up", async () => {
+            const { bt, results, ffe1, device } = await connectedThenClosed();
+            let finishSetup!: () => void;
+            ffe1.startNotifications.mockImplementationOnce(
+                () => new Promise<undefined>((resolve) => (finishSetup = () => resolve(undefined))),
+            );
+
+            const cancelledOpen = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            await vi.advanceTimersByTimeAsync(0);
+            bt.cancelWaitingOpens();
+            finishSetup();
+            // The cancelled open came up. It closes its link after 150 ms.
+            await vi.advanceTimersByTimeAsync(0);
+            await cancelledOpen;
+            await bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            const linkDrops = device.gatt.disconnect.mock.calls.length;
+
+            await vi.advanceTimersByTimeAsync(200);
+
+            expect(results).toEqual([true, true]);
+            expect(bt.connected).toBe(true);
+            expect(device.gatt.disconnect.mock.calls).toHaveLength(linkDrops);
+        });
+
+        it("tries again when the old link drops during the setup", async () => {
+            const { bt, results, ffe1, device } = await connectedThenClosed();
+            // Real listeners, so that the drop reaches each listener that is attached.
+            const events = new EventTarget();
+            device.addEventListener.mockImplementation((type: string, handler: unknown) =>
+                events.addEventListener(type, handler as EventListener),
+            );
+            device.removeEventListener.mockImplementation((type: string, handler: unknown) =>
+                events.removeEventListener(type, handler as EventListener),
+            );
+            const gattConnect = device.gatt.connect.getMockImplementation()!;
+            device.gatt.connect.mockImplementation(async function () {
+                device.gatt.connected = true;
+                return gattConnect();
+            });
+            ffe1.startNotifications.mockImplementationOnce(async () => {
+                device.gatt.connected = false;
+                events.dispatchEvent(new Event("gattserverdisconnected"));
+            });
+
+            await connectAgain(bt);
+
+            expect(results).toEqual([true, true]);
+            expect(bt.connected).toBe(true);
+            expect(ffe1.startNotifications).toHaveBeenCalledTimes(3);
+        });
+
+        it("stops after three setups and logs only the last failure in the log panel", async () => {
+            const { bt, results, ffe1 } = await connectedThenClosed();
+            const { gui_log } = await import("../../src/js/gui_log");
+            vi.mocked(gui_log).mockClear();
+            ffe1.startNotifications.mockRejectedValue(GATT_ERROR);
+
+            const open = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
+            await vi.advanceTimersByTimeAsync(3000);
+            await open;
+
+            expect(results).toEqual([true, false]);
+            expect(ffe1.startNotifications).toHaveBeenCalledTimes(4);
+            const errors = vi.mocked(gui_log).mock.calls.filter(([text]) => text === "bluetoothConnectionError");
+            expect(errors).toHaveLength(1);
+        });
+    });
+
+    it("logs the byte counts of the link when it closes, and then sets them to zero", async () => {
+        const { characteristics } = tmotorModule();
+        const { bt } = await connectTo(characteristics);
+        bt.bytesSent = 5;
+        bt.bytesReceived = 7;
+        const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+        try {
+            await bt.disconnect();
+
+            expect(log).toHaveBeenCalledWith(expect.stringContaining("closed, Sent: 5 bytes, Received: 7 bytes"));
+            expect(bt.bytesSent).toBe(0);
+            expect(bt.bytesReceived).toBe(0);
+        } finally {
+            log.mockRestore();
+        }
+    });
+
+    it("does not try again when the first open fails", async () => {
+        const { ffe1, characteristics } = tmotorModule();
+        ffe1.startNotifications.mockRejectedValueOnce(new Error("GATT Error Unknown."));
+
+        const { results } = await connectTo(characteristics);
+
+        expect(results).toEqual([false]);
+        expect(ffe1.startNotifications).toHaveBeenCalledTimes(1);
+    });
+
     it("connects to a module that carries both directions on FFE1 and has no FFE2", async () => {
         const { ffe1, characteristics } = tmotorModule();
         const { bt, results } = await connectTo(characteristics);

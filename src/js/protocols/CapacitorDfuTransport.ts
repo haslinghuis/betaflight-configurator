@@ -110,14 +110,16 @@ class CapacitorDfuTransport extends EventTarget implements DfuTransport {
 
     /** Opens one of the adapter's own ports, whose `port` is the native device info. */
     async open(devicePort: CapacitorDfuPort): Promise<void> {
-        const nativeDevice = devicePort.port;
-        this.currentDeviceId = nativeDevice.deviceId;
-        this.connectionId = devicePort.path;
-        const result = await this.adapter.openDevice(this.currentDeviceId);
+        const deviceId = devicePort.port.deviceId;
+        const result = await this.adapter.openDevice(deviceId);
 
         if (!result.success) {
             throw new Error("Failed to open DFU device");
         }
+
+        // Only an open device is reported, as in the Tauri and WebUSB transports.
+        this.currentDeviceId = deviceId;
+        this.connectionId = devicePort.path;
 
         console.log(`${this.logHead} DFU Device opened: ${result.productName}`);
     }

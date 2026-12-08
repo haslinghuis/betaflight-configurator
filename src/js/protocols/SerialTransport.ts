@@ -67,6 +67,8 @@ export abstract class SerialTransport extends EventTarget {
     private readonly endWaits = new Set<() => void>();
     /** Runs when the running closes end (see whenClosed). */
     private readonly closedCallbacks: Array<() => void> = [];
+    /** When the last tracked closes ended (Date.now()); null before the first close. */
+    private lastCloseEndedAt: number | null = null;
 
     /**
      * Keeps a close of this transport until it ends, so that the next open waits for it. A close
@@ -80,6 +82,7 @@ export abstract class SerialTransport extends EventTarget {
         const pending: Promise<void> = Promise.allSettled([this.pendingClose, close]).then(() => {
             if (this.pendingClose === pending) {
                 this.pendingClose = null;
+                this.lastCloseEndedAt = Date.now();
                 for (const callback of this.closedCallbacks.splice(0)) {
                     callback();
                 }
@@ -112,6 +115,23 @@ export abstract class SerialTransport extends EventTarget {
         } else {
             callback();
         }
+    }
+
+    /**
+     * True when a tracked close of this transport ended less than `ms` ago. Some links stay up in
+     * the OS for a short time after the transport closes them (see WebBluetooth).
+     * @param ms - the time window in milliseconds
+     */
+    protected closedWithin(ms: number): boolean {
+        return this.lastCloseEndedAt !== null && Date.now() - this.lastCloseEndedAt < ms;
+    }
+
+    /**
+     * The number of close requests and cancels so far. An open that reads it when it starts, and
+     * finds another value later, was cancelled (for example by serial.cancelPendingOpen()).
+     */
+    protected get closeRequestCount(): number {
+        return this.closeRequests;
     }
 
     /** True while a close of this transport is running. */

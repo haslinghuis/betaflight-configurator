@@ -224,6 +224,27 @@ describe("WebSerial stable device identity", () => {
         await vi.waitFor(() => expect(reader.releaseLock).toHaveBeenCalled());
 
         await ws.disconnect();
+        // A cancel of a released reader throws a TypeError, so the close does not cancel it.
+        expect(reader.cancel).not.toHaveBeenCalled();
+    });
+
+    it("cancels the reader on close while the read loop waits for data", async () => {
+        const WebSerial = await loadWebSerial();
+        const ws = new WebSerial();
+
+        const port = makeFakePort();
+        const reader = {
+            read: vi.fn(() => new Promise(() => undefined)),
+            cancel: vi.fn(async () => undefined),
+            releaseLock: vi.fn(),
+        };
+        Object.defineProperty(port, "readable", { get: () => ({ getReader: () => reader }) });
+        ws.ports = [ws.createPort(port)];
+
+        await ws.connect(ws.ports[0].path, { baudRate: 115200 });
+        await ws.disconnect();
+
+        expect(reader.cancel).toHaveBeenCalledTimes(1);
     });
 
     it("getNativePort() returns the underlying SerialPort for a stable id", async () => {

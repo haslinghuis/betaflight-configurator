@@ -392,6 +392,12 @@ class WebSerial extends SerialTransport {
             if (this.connected) {
                 void this.disconnect();
             }
+        } finally {
+            // The loop released the reader. A cancel of a released reader throws, so the close
+            // must not cancel it.
+            if (this.reader === reader) {
+                this.reader = null;
+            }
         }
     }
 

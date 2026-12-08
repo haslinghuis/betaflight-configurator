@@ -55,6 +55,10 @@ class ClosingTransport extends SerialTransport {
     finishClose(index = 0) {
         this.finishers[index]();
     }
+
+    closedWithinForTest(ms: number): boolean {
+        return this.closedWithin(ms);
+    }
 }
 
 class TestTransport extends SerialTransport {
@@ -110,6 +114,30 @@ describe("SerialTransport — the state every transport shares", () => {
         const transport = create();
         expect(transport).toBeInstanceOf(SerialTransport);
         expect(transport).toMatchObject({ connected: false, connectionId: null, bytesReceived: 0, bytesSent: 0 });
+    });
+});
+
+describe("SerialTransport — the time since the last close", () => {
+    it("tells when the last close ended less than the given time ago", async () => {
+        vi.useFakeTimers();
+        try {
+            const transport = new ClosingTransport();
+            expect(transport.closedWithinForTest(5000)).toBe(false);
+
+            void transport.disconnect();
+            await vi.advanceTimersByTimeAsync(3000);
+            // The close is still running, so it did not end yet.
+            expect(transport.closedWithinForTest(5000)).toBe(false);
+
+            transport.finishClose();
+            await transport.waitForClose();
+            expect(transport.closedWithinForTest(5000)).toBe(true);
+
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.closedWithinForTest(5000)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

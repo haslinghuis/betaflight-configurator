@@ -55,7 +55,10 @@ const {
         // One shared object, so what serial_backend writes is what the test reads back.
         connectionStore: {
             liveDataPaused: false,
-            connectLock: false,
+            // Read-only. Redefined below, after the imports, to read the connection manager.
+            get connectLock(): boolean {
+                return false;
+            },
             connectedTo: null as ResolvedAddress | null,
             connectingTo: null as ResolvedAddress | null,
         },
@@ -236,6 +239,11 @@ import { useFlightControllerStore } from "../../src/stores/fc";
 import { EventBus } from "../../src/components/eventBus";
 import { __resetConnectionStateForTests, getConnectionState } from "../../src/js/connection_state";
 import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+
+// As in the real store: connectLock is read-only and reads the connection manager.
+Object.defineProperty(connectionStore, "connectLock", {
+    get: () => getConnectionManager().busy.value,
+});
 import { useNavigationStore } from "../../src/stores/navigation";
 import { useConnectionStore } from "../../src/stores/connection";
 
@@ -252,7 +260,6 @@ function resetMocks() {
     const connectionStore = useConnectionStore();
     Object.keys(serialHandlers).forEach((k) => delete serialHandlers[k]);
     connectionStore.liveDataPaused = false;
-    connectionStore.connectLock = false;
     connectionStore.connectedTo = null;
     connectionStore.connectingTo = null;
     const navigationStore = useNavigationStore();
@@ -484,13 +491,24 @@ describe("serial_backend disconnect convergence", () => {
         useNavigationStore().activeTab = "configuration";
         switchTab.mockClear();
         unmountVueTab.mockClear();
-        connectionStore.connectLock = true; // simulate an in-progress operation lock
+        // An OSD font upload in progress: a child lease of the session lease.
+        const session = getConnectionManager().session;
+        expect(session).not.toBeNull();
+        const upload = getConnectionManager().acquireOperation("osd_font_upload", { parent: session! });
+        expect(connectionStore.connectLock).toBe(true);
         connectionStore.connectedTo = { type: "serial", id: "/dev/ttyACM0" };
+        // switchTab refuses while an operation lease is held, so the upload lease must end first.
+        let lockAtSwitch: boolean | undefined;
+        switchTab.mockImplementationOnce(() => {
+            lockAtSwitch = connectionStore.connectLock;
+        });
 
         // Fire the protocol "disconnect" event -> disconnectHandler -> onClosed(true).
         serialHandlers.disconnect({ detail: true });
 
         expect(switchTab).toHaveBeenCalledWith("landing", { mode: "disconnected" });
+        expect(lockAtSwitch).toBe(false);
+        expect(upload?.released).toBe(true);
         expect(unmountVueTab).toHaveBeenCalledTimes(1);
         expect(connectionStore.connectLock).toBe(false);
         expect(connectionStore.connectedTo).toBeNull();

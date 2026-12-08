@@ -49,13 +49,9 @@ export const useConnectionStore = defineStore("connection", () => {
     // bootloader is pending (1 = ROM bootloader, 4 = flash bootloader); 0 reboots to firmware.
     const bootloaderRebootMode = ref(0);
 
-    // The setter is transitional (#5889 task 9): the OSD tab still writes the lock. Step 3 moves it
-    // to its own lease, and then connectLock is read-only. A flash holds its own operation lease,
-    // so connectLock is true for the whole flash.
-    const connectLock = computed<boolean>({
-        get: () => getConnectionManager().busy.value,
-        set: (val) => getConnectionManager().setLegacyLock(Boolean(val)),
-    });
+    // Read-only: true while an operation lease is held (a flash, a board probe, an OSD font upload).
+    // An owner takes and ends its lease through the connection manager.
+    const connectLock = computed<boolean>(() => getConnectionManager().busy.value);
 
     // True once the MSP handshake has finished, the CLI-only fallback has opened, or the
     // virtual flight controller is connected.

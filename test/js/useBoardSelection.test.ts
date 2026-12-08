@@ -22,7 +22,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 import { createPinia, setActivePinia } from "pinia";
-import { useConnectionStore } from "../../src/stores/connection";
+import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
 
 import {
     requireTargetReleases,
@@ -59,8 +59,7 @@ describe("useBoardSelection", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         setActivePinia(createPinia());
-        const connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
+        __resetConnectionManagerForTests();
 
         scope = effectScope();
         scope.run(() => {
@@ -69,19 +68,17 @@ describe("useBoardSelection", () => {
     });
 
     afterEach(() => {
-        const connectionStore = useConnectionStore();
         scope.stop();
         vi.runAllTimers();
-        connectionStore.connectLock = false;
+        __resetConnectionManagerForTests();
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
     it("clears the detect-board timeout on scope dispose, so detectingBoard stays stuck", async () => {
-        const connectionStore = useConnectionStore();
         // The connectLock branch is the smallest surface that schedules the
         // 2000ms timeout without needing to entangle AutoDetect.verifyBoard.
-        connectionStore.connectLock = true;
+        getConnectionManager().acquireOperation("firmware_flasher");
 
         await boardSelection.handleDetectBoard();
         expect(boardSelection.state.detectingBoard).toBe(true);
@@ -94,8 +91,7 @@ describe("useBoardSelection", () => {
     });
 
     it("without dispose, the timeout still fires and resets detectingBoard (proves the test is not vacuous)", async () => {
-        const connectionStore = useConnectionStore();
-        connectionStore.connectLock = true;
+        getConnectionManager().acquireOperation("firmware_flasher");
 
         await boardSelection.handleDetectBoard();
         expect(boardSelection.state.detectingBoard).toBe(true);

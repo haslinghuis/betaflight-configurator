@@ -689,11 +689,11 @@ function teardownConnectionUi() {
     const navigationStore = useNavigationStore();
     connectionStore.connectedTo = null;
     navigationStore.allowedTabs = [...DEFAULT_ALLOWED_TABS_WHEN_DISCONNECTED];
-    // Release the transitional lock (OSD save; #5889 task 9 step 3 replaces it).
-    // The disconnect invalidates that operation, and switchTab is silently rejected while the
-    // lock is held, which would leave a blank content area after unmountVueTab(). This ends only
-    // that lock, never the lease of another owner.
-    connectionStore.connectLock = false;
+    // End the operation inside the session (the OSD font upload): the link is gone. switchTab is
+    // silently rejected while an operation lease is held, which would leave a blank content area
+    // after unmountVueTab(). This ends only a child lease of the session, never the lease of
+    // another owner. The session lease stays for a reboot window.
+    getConnectionManager().endSessionOperation();
 
     // allowedTabs (set above) must already include "landing"/"firmware_flasher" before this,
     // or switchTab silently rejects the disconnected tab.

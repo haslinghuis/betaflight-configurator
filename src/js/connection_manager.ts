@@ -29,7 +29,8 @@
  * - An operation lease. An exclusive operation holds it: a flash, a board probe, an OSD font
  *   upload. It makes the manager busy. Only one operation lease exists at a time. An operation
  *   inside the session (the OSD upload) takes a child lease of the session lease. A child lease
- *   ends when the session lease ends.
+ *   ends when the session lease ends, and when the session UI ends (endSessionOperation(), at a
+ *   disconnect or a link drop). The session lease itself stays held through a reboot window.
  *
  * There is no takeover: a lease is refused while a lease that blocks it is held.
  * - A session lease is refused while any lease is held.
@@ -88,13 +89,6 @@ class OwnedLease implements Lease {
         this.onRelease(this);
     }
 }
-
-/**
- * The owner of the transitional lock. Until the OSD tab takes its own lease (#5889 task 9,
- * step 3), a write of connectionStore.connectLock takes or ends this lease. The flash holds its
- * own operation lease.
- */
-const LEGACY_LOCK_OWNER = "connectLock";
 
 export class ConnectionManager {
     private readonly _session: ShallowRef<OwnedLease | null> = shallowRef(null);
@@ -201,26 +195,17 @@ export class ConnectionManager {
     }
 
     /**
-     * Transitional (#5889 task 9, until step 3, the OSD tab): the setter of connectionStore.connectLock.
-     * True takes an operation lease, a child lease of the session when one is held. False ends that
-     * lease only, never the lease of another owner.
-     * @param locked - the value written to connectLock
+     * Ends the child lease of the session lease, and keeps the session lease. The session calls it
+     * when its link and its UI end (a disconnect, or a link drop): an operation inside the session
+     * (the OSD font upload) cannot continue without the link. The session lease stays held through
+     * a reboot window, so the reconnect runs under it.
      */
-    setLegacyLock(locked: boolean): void {
-        const current = this._operation.value;
-        if (!locked) {
-            if (current?.owner === LEGACY_LOCK_OWNER) {
-                current.release();
-            }
-            return;
+    endSessionOperation(): void {
+        // child.release() removes the child from this set. Removing the visited entry during a Set
+        // iteration is safe.
+        for (const child of this._session.value?.children ?? []) {
+            child.release();
         }
-        if (current) {
-            if (current.owner !== LEGACY_LOCK_OWNER) {
-                console.warn(`[CONNECTION] connectLock set while "${current.owner}" holds the operation lease`);
-            }
-            return;
-        }
-        this.acquireOperation(LEGACY_LOCK_OWNER, { parent: this._session.value ?? undefined });
     }
 }
 

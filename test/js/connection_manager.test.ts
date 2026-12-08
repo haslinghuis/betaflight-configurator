@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
     ConnectionManager,
     __resetConnectionManagerForTests,
@@ -140,50 +140,32 @@ describe("ConnectionManager.withLease", () => {
     });
 });
 
-// Transitional until the flasher and the OSD tab take their own leases.
-describe("ConnectionManager.setLegacyLock", () => {
+describe("ConnectionManager.endSessionOperation", () => {
     let manager: ConnectionManager;
 
     beforeEach(() => {
         manager = new ConnectionManager();
     });
 
-    it("takes a child lease of the session, which ends with the session", () => {
-        manager.acquireSession("backend");
+    it("ends the child lease of the session and keeps the session lease", () => {
+        const session = manager.acquireSession("backend")!;
+        const upload = manager.acquireOperation("osd_font_upload", { parent: session })!;
 
-        manager.setLegacyLock(true);
-        expect(manager.busy.value).toBe(true);
+        manager.endSessionOperation();
 
-        manager.endSession();
+        expect(upload.released).toBe(true);
         expect(manager.busy.value).toBe(false);
+        expect(session.released).toBe(false);
+        expect(manager.session).toBe(session);
     });
 
-    it("never ends the lease of another owner", () => {
-        const probe = manager.acquireOperation("AutoDetect")!;
+    it("never ends an operation lease that is not a child of the session", () => {
+        const flash = manager.acquireOperation("firmware_flasher")!;
 
-        manager.setLegacyLock(false);
+        manager.endSessionOperation();
 
-        expect(probe.released).toBe(false);
+        expect(flash.released).toBe(false);
         expect(manager.busy.value).toBe(true);
-    });
-
-    it("takes a lease of its own when no session is held", () => {
-        manager.setLegacyLock(true);
-        expect(manager.operation?.owner).toBe("connectLock");
-
-        manager.setLegacyLock(false);
-        expect(manager.busy.value).toBe(false);
-    });
-
-    it("does not take the lease while another owner holds it, and leaves that lease alone", () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const probe = manager.acquireOperation("AutoDetect")!;
-
-        manager.setLegacyLock(true);
-
-        expect(manager.operation).toBe(probe);
-        expect(warn).toHaveBeenCalled();
-        warn.mockRestore();
     });
 });
 

@@ -91,23 +91,15 @@ describe("connectLock reads the connection manager", () => {
         expect(useConnectionStore().connectLock).toBe(false);
     });
 
-    // Transitional, until the flasher and the OSD tab take their own leases.
-    it("takes and ends the transitional lock when written", () => {
+    it("is true while a child lease of the session is held, and false when the session ends", () => {
         const store = useConnectionStore();
-        store.connectLock = true;
+        const session = getConnectionManager().acquireSession("session")!;
+        getConnectionManager().acquireOperation("osd_font_upload", { parent: session });
         expect(store.connectLock).toBe(true);
-        store.connectLock = false;
+
+        getConnectionManager().endSession();
+
         expect(store.connectLock).toBe(false);
-    });
-
-    it("does not end the lease of another owner when written false", () => {
-        const store = useConnectionStore();
-        getConnectionManager().acquireOperation("AutoDetect");
-
-        store.connectLock = false;
-
-        expect(store.connectLock).toBe(true);
-        expect(getConnectionManager().operation?.owner).toBe("AutoDetect");
     });
 });
 

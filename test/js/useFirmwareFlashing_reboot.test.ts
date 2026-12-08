@@ -61,7 +61,6 @@ describe("useFirmwareFlashing reboot to bootloader", () => {
         __resetConnectionManagerForTests();
         setActivePinia(createPinia());
         connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
         connectionStore.bootloaderRebootMode = 0;
     });
 
@@ -99,9 +98,10 @@ describe("useFirmwareFlashing reboot to bootloader", () => {
         expect(options.initiateFlashing).not.toHaveBeenCalled();
     });
 
-    it("ignores a USB device while locked with no reboot pending", () => {
+    it("ignores a USB device while locked with no reboot pending", async () => {
+        const { getConnectionManager } = await import("../../src/js/connection_manager");
         const { detectedUsbDevice, options } = listeners(true);
-        connectionStore.connectLock = true;
+        getConnectionManager().acquireOperation("AutoDetect");
 
         detectedUsbDevice("usb_1");
 

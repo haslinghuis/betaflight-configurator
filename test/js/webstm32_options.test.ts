@@ -3,12 +3,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const messages: string[] = [];
 
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (k: string) => k } }));
+vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/serial", () => ({
-    serial: { connect: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    serial: {
+        connect: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        capabilitiesOf: vi.fn(() => ({ serialOptions: true })),
+    },
 }));
 
 import STM32 from "../../src/js/protocols/webstm32";
 import { serial } from "../../src/js/serial";
+import { gui_log } from "../../src/js/gui_log";
 import { DEFAULT_BAUDS } from "../../src/stores/devices";
 
 const hex = { data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }], bytes_total: 4 };
@@ -52,6 +59,25 @@ describe("webstm32 honours the flashing options", () => {
 
         expect(serial.connect).toHaveBeenCalledWith(SERIAL_1, expect.objectContaining({ baudRate: 115200 }));
         expect(mspConnect).not.toHaveBeenCalled();
+    });
+
+    it("refuses a direct bootloader open on a transport that cannot set the parity", () => {
+        vi.mocked(serial.capabilitiesOf).mockReturnValueOnce({ serialOptions: false } as never);
+        const handleError = vi.spyOn(STM32, "handleError").mockImplementation(() => {});
+        const flashingMessage = vi.fn();
+
+        STM32.connect(SERIAL_1, 115200, hex as never, {
+            no_reboot: true,
+            erase_chip: false,
+            flashingMessage,
+            flashMessageTypes: { INVALID: "invalid" },
+        });
+
+        expect(serial.capabilitiesOf).toHaveBeenCalledWith(SERIAL_1);
+        expect(serial.connect).not.toHaveBeenCalled();
+        expect(gui_log).toHaveBeenCalledWith("stm32SerialOptionsUnsupported");
+        expect(flashingMessage).toHaveBeenCalledWith("stm32ProgrammingFailed", "invalid");
+        expect(handleError).toHaveBeenCalledTimes(1);
     });
 
     it("reports status through the flashingMessage callback it was given", () => {

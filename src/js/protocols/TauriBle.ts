@@ -24,7 +24,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { i18n } from "../localization";
 import { gui_log } from "../gui_log";
 import { bluetoothDevices, type BluetoothDeviceProfile } from "./devices";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /** A peripheral as the Rust `ble_scan` command reports it (`ScannedDevice`). The name may be empty. */
 interface BleScannedDevice {
@@ -66,6 +66,11 @@ export type TauriBlePayload = ArrayBuffer | ArrayLike<number>;
  * as `WebBluetooth`, so serial.js and serial_backend treat it identically.
  */
 class TauriBle extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        permissionPrompt: true,
+    };
+
     deviceDescription: BluetoothDeviceProfile | null;
     devices: TauriBlePort[];
     _connectedDevice: TauriBlePort | null;

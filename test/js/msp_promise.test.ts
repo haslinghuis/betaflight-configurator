@@ -49,9 +49,12 @@ function readFrame(bytes: number[]) {
     MSP.read({ data: new Uint8Array(bytes).buffer });
 }
 
-// serial.js is untyped JS; `connected` is the only protocol field serial.connected reads.
+// A fake transport with only the fields that serial.connected and serial.shouldBypassCrc read.
 function setProtocolConnected(connected: boolean) {
-    (serial as unknown as { _protocol: { connected: boolean } })._protocol = { connected };
+    (serial as unknown as { _protocol: { connected: boolean; shouldBypassCrc: () => boolean } })._protocol = {
+        connected,
+        shouldBypassCrc: () => false,
+    };
 }
 
 describe("MSP promise semantics", () => {

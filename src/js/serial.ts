@@ -23,7 +23,12 @@ import WebSerial, { type WebSerialPort } from "./protocols/WebSerial";
 import WebBluetooth from "./protocols/WebBluetooth";
 import Websocket from "./protocols/WebSocket";
 import VirtualSerial, { type VirtualDevice } from "./protocols/VirtualSerial";
-import type { SerialTransport } from "./protocols/SerialTransport";
+import {
+    NO_CAPABILITIES,
+    type SerialDevice,
+    type SerialTransport,
+    type TransportCapabilities,
+} from "./protocols/SerialTransport";
 import { isAndroid, isTauri, isTauriMacOS } from "./utils/checkCompatibility";
 import CapacitorSerial from "./protocols/CapacitorSerial";
 import CapacitorBle from "./protocols/CapacitorBle";
@@ -79,38 +84,28 @@ export interface SerialSendResult {
     bytesSent: number;
 }
 
-/** A device as a transport lists it. Bluetooth ids are strings ("unknown" for the vendor). */
-export interface SerialDevice {
-    path: string;
-    displayName: string;
-    vendorId?: number | string;
-    productId?: number | string;
-}
+export type { SerialDevice } from "./protocols/SerialTransport";
 
 /** The virtual transport lists a bare path, with no display name. */
 type ListedDevice = SerialDevice | VirtualDevice;
 
 /**
  * The part of a transport this facade calls. Every transport extends SerialTransport, which
- * holds the shared state. The transports differ in the rest: some have no `send` (virtual) or
- * no permission prompt (TCP, WebSocket), and those members are optional here.
+ * holds the shared state and a default for each function that a transport does not have (for
+ * example `send` on the virtual transport). What a transport can do is in its `capabilities`.
  */
 export interface SerialProtocol extends SerialTransport {
     connect(path: string, options?: SerialConnectOptions): Promise<boolean | void> | boolean;
     disconnect(): Promise<boolean | void> | boolean;
-    send?(data: SerialPayload): Promise<SerialSendResult>;
+    send(data: SerialPayload): Promise<SerialSendResult>;
     /** The facade reads a missing list as empty. */
-    getDevices?(): Promise<ListedDevice[] | undefined>;
-    requestPermissionDevice?(showAllDevices?: boolean): Promise<SerialDevice | null | undefined>;
-    forceClose?(): void;
+    getDevices(): Promise<ListedDevice[] | undefined>;
     /**
      * Releases what the instance holds for its lifetime, such as native listeners. Owners that make an
      * instance per connection call it once they are done with one; the instance is unusable after.
      */
     dispose?(): Promise<void>;
     getConnectedDevice(): unknown;
-    /** Web Serial only: the raw W3C port behind a path, for esptool-js to own while flashing. */
-    getNativePort?(path: string): WebSerialPort | undefined;
 }
 
 interface ProtocolSlot {
@@ -130,7 +125,6 @@ class Serial extends EventTarget {
     _protocol: SerialProtocol | null | undefined;
     _eventHandlers: Record<string, unknown>;
     logHead: string;
-    _hasRawTcp: boolean;
     _protocols: ProtocolSlot[];
     /**
      * Transports whose running close a connect replaced. Their lifecycle events are stale until
@@ -147,10 +141,6 @@ class Serial extends EventTarget {
         this.logHead = "[SERIAL]";
 
         // Initialize protocols with metadata for easier lookup
-
-        // Whether the "tcp" slot speaks raw TCP. In a browser it is a WebSocket, which
-        // understands ws:// and wss:// only.
-        this._hasRawTcp = isAndroid() || isTauri();
 
         if (isAndroid()) {
             this._protocols = [
@@ -259,7 +249,7 @@ class Serial extends EventTarget {
      * connect attempt is given up, so that the port does not open later with nobody listening.
      */
     cancelPendingOpen(): void {
-        this._protocol?.cancelWaitingOpens?.();
+        this._protocol?.cancelWaitingOpens();
     }
 
     /**
@@ -318,6 +308,16 @@ class Serial extends EventTarget {
     }
 
     /**
+     * What the transport for an address, or in a slot, can do.
+     * @param target - an address, or the name of a transport slot
+     * @returns the capabilities; none when this platform has no transport for it
+     */
+    capabilitiesOf(target: ConnectableAddress | SerialProtocolName): TransportCapabilities {
+        const protocol = typeof target === "string" ? this._instance(target) : this.selectProtocol(target);
+        return protocol?.capabilities ?? NO_CAPABILITIES;
+    }
+
+    /**
      * Whether a manual target can be opened here, judged by its scheme. A browser has no raw
      * sockets, so a tcp:// address (SITL, the Betaflight bridge) is unreachable from one
      * however it is routed, and offering it only produces a connection that always fails.
@@ -325,7 +325,8 @@ class Serial extends EventTarget {
      * @returns true when a transport on this platform understands it
      */
     canOpen(target: string): boolean {
-        return !isRawTcpTarget(typeof target === "string" ? target : "") || this._hasRawTcp;
+        // In a browser the "tcp" slot is a WebSocket, which opens ws:// and wss:// only.
+        return !isRawTcpTarget(typeof target === "string" ? target : "") || this.capabilitiesOf("tcp").rawTcp;
     }
 
     /**
@@ -365,7 +366,7 @@ class Serial extends EventTarget {
      */
     async takeNativePort(address: ConnectableAddress): Promise<WebSerialPort | undefined> {
         const protocol = this.selectProtocol(address);
-        const nativePort = protocol?.getNativePort?.(connectionPath(address));
+        const nativePort = protocol?.getNativePort(connectionPath(address));
         if (protocol && nativePort) {
             if (protocol.connected) {
                 await protocol.disconnect();
@@ -402,9 +403,9 @@ class Serial extends EventTarget {
     async send(data: SerialPayload, callback?: (result: SerialSendResult) => void): Promise<SerialSendResult> {
         let result: SerialSendResult;
         try {
-            // Guard the method too: virtual mode has no send(), and that is a
-            // normal path, not an error to log.
-            result = (await this._protocol?.send?.(data)) ?? { bytesSent: 0 };
+            // Without a transport, report zero bytes quietly. Virtual mode keeps the
+            // base send(), which also reports zero bytes.
+            result = (await this._protocol?.send(data)) ?? { bytesSent: 0 };
         } catch (error) {
             result = { bytesSent: 0 };
             console.error(`${this.logHead} Error sending data:`, error);
@@ -430,12 +431,7 @@ class Serial extends EventTarget {
                 return [];
             }
 
-            if (typeof targetProtocol.getDevices !== "function") {
-                console.error(`${this.logHead} Selected protocol does not implement getDevices`);
-                return [];
-            }
-
-            const devices = await targetProtocol.getDevices?.();
+            const devices = await targetProtocol.getDevices();
             return devices ?? [];
         } catch (error) {
             console.error(`${this.logHead} Error getting devices:`, error);
@@ -456,8 +452,11 @@ class Serial extends EventTarget {
         let result: SerialDevice | false | null | undefined = false;
         try {
             const targetProtocol = this._instance(protocolType?.toLowerCase());
-            // TCP and WebSocket have no prompt; asking one throws, and is logged below.
-            result = await targetProtocol?.requestPermissionDevice!(showAllDevices);
+            if (!targetProtocol?.capabilities.permissionPrompt) {
+                console.warn(`${this.logHead} No permission prompt for protocol: ${protocolType}`);
+                return null;
+            }
+            result = await targetProtocol.requestPermissionDevice(showAllDevices);
         } catch (error) {
             console.error(`${this.logHead} Error requesting device permission:`, error);
         }
@@ -466,7 +465,7 @@ class Serial extends EventTarget {
 
     forceClose(): void {
         try {
-            this._protocol?.forceClose?.();
+            this._protocol?.forceClose();
         } catch (error) {
             console.error(`${this.logHead} Error during force close:`, error);
         }
@@ -490,7 +489,7 @@ class Serial extends EventTarget {
         if (!this.connected) {
             return false;
         }
-        return this._protocol?.shouldBypassCrc?.(expectedChecksum, computedChecksum) ?? false;
+        return this._protocol?.shouldBypassCrc(expectedChecksum, computedChecksum) ?? false;
     }
 
     /**

@@ -408,6 +408,13 @@ class STM32Protocol {
         }
 
         if (this.mspOptions.no_reboot) {
+            // The STM32 serial bootloader needs even parity, which only some transports can set.
+            if (!serial.capabilitiesOf(port).serialOptions) {
+                gui_log(i18n.getMessage("stm32SerialOptionsUnsupported"));
+                this.flashingMessage(i18n.getMessage("stm32ProgrammingFailed"), "INVALID");
+                this.handleError();
+                return;
+            }
             this.prepareSerialPort();
             void serial.connect(port, { baudRate: this.baud, parityBit: "even", stopBits: "one" });
         } else {

@@ -322,6 +322,44 @@ describe("TauriSerial connect", () => {
         expect(commands()).toContain("plugin:serialplugin|open");
     });
 
+    // The plugin reads its Parity and StopBits enums by their Rust variant names ("Even", "One"),
+    // and refuses the lowercase values that the STM32 flasher gives.
+    it("opens with the parity and stop bits in the form that the plugin reads", async () => {
+        mockPresentPort();
+        const serial = new TauriSerial();
+
+        const connected = await serial.connect(PORT, { baudRate: 115200, parityBit: "even", stopBits: "one" });
+
+        expect(connected).toBe(true);
+        expect(argsFor("plugin:serialplugin|open")).toEqual({
+            path: PORT,
+            baudRate: 115200,
+            parity: "Even",
+            stopBits: "One",
+        });
+    });
+
+    it("opens without line options when the caller gives none", async () => {
+        mockPresentPort();
+        const serial = new TauriSerial();
+
+        await serial.connect(PORT, { baudRate: 57600 });
+
+        expect(argsFor("plugin:serialplugin|open")).toEqual({ path: PORT, baudRate: 57600 });
+    });
+
+    it("fails without an open when a line option has a value the plugin cannot use", async () => {
+        mockPresentPort();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const serial = new TauriSerial();
+
+        const connected = await serial.connect(PORT, { baudRate: 115200, stopBits: "1.5" });
+
+        expect(connected).toBe(false);
+        expect(commands()).not.toContain("plugin:serialplugin|open");
+        expect(serial.openRequested).toBe(false);
+    });
+
     it("does not call the inert set_timeout command", async () => {
         // set_timeout is a no-op on 3.x: the RX hub owns the fd and every
         // command re-applies its own timeout to the guard before each op.

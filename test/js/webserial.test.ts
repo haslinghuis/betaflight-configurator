@@ -260,6 +260,56 @@ describe("WebSerial stable device identity", () => {
     });
 });
 
+// The STM32 serial bootloader needs even parity. The configurator names the line options
+// parityBit and stopBits ("one"); Web Serial reads parity and stopBits (1 or 2).
+describe("WebSerial line options", () => {
+    it("maps the configurator options to the Web Serial names and values", async () => {
+        const { webSerialOpenOptions } = await import("../../src/js/protocols/WebSerial");
+
+        expect(webSerialOpenOptions({ baudRate: 115200, parityBit: "even", stopBits: "one" })).toEqual({
+            baudRate: 115200,
+            parity: "even",
+            stopBits: 1,
+        });
+        expect(webSerialOpenOptions({ baudRate: 57600, stopBits: "two" })).toEqual({ baudRate: 57600, stopBits: 2 });
+        expect(webSerialOpenOptions({ baudRate: 115200 })).toEqual({ baudRate: 115200 });
+    });
+
+    it("refuses a parity or a stop-bits value that Web Serial cannot use", async () => {
+        const { webSerialOpenOptions } = await import("../../src/js/protocols/WebSerial");
+
+        expect(() => webSerialOpenOptions({ baudRate: 115200, stopBits: "1.5" })).toThrow(/1\.5 stop bits/);
+        expect(() => webSerialOpenOptions({ baudRate: 115200, parityBit: "mark" })).toThrow(/parity: mark/);
+    });
+
+    it("connect() opens the port with the mapped options", async () => {
+        const WebSerial = await loadWebSerial();
+        const ws = new WebSerial();
+        const port = makeFakePort();
+        ws.ports = [ws.createPort(port)];
+
+        const ok = await ws.connect(ws.ports[0].path, { baudRate: 115200, parityBit: "even", stopBits: "one" });
+
+        expect(ok).toBe(true);
+        expect(port.open).toHaveBeenCalledWith({ baudRate: 115200, parity: "even", stopBits: 1 });
+        await ws.disconnect();
+    });
+
+    it("connect() fails without an open when a stop-bits value is not valid", async () => {
+        const WebSerial = await loadWebSerial();
+        const ws = new WebSerial();
+        const port = makeFakePort();
+        ws.ports = [ws.createPort(port)];
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        const ok = await ws.connect(ws.ports[0].path, { baudRate: 115200, stopBits: "1.5" });
+
+        expect(ok).toBe(false);
+        expect(port.open).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
+    });
+});
+
 describe("(d) selectProtocol routes the stable serial id to WebSerial", () => {
     // Exercises the REAL serial.selectProtocol on the exported singleton, proving
     // "serial_N" falls through to the WebSerial protocol (not virtual/tcp/bt).

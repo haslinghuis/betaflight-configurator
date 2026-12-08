@@ -22,7 +22,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { serialDevices, vendorIdNames } from "./devices";
 import { useAppInfoStore } from "../../stores/appInfo";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, serialLineOptions, type TransportCapabilities } from "./SerialTransport";
 
 const logHead = "[TAURI SERIAL]";
 
@@ -59,28 +59,45 @@ export interface TauriSerialConnectionInfo {
 }
 
 /**
- * Options `connect` accepts. Everything but `baudRate` is forwarded to the
- * plugin unchanged when present; the flasher sends `parityBit` and `stopBits`
- * for the STM32 bootloader.
+ * Options `connect` accepts. The flasher sends `parityBit` and `stopBits` for the STM32
+ * bootloader.
  */
 export interface TauriSerialConnectOptions {
     baudRate?: number;
-    dataBits?: number | string;
     parityBit?: string;
-    parity?: string;
     stopBits?: number | string;
-    flowControl?: string;
 }
 
 /** The payload of the plugin's `open` command. A type alias, so it satisfies `invoke`'s `InvokeArgs` record. */
 type PluginOpenOptions = {
     path: string;
     baudRate: number;
-    dataBits?: number | string;
-    parity?: string;
-    stopBits?: number | string;
-    flowControl?: string;
+    parity?: "None" | "Odd" | "Even";
+    stopBits?: "One" | "Two";
 };
+
+// The plugin reads its Parity and StopBits enums by their Rust variant names.
+const PLUGIN_PARITY = { none: "None", odd: "Odd", even: "Even" } as const;
+const PLUGIN_STOP_BITS = { 1: "One", 2: "Two" } as const;
+
+/**
+ * The payload of the plugin's `open` command for the options that callers give.
+ * @param path - the port path
+ * @param options - the options from the caller
+ * @returns the payload for `plugin:serialplugin|open`
+ * @throws Error when a line option has a value that the plugin cannot use
+ */
+export function tauriOpenOptions(path: string, options: TauriSerialConnectOptions): PluginOpenOptions {
+    const openOptions: PluginOpenOptions = { path, baudRate: options.baudRate ?? 115200 };
+    const line = serialLineOptions(options);
+    if (line.parity) {
+        openOptions.parity = PLUGIN_PARITY[line.parity];
+    }
+    if (line.stopBits) {
+        openOptions.stopBits = PLUGIN_STOP_BITS[line.stopBits];
+    }
+    return openOptions;
+}
 
 /** A `PortListEvent` from the plugin's port-list monitor. */
 type PortListEvent =
@@ -217,6 +234,13 @@ function parseId(value: unknown): number | undefined {
  * Tauri shell. The plugin exposes a stable command interface via `invoke`.
  */
 class TauriSerial extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        permissionPrompt: true,
+        serialOptions: true,
+        backupSupported: true,
+    };
+
     openRequested: boolean;
     openCanceled: boolean;
     closeRequested: boolean;
@@ -528,10 +552,7 @@ class TauriSerial extends SerialTransport {
         return path;
     }
 
-    async connect(
-        path: string,
-        { baudRate = 115200, dataBits, parityBit, parity, stopBits, flowControl }: TauriSerialConnectOptions = {},
-    ): Promise<boolean> {
+    async connect(path: string, options: TauriSerialConnectOptions = {}): Promise<boolean> {
         if (this.closing && !(await this.waitForCloseBeforeOpen())) {
             return false;
         }
@@ -553,21 +574,8 @@ class TauriSerial extends SerialTransport {
         }
 
         try {
-            const openOptions: PluginOpenOptions = { path, baudRate };
-            // Forward optional serial settings when callers supply them (e.g.
-            // the flasher uses parity / stopBits for STM32 bootloader comms).
-            if (dataBits != null) {
-                openOptions.dataBits = dataBits;
-            }
-            if (parityBit != null || parity != null) {
-                openOptions.parity = parityBit ?? parity;
-            }
-            if (stopBits != null) {
-                openOptions.stopBits = stopBits;
-            }
-            if (flowControl != null) {
-                openOptions.flowControl = flowControl;
-            }
+            const openOptions = tauriOpenOptions(path, options);
+            const { baudRate } = openOptions;
 
             console.log(`${logHead} Opening port ${path} at ${baudRate} baud`);
 

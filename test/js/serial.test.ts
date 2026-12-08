@@ -37,9 +37,17 @@ vi.mock("../../src/js/utils/checkCompatibility", () => ({
 
 // Replace each protocol with a tiny EventTarget stub so construction is side-effect free
 // and instances are identifiable by class name.
-const stub = (tag: string) =>
+const stub = (tag: string, capabilities: Record<string, boolean> = {}) =>
     ({
-        [tag]: class extends EventTarget {},
+        [tag]: class extends EventTarget {
+            readonly capabilities = {
+                rawTcp: false,
+                permissionPrompt: false,
+                serialOptions: false,
+                backupSupported: false,
+                ...capabilities,
+            };
+        },
     })[tag];
 
 vi.mock("../../src/js/protocols/WebSerial", () => ({ default: stub("WebSerial") }));
@@ -48,9 +56,9 @@ vi.mock("../../src/js/protocols/WebSocket", () => ({ default: stub("Websocket") 
 vi.mock("../../src/js/protocols/VirtualSerial", () => ({ default: stub("VirtualSerial") }));
 vi.mock("../../src/js/protocols/CapacitorSerial", () => ({ default: stub("CapacitorSerial") }));
 vi.mock("../../src/js/protocols/CapacitorBle", () => ({ default: stub("CapacitorBle") }));
-vi.mock("../../src/js/protocols/CapacitorTcp", () => ({ default: stub("CapacitorTcp") }));
+vi.mock("../../src/js/protocols/CapacitorTcp", () => ({ default: stub("CapacitorTcp", { rawTcp: true }) }));
 vi.mock("../../src/js/protocols/TauriSerial", () => ({ default: stub("TauriSerial") }));
-vi.mock("../../src/js/protocols/TauriTcp", () => ({ default: stub("TauriTcp") }));
+vi.mock("../../src/js/protocols/TauriTcp", () => ({ default: stub("TauriTcp", { rawTcp: true }) }));
 vi.mock("../../src/js/protocols/TauriBle", () => ({ default: stub("TauriBle") }));
 
 let serial: typeof import("../../src/js/serial").serial;
@@ -238,6 +246,68 @@ describe("serial.canOpen — which manual targets a platform understands", () =>
     });
 });
 
+describe("serial.capabilitiesOf — what the transport for a target can do", () => {
+    describe("in a browser", () => {
+        usePlatform({ tauri: false });
+
+        it("reads the capabilities of the transport an address routes to", () => {
+            expect(serial.capabilitiesOf(manual("tcp://192.168.4.1:5761")).rawTcp).toBe(false);
+        });
+
+        it("reads the capabilities of a slot by name", () => {
+            expect(serial.capabilitiesOf("tcp").rawTcp).toBe(false);
+        });
+
+        it("reports no capabilities for a slot that does not exist", () => {
+            expect(serial.capabilitiesOf("nothing" as never)).toEqual({
+                rawTcp: false,
+                permissionPrompt: false,
+                serialOptions: false,
+                backupSupported: false,
+            });
+        });
+    });
+
+    describe("in a Tauri shell", () => {
+        usePlatform();
+
+        it("reads the capabilities of the transport an address routes to", () => {
+            expect(serial.capabilitiesOf(manual("tcp://192.168.4.1:5761")).rawTcp).toBe(true);
+        });
+
+        it("reads the capabilities of a slot by name", () => {
+            expect(serial.capabilitiesOf("tcp").rawTcp).toBe(true);
+        });
+    });
+});
+
+describe("serial.requestPermissionDevice — only transports with a prompt are asked", () => {
+    usePlatform();
+
+    it("returns null and does not ask a transport without a permission prompt", async () => {
+        const transport = serial._instance("virtual") as SerialProtocol;
+        const prompt = vi.fn(async () => null);
+        transport.requestPermissionDevice = prompt;
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        await expect(serial.requestPermissionDevice(false, "virtual")).resolves.toBeNull();
+
+        expect(prompt).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledTimes(1);
+        vi.restoreAllMocks();
+    });
+
+    it("asks a transport that has a permission prompt", async () => {
+        const transport = serial._instance("serial") as SerialProtocol;
+        Object.assign(transport, { capabilities: { ...transport.capabilities, permissionPrompt: true } });
+        const device = { path: "/dev/ttyACM0", displayName: "FC" };
+        transport.requestPermissionDevice = vi.fn(async () => device);
+
+        await expect(serial.requestPermissionDevice(true, "serial")).resolves.toBe(device);
+        expect(transport.requestPermissionDevice).toHaveBeenCalledWith(true);
+    });
+});
+
 describe("serial.shouldBypassCrc — the checksum rule comes from the connected transport", () => {
     usePlatform();
 
@@ -264,8 +334,12 @@ describe("serial.shouldBypassCrc — the checksum rule comes from the connected 
         expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
     });
 
-    it("never bypasses for a transport without the rule", () => {
-        activate({ connected: true });
+    it("never bypasses for a transport that keeps the default rule", async () => {
+        const { SerialTransport } = await import("../../src/js/protocols/SerialTransport");
+        const transport = new (class extends SerialTransport {})();
+        transport.connected = true;
+        activate(transport as unknown as SerialProtocol);
+
         expect(serial.shouldBypassCrc(0xff, 0x12)).toBe(false);
     });
 

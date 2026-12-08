@@ -19,6 +19,81 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { WebSerialPort } from "./WebSerial";
+
+/** A device as a transport lists it. Bluetooth ids are strings ("unknown" for the vendor). */
+export interface SerialDevice {
+    path: string;
+    displayName: string;
+    vendorId?: number | string;
+    productId?: number | string;
+}
+
+/**
+ * What a transport can do. Callers read it, and do not test the transport type, a path prefix or
+ * whether the transport has a method.
+ */
+export interface TransportCapabilities {
+    /** Opens raw TCP targets (tcp://). A WebSocket transport opens ws:// and wss:// only. */
+    readonly rawTcp: boolean;
+    /** requestPermissionDevice() lets the user grant access to a device, or finds new devices. */
+    readonly permissionPrompt: boolean;
+    /** connect() applies the serial line options: parity and stop bits. */
+    readonly serialOptions: boolean;
+    /** AutoBackup can back up the configuration over this transport before a flash. */
+    readonly backupSupported: boolean;
+}
+
+/** The capabilities of a transport that has none of them. */
+export const NO_CAPABILITIES: TransportCapabilities = Object.freeze({
+    rawTcp: false,
+    permissionPrompt: false,
+    serialOptions: false,
+    backupSupported: false,
+});
+
+/** The parity and stop bits that a transport with `serialOptions` applies. */
+export interface SerialLineOptions {
+    parity?: "none" | "odd" | "even";
+    stopBits?: 1 | 2;
+}
+
+const PARITIES: Readonly<Record<string, SerialLineOptions["parity"]>> = Object.freeze({
+    none: "none",
+    odd: "odd",
+    even: "even",
+});
+const STOP_BITS: Readonly<Record<string, SerialLineOptions["stopBits"]>> = Object.freeze({
+    one: 1,
+    two: 2,
+    "1": 1,
+    "2": 2,
+});
+
+/**
+ * The line options in one form. Callers give `parityBit: "even"` and `stopBits: "one"` (the STM32
+ * flasher) or `stopBits: 1`; each transport then writes them in the form that its API reads.
+ * @param options - the options from the caller
+ * @returns only the options that the caller gave
+ * @throws Error when a value is not a parity or a stop-bits value that a transport can set
+ */
+export function serialLineOptions(options: { parityBit?: string; stopBits?: number | string }): SerialLineOptions {
+    const line: SerialLineOptions = {};
+    if (options.parityBit != null) {
+        line.parity = PARITIES[options.parityBit.toLowerCase()];
+        if (line.parity === undefined) {
+            throw new Error(`Unknown parity: ${options.parityBit}`);
+        }
+    }
+    if (options.stopBits != null) {
+        line.stopBits = STOP_BITS[String(options.stopBits).toLowerCase()];
+        if (line.stopBits === undefined) {
+            throw new Error(`Cannot use ${options.stopBits} stop bits`);
+        }
+    }
+    return line;
+}
+
 /**
  * A "receive" event, or the same shape built by a transport that counts its own bytes. The Event
  * member lets the handler be an event listener; direct callers pass a plain { detail } object.
@@ -40,6 +115,8 @@ export abstract class SerialTransport extends EventTarget {
     bytesReceived = 0;
     /** The number of failed sends. */
     failed = 0;
+    /** What this transport can do. A transport sets the capabilities that it has. */
+    readonly capabilities: TransportCapabilities = NO_CAPABILITIES;
 
     /**
      * Counts the bytes of a "receive" event. A transport adds it as a listener for its own
@@ -57,6 +134,46 @@ export abstract class SerialTransport extends EventTarget {
      */
     shouldBypassCrc(_expectedChecksum: number, _computedChecksum: number): boolean {
         return false;
+    }
+
+    // The defaults below are for a transport that does not have the function. The facade calls
+    // them directly, so it does not test whether a transport has a method.
+
+    /**
+     * Sends bytes on the link. The default sends nothing (the virtual transport).
+     * @param _data - the bytes to send
+     * @returns the number of bytes sent
+     */
+    send(_data: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<{ bytesSent: number }> {
+        return Promise.resolve({ bytesSent: 0 });
+    }
+
+    /** The devices that the transport can open. The default lists none. */
+    getDevices(): Promise<unknown[] | undefined> {
+        return Promise.resolve([]);
+    }
+
+    /**
+     * Asks the user for access to a device (see capabilities.permissionPrompt). The default has no
+     * prompt and gives no device.
+     * @param _showAllDevices - list all devices, also the ones that the filters do not match
+     */
+    requestPermissionDevice(_showAllDevices?: boolean): Promise<SerialDevice | null | undefined> {
+        return Promise.resolve(null);
+    }
+
+    /** Closes the link at once, without waiting, when the page unloads. The default does nothing. */
+    forceClose(): void {
+        // Nothing to close at once.
+    }
+
+    /**
+     * The native W3C port for a path, for a tool that drives the port itself (esptool-js). Only
+     * Web Serial has one. The default has none.
+     * @param _path - the device path
+     */
+    getNativePort(_path: string): WebSerialPort | undefined {
+        return undefined;
     }
 
     /** The chained closes of this transport that are still running; null when none is. */

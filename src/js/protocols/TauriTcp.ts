@@ -22,7 +22,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { bracketHost, unbracketHost } from "../utils/host";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /** A port entry as this transport lists it; a TCP endpoint has no USB identity. */
 export interface TauriTcpDevice {
@@ -74,6 +74,11 @@ interface TcpClosedPayload {
  * one named link, so several instances can hold independent sockets.
  */
 class TauriTcp extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        rawTcp: true,
+    };
+
     readonly link: string;
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;

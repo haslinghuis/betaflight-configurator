@@ -23,7 +23,7 @@ import { i18n } from "../localization";
 import { gui_log } from "../gui_log";
 import { bluetoothDevices, pickCharacteristics, type BluetoothDeviceProfile } from "./devices";
 import type { SerialConnectOptions, SerialPayload } from "../serial";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /** A setup that fails within this time after a close is tried again (see connect()). */
 const REOPEN_WINDOW_MS = 5000;
@@ -102,6 +102,11 @@ export interface WebBluetoothSendResult {
  */
 
 class WebBluetooth extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        permissionPrompt: true,
+    };
+
     openRequested: boolean;
     openCanceled: boolean;
     /** Counts the opens. An open whose number is not the last one was replaced. */

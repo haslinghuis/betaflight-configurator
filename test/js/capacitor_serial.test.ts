@@ -144,6 +144,27 @@ describe("CapacitorSerial", () => {
         expect(connected.mock.calls[0][0].detail).toEqual({ usbVendorId: 1155, usbProductId: 22336 });
     });
 
+    // The native plugin reads the parity name and the stop-bits count (1 or 2).
+    it("forwards the parity and stop bits that the STM32 flasher gives", async () => {
+        expect(await serial.connect(PATH, { baudRate: 115200, parityBit: "even", stopBits: "one" })).toBe(true);
+
+        expect(plugin.connect).toHaveBeenCalledWith({
+            deviceId: device.deviceId,
+            baudRate: 115200,
+            link: "main",
+            parity: "even",
+            stopBits: 1,
+        });
+    });
+
+    it("fails without a native connect when a line option has a value the plugin cannot use", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        expect(await serial.connect(PATH, { baudRate: 115200, parityBit: "mark" })).toBe(false);
+
+        expect(plugin.connect).not.toHaveBeenCalled();
+    });
+
     it("defaults to 115200 baud", async () => {
         await serial.connect(PATH);
 

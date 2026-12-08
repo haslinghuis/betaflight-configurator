@@ -394,11 +394,10 @@ class AutoBackup {
         const selection = useDevicesStore().selected;
         const baud = DEFAULT_BAUDS;
 
-        // Temporary: a transport capability replaces this prefix test (#5889 task 5).
-        // eslint-disable-next-line no-restricted-syntax
-        if (selection?.type === "serial" && selection.id.startsWith("capacitor-")) {
-            // Skip backup on Android (serial disconnect causes device loss), proceed with flashing
-            console.log("AutoBackup: Skipping backup on Android capacitor port");
+        if (selection?.type === "serial" && !serial.capabilitiesOf(selection).backupSupported) {
+            // The transport cannot back up (on Android a serial close loses the device): flash
+            // without a backup.
+            console.log("AutoBackup: Skipping backup, the serial transport does not support it");
             if (this.callback) {
                 this.callback(true);
             }

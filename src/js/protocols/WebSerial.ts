@@ -21,7 +21,8 @@
 
 import { webSerialDevices, vendorIdNames } from "./devices";
 import { useAppInfoStore } from "../../stores/appInfo";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, serialLineOptions, type TransportCapabilities } from "./SerialTransport";
+import type { SerialConnectOptions } from "../serial";
 
 const logHead = "[WEBSERIAL]";
 
@@ -93,7 +94,19 @@ export interface WebSerialSendResult {
 }
 
 /** The options `connect` opens with when the caller gives none. Read, never written. */
-const DEFAULT_CONNECT_OPTIONS: Readonly<WebSerialOptions> = Object.freeze({ baudRate: 115200 });
+const DEFAULT_CONNECT_OPTIONS: Readonly<SerialConnectOptions> = Object.freeze({ baudRate: 115200 });
+
+/**
+ * The W3C `SerialOptions` for the options that callers give to the facade. The names are not the
+ * same: the STM32 flasher gives `parityBit: "even"` and `stopBits: "one"`, and
+ * `SerialPort.open()` reads `parity: "even"` and `stopBits: 1`.
+ * @param options - the options from the caller
+ * @returns the options for SerialPort.open()
+ * @throws Error when a line option has a value that Web Serial cannot use
+ */
+export function webSerialOpenOptions(options: SerialConnectOptions): WebSerialOptions {
+    return { baudRate: options.baudRate ?? DEFAULT_CONNECT_OPTIONS.baudRate!, ...serialLineOptions(options) };
+}
 
 async function* streamAsyncIterable(
     reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -127,6 +140,13 @@ async function* streamAsyncIterable(
  * WebSerial protocol implementation for the Serial base class
  */
 class WebSerial extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        permissionPrompt: true,
+        serialOptions: true,
+        backupSupported: true,
+    };
+
     // Each SerialPort object has its own id. The id stays the same when the code builds the
     // device list again. A counter alone would give a different number each time.
     // But the id changes if the device disconnects and then connects again, because Chrome
@@ -298,7 +318,7 @@ class WebSerial extends SerialTransport {
         return this.ports;
     }
 
-    async connect(path: string, options: WebSerialOptions = DEFAULT_CONNECT_OPTIONS): Promise<boolean> {
+    async connect(path: string, connectOptions: SerialConnectOptions = DEFAULT_CONNECT_OPTIONS): Promise<boolean> {
         if (this.closing && !(await this.waitForCloseBeforeOpen())) {
             return false;
         }
@@ -321,6 +341,7 @@ class WebSerial extends SerialTransport {
 
             this.port = device.port;
 
+            const options = webSerialOpenOptions(connectOptions);
             await this.port.open(options);
 
             const connectionInfo = this.port.getInfo();

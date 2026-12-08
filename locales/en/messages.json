@@ -786,6 +786,10 @@
     "stm32ProgrammingFailed": {
         "message": "Programming: FAILED"
     },
+    "stm32SerialOptionsUnsupported": {
+        "message": "This port cannot use the even parity that the STM32 bootloader needs. Flash without the \"No reboot sequence\" option.",
+        "description": "Shown when a flash with the no-reboot option starts on a port that cannot set the parity, for example a network port"
+    },
     "stm32AddressLoadFailed": {
         "message": "Address load for option bytes sector failed. Very likely due to read protection."
     },

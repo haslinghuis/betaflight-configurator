@@ -76,18 +76,16 @@ interface FakeProtocol {
     send?: (data: unknown, cb?: SendCallback) => Promise<{ bytesSent: number }>;
 }
 
-function fakeProtocol({ bytesSent = 0, throws = false, hasSend = true } = {}): FakeProtocol & SerialProtocol {
+function fakeProtocol({ bytesSent = 0, throws = false } = {}): FakeProtocol & SerialProtocol {
     const proto: FakeProtocol = { receivedCallbacks: [] };
-    if (hasSend) {
-        proto.send = vi.fn(async (_data: unknown, cb?: SendCallback) => {
-            proto.receivedCallbacks.push(cb);
-            cb?.({ error: null, bytesSent });
-            if (throws) {
-                throw new Error("write failed");
-            }
-            return { bytesSent };
-        });
-    }
+    proto.send = vi.fn(async (_data: unknown, cb?: SendCallback) => {
+        proto.receivedCallbacks.push(cb);
+        cb?.({ error: null, bytesSent });
+        if (throws) {
+            throw new Error("write failed");
+        }
+        return { bytesSent };
+    });
     // Only send() is ever called on it.
     return proto as FakeProtocol & SerialProtocol;
 }
@@ -141,11 +139,14 @@ describe("serial.send callback contract", () => {
         expect(result).toEqual({ bytesSent: 0 });
     });
 
-    it("invokes the callback exactly once in virtual mode, which has no send method", async () => {
-        // VirtualSerial defines no send(); the guarded call yields undefined and
-        // the facade reports zero bytes quietly. Virtual mode sends constantly,
-        // so this path must not log an error per send.
-        serial._protocol = fakeProtocol({ hasSend: false });
+    it("invokes the callback exactly once in virtual mode, which keeps the default send", async () => {
+        // VirtualSerial does not override send(); the base class reports zero bytes
+        // quietly. Virtual mode sends constantly, so this path must not log an error
+        // per send.
+        const { default: VirtualSerial } = await vi.importActual<typeof import("../../src/js/protocols/VirtualSerial")>(
+            "../../src/js/protocols/VirtualSerial",
+        );
+        serial._protocol = new VirtualSerial();
         const callback = vi.fn();
 
         const result = await serial.send(new Uint8Array(3), callback);

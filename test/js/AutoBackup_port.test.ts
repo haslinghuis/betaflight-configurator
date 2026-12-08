@@ -25,7 +25,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // ports under their OS path ("/dev/ttyACM0", "COM8"), not Web Serial's "serial_N", so a prefix
 // check skipped them and never called back, which left Flash hanging.
 
-const { handler, serialConnect, guiLog } = vi.hoisted(() => {
+const { handler, serialConnect, guiLog, capabilitiesOf } = vi.hoisted(() => {
     const listed = ["serial_1", "/dev/ttyACM0", "COM8"];
     return {
         handler: {
@@ -34,6 +34,7 @@ const { handler, serialConnect, guiLog } = vi.hoisted(() => {
         },
         serialConnect: vi.fn(async () => true),
         guiLog: vi.fn(),
+        capabilitiesOf: vi.fn(() => ({ backupSupported: true })),
     };
 });
 
@@ -41,6 +42,7 @@ vi.mock("../../src/js/device_handler", () => ({ default: handler }));
 vi.mock("../../src/js/serial", () => ({
     serial: {
         connect: serialConnect,
+        capabilitiesOf,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
     },
@@ -70,12 +72,14 @@ describe("AutoBackup.execute port routing", () => {
         expect(callback).not.toHaveBeenCalled();
     });
 
-    it("skips the backup on an Android port and lets the flash go ahead", () => {
+    it("skips the backup when the transport does not support it and lets the flash go ahead", () => {
+        capabilitiesOf.mockReturnValueOnce({ backupSupported: false });
         useDevicesStore().select({ type: "serial", id: "capacitor-usb-1" });
         const callback = vi.fn();
 
         AutoBackup.execute(callback);
 
+        expect(capabilitiesOf).toHaveBeenCalledWith({ type: "serial", id: "capacitor-usb-1" });
         expect(serialConnect).not.toHaveBeenCalled();
         expect(callback).toHaveBeenCalledWith(true);
     });

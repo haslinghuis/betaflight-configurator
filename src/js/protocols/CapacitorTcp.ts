@@ -23,7 +23,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { base64ToUint8Array, uint8ArrayToBase64 } from "../utils/bytes";
 import { registerListeners, removeListeners } from "./capacitorListeners";
 import { bracketHost, unbracketHost } from "../utils/host";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /**
  * The native BetaflightTcp Capacitor plugin (BetaflightTcpPlugin.java). A call that fails
@@ -80,6 +80,11 @@ export interface CapacitorTcpSendResult {
 }
 
 class CapacitorTcp extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        rawTcp: true,
+    };
+
     readonly link: string;
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;

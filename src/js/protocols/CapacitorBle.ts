@@ -24,7 +24,7 @@ import { bluetoothDevices, type BluetoothDeviceProfile } from "./devices";
 import { base64ToUint8Array, uint8ArrayToBase64 } from "../utils/bytes";
 import { registerListeners } from "./capacitorListeners";
 import type { SerialConnectOptions } from "../serial";
-import { SerialTransport } from "./SerialTransport";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /** A scanned device as the native plugin reports it (`getDevices` in BetaflightBlePlugin.java). */
 export interface NativeBleDevice {
@@ -79,6 +79,11 @@ const plugin = (Capacitor as typeof Capacitor & { Plugins?: { BetaflightBle?: Be
     ?.BetaflightBle;
 
 class CapacitorBle extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        permissionPrompt: true,
+    };
+
     devices: CapacitorBleDevice[];
     deviceDescription: BluetoothDeviceProfile | null;
     /**

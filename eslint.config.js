@@ -211,6 +211,28 @@ export default [
         },
     },
     {
+        // The connection manager owns the link (#5889 task 9): a lease opens and closes it, so
+        // that an owner whose lease ended cannot close the link of a later owner. Call
+        // lease.connect(), lease.disconnect(), lease.cancelPendingOpen() or lease.takeNativePort();
+        // getConnectionManager().forceClose() is for the page unload only.
+        files: ["src/**/*.ts", "src/**/*.vue"],
+        ignores: [
+            // MAVLink is its own link owner and follows the MAVLink specification (#5889 D6).
+            "src/js/protocols/mavlink/**",
+            "src/composables/useMavlinkConnection.ts",
+        ],
+        rules: {
+            "no-restricted-properties": [
+                "error",
+                ...["connect", "disconnect", "forceClose", "cancelPendingOpen", "takeNativePort"].map((property) => ({
+                    object: "serial",
+                    property,
+                    message: "Open and close the link through a lease of the connection manager (#5889 task 9).",
+                })),
+            ],
+        },
+    },
+    {
         // A component that imports MSP talks to the flight controller itself, past the store
         // that keeps FC state authoritative (#4800): MSP belongs in a store action or a composable.
         // `src/js/**` is the transport layer that MSP itself is built from, so it may use it too.

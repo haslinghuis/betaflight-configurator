@@ -1216,7 +1216,13 @@ export default defineComponent({
                 }, 100);
             };
 
-            AutoBackup.execute((result) => {
+            // The backup opens and closes the link through the flash lease.
+            const lease = flashLease.value;
+            if (!lease) {
+                aborted("firmwareFlasherCanceledBackup");
+                return;
+            }
+            AutoBackup.execute(lease, (result) => {
                 if (result) {
                     callBackWhenPortAvailable();
                 } else {
@@ -1806,7 +1812,8 @@ export default defineComponent({
                     dialog.openWait($t("firmwareFlasherRestoreBackupTitle"), null);
 
                     // Execute restore
-                    AutoRestore.execute(cliLines, (result) => {
+                    // The restore reports every result through the callback.
+                    void AutoRestore.execute(lease, cliLines, (result) => {
                         dialog.close();
                         lease.release();
                         if (restoreLease === lease) {

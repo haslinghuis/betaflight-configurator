@@ -182,7 +182,7 @@ class AutoDetect {
 
             console.log("Connecting to serial port", describeAddress(address));
             gui_log(i18n.getMessage("firmwareFlasherDetectBoardQuery"));
-            const result = await serial.connect(address, {
+            const result = await lease.connect(address, {
                 baudRate: DEFAULT_BAUDS,
             });
             // Only an explicit false is a failure here. WebSocket resolves with no value and
@@ -343,16 +343,19 @@ class AutoDetect {
     }
 
     private async teardown() {
+        // The probe closes the link through its lease, which it ends at the end of the teardown.
+        const lease = this._lease;
         // Give up an open that runs (the watchdog can end the probe during the open). An open
         // that completes later is closed by the facade, so the port does not stay held.
-        serial.cancelPendingOpen();
+        lease?.cancelPendingOpen();
         // Disconnect first, so the once-registered disconnect handler can fire
         let closeTimer: ReturnType<typeof setTimeout> | undefined;
         try {
             const closeTimedOut = new Promise<boolean>((resolve) => {
                 closeTimer = setTimeout(() => resolve(true), CLOSE_TIMEOUT_MS);
             });
-            if (await Promise.race([serial.disconnect().then(() => false), closeTimedOut])) {
+            const closed = lease ? lease.disconnect() : Promise.resolve(false);
+            if (await Promise.race([closed.then(() => false), closeTimedOut])) {
                 console.warn(`Board probe close did not end in ${CLOSE_TIMEOUT_MS} ms: the probe ends now`);
                 // The close event did not come, so the once listener is still registered. Remove
                 // it, or the close of a later link runs this probe's onClosed.

@@ -469,8 +469,8 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
     /**
      * Flash a raw ESP32 .bin image over the serial ROM bootloader (browser Web Serial only).
      */
-    const flashEspFirmware = async (options: { filename?: string | null } = {}) => {
-        const { filename } = options;
+    const flashEspFirmware = async (options: { filename?: string | null; lease?: Lease | null } = {}) => {
+        const { filename, lease } = options;
 
         const image = firmwareState.espBinary;
         if (!image) {
@@ -495,6 +495,7 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
             flashingMessage,
             flashProgress,
             flashMessageTypes: FLASH_MESSAGE_TYPES,
+            lease,
         });
     };
 
@@ -658,7 +659,7 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
             // connection state reflects that the flasher owns the port (hard-blocks connect/reboot).
             getConnectionState().beginDeviceReplacement();
             try {
-                const flashed = await flashEspFirmware({ filename });
+                const flashed = await flashEspFirmware({ filename, lease });
                 if (!flashed) {
                     flashProgress?.(100);
                 }

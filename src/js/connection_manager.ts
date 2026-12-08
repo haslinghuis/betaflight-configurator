@@ -37,12 +37,43 @@
  * - An operation lease is refused while another operation lease is held. Without a parent, it
  *   is also refused while the session lease is held.
  *
- * This is a leaf module: it imports only vue, so any module can use it without an import
- * cycle and without an active Pinia.
+ * The link calls go through a lease: lease.connect(), lease.disconnect(), lease.cancelPendingOpen()
+ * and lease.takeNativePort(). No other module calls them on the serial facade.
+ * - A lease opens the link, or takes the native port, only while it is held.
+ * - A lease closes the link while it is held, and also after it ended while no other lease is
+ *   held: the session ends its lease before its teardown closes the link. A lease that ended
+ *   cannot close the link of a later owner.
+ * - A refused connect returns false and sends a "connect" event with false, as a failed open
+ *   does, so an owner that waits for that event does not wait forever.
+ * - forceClose() on the manager closes the link at a page unload, whoever holds it.
+ *
+ * This is a leaf module: at run time it imports only vue, so any module can use it without an
+ * import cycle and without an active Pinia. The serial facade registers itself as the link
+ * (registerLeaseLink()); this module does not import it.
  */
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from "vue";
+import type { ConnectableAddress } from "./device_address";
+import type { WebSerialPort } from "./protocols/WebSerial";
+import type { SerialConnectOptions } from "./serial";
 
 export type LeaseKind = "session" | "operation";
+
+type LinkCallback = (result: boolean | void) => void;
+
+/** The link that a lease opens and closes: the serial facade. */
+export interface LeaseLink {
+    connect(
+        address: ConnectableAddress,
+        options?: SerialConnectOptions,
+        callback?: LinkCallback,
+    ): Promise<boolean | void>;
+    disconnect(callback?: LinkCallback): Promise<boolean | void>;
+    cancelPendingOpen(): void;
+    forceClose(): void;
+    takeNativePort(address: ConnectableAddress): Promise<WebSerialPort | undefined>;
+    /** Sends a "connect" event with false, as a failed open does. */
+    refuseConnect(reason: string): void;
+}
 
 export interface Lease {
     /** Who holds the lease. For logs and tests. */
@@ -52,6 +83,29 @@ export interface Lease {
     readonly released: boolean;
     /** Ends the lease, and the child lease that it has. Calling it again does nothing. */
     release(): void;
+    /**
+     * Opens the link, as serial.connect() does. The lease must be held.
+     * @returns the result of the open; false when the lease is not held
+     */
+    connect(
+        address: ConnectableAddress,
+        options?: SerialConnectOptions,
+        callback?: LinkCallback,
+    ): Promise<boolean | void>;
+    /**
+     * Closes the link, as serial.disconnect() does. The lease must be held, or no lease is held.
+     * @returns the result of the close; false when it is refused
+     */
+    disconnect(callback?: LinkCallback): Promise<boolean | void>;
+    /** Gives up a pending open, as serial.cancelPendingOpen() does. The same rule as disconnect(). */
+    cancelPendingOpen(): void;
+    /**
+     * Raw mode: closes the link and hands the native port to a tool that drives it itself
+     * (esptool-js). Only a held operation lease can take it. The tool must close the port before
+     * the lease ends.
+     * @returns the native port, or undefined when the address has none or the lease cannot take it
+     */
+    takeNativePort(address: ConnectableAddress): Promise<WebSerialPort | undefined>;
 }
 
 export interface OperationOptions {
@@ -62,6 +116,33 @@ export interface OperationOptions {
 /** The result of withLease(): the value of the function, or no lease. */
 export type LeaseResult<T> = { acquired: true; value: T } | { acquired: false };
 
+const LOG_HEAD = "[CONNECTION_MANAGER]";
+
+let leaseLink: LeaseLink | null = null;
+
+/**
+ * Sets the link that leases open and close. The serial facade calls it when it loads. A test that
+ * replaces the facade registers its own link.
+ */
+export function registerLeaseLink(link: LeaseLink | null): void {
+    leaseLink = link;
+}
+
+function link(): LeaseLink {
+    if (!leaseLink) {
+        throw new Error("connection_manager: no link is registered (registerLeaseLink)");
+    }
+    return leaseLink;
+}
+
+/** What a lease asks its manager. */
+interface LeaseHost {
+    /** True while the lease is the live session lease or the live operation lease. */
+    isLive(lease: OwnedLease): boolean;
+    /** True while any lease is held. */
+    isHeld(): boolean;
+}
+
 class OwnedLease implements Lease {
     private _released = false;
     readonly children = new Set<OwnedLease>();
@@ -69,6 +150,7 @@ class OwnedLease implements Lease {
     constructor(
         readonly owner: string,
         readonly kind: LeaseKind,
+        private readonly host: LeaseHost,
         private readonly onRelease: (lease: OwnedLease) => void,
     ) {}
 
@@ -88,9 +170,58 @@ class OwnedLease implements Lease {
         }
         this.onRelease(this);
     }
+
+    async connect(
+        address: ConnectableAddress,
+        options?: SerialConnectOptions,
+        callback?: LinkCallback,
+    ): Promise<boolean | void> {
+        if (!this.host.isLive(this)) {
+            link().refuseConnect(`connect refused: the lease of "${this.owner}" is not held`);
+            callback?.(false);
+            return false;
+        }
+        return link().connect(address, options, callback);
+    }
+
+    async disconnect(callback?: LinkCallback): Promise<boolean | void> {
+        if (!this.mayClose()) {
+            console.warn(
+                `${LOG_HEAD} disconnect refused: the lease of "${this.owner}" ended and another lease is held`,
+            );
+            callback?.(false);
+            return false;
+        }
+        return link().disconnect(callback);
+    }
+
+    cancelPendingOpen(): void {
+        if (!this.mayClose()) {
+            console.warn(`${LOG_HEAD} cancel refused: the lease of "${this.owner}" ended and another lease is held`);
+            return;
+        }
+        link().cancelPendingOpen();
+    }
+
+    async takeNativePort(address: ConnectableAddress): Promise<WebSerialPort | undefined> {
+        if (this.kind !== "operation" || !this.host.isLive(this)) {
+            console.warn(`${LOG_HEAD} native port refused: "${this.owner}" holds no operation lease`);
+            return undefined;
+        }
+        return link().takeNativePort(address);
+    }
+
+    /** A held lease closes the link. A lease that ended closes it only while no lease is held. */
+    private mayClose(): boolean {
+        return this.host.isLive(this) || !this.host.isHeld();
+    }
 }
 
 export class ConnectionManager {
+    private readonly host: LeaseHost = {
+        isLive: (lease) => this._session.value === lease || this._operation.value === lease,
+        isHeld: () => this.held.value,
+    };
     private readonly _session: ShallowRef<OwnedLease | null> = shallowRef(null);
     private readonly _operation: ShallowRef<OwnedLease | null> = shallowRef(null);
 
@@ -130,7 +261,7 @@ export class ConnectionManager {
         if (this.held.value) {
             return null;
         }
-        const lease = new OwnedLease(owner, "session", (ended) => {
+        const lease = new OwnedLease(owner, "session", this.host, (ended) => {
             if (this._session.value === ended) {
                 this._session.value = null;
             }
@@ -154,7 +285,7 @@ export class ConnectionManager {
         if (parent ? parent !== session : session !== null) {
             return null;
         }
-        const lease = new OwnedLease(owner, "operation", (ended) => {
+        const lease = new OwnedLease(owner, "operation", this.host, (ended) => {
             session?.children.delete(ended);
             if (this._operation.value === ended) {
                 this._operation.value = null;
@@ -187,6 +318,14 @@ export class ConnectionManager {
         } finally {
             lease.release();
         }
+    }
+
+    /**
+     * Closes the link at once, whoever holds it. Only for a page unload: the app ends, so no owner
+     * continues. Every other close goes through a lease.
+     */
+    forceClose(): void {
+        link().forceClose();
     }
 
     /** Ends the session lease and its child lease. The connection state calls it when the session ends. */

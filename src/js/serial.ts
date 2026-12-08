@@ -28,6 +28,7 @@ import {
     type TransportCapabilities,
 } from "./protocols/SerialTransport";
 import { createSerialTransports, type TransportSlot } from "./platform";
+import { registerLeaseLink } from "./connection_manager";
 import {
     connectionPath,
     describeAddress,
@@ -423,8 +424,8 @@ class Serial extends EventTarget {
 
     /**
      * Hands the native port for a serial address to a tool that drives it itself (esptool-js),
-     * closing the transport's own connection to it first. Interim: the connection manager's raw
-     * mode replaces this (#5889 task 9).
+     * closing the transport's own connection to it first. Call it through a lease
+     * (lease.takeNativePort(), the raw mode of the connection manager).
      * @param address - a listed serial device or a manual serial path
      * @returns the native port, or undefined when the address has none on this platform
      */
@@ -439,6 +440,18 @@ class Serial extends EventTarget {
             await protocol.waitForClose();
         }
         return nativePort;
+    }
+
+    /**
+     * Sends a "connect" event with false, as a failed open does: an owner that waits for that
+     * event sees the failure. The connection manager calls it for a connect that it refuses. The
+     * event does not name the owner, so every "connect" listener gets it, as for the other
+     * refusals in connect().
+     * @param reason - logged
+     */
+    refuseConnect(reason: string): void {
+        console.warn(`${this.logHead} ${reason}`);
+        this.dispatchEvent(new CustomEvent("connect", { detail: false }));
     }
 
     /**
@@ -603,3 +616,6 @@ class Serial extends EventTarget {
 
 // Export a singleton instance
 export const serial = new Serial();
+
+// The leases of the connection manager open and close the link through the facade.
+registerLeaseLink(serial);

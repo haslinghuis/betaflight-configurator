@@ -459,6 +459,33 @@ describe("serial.connect and takeNativePort — opened with the address's path",
         expect(steps).toEqual(["disconnect", "waitForClose"]);
     });
 
+    it("is the link that the leases of the connection manager open", async () => {
+        const serialSlot = transportIn("serial");
+        // The same module instances as the facade (usePlatform resets the modules).
+        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const lease = getConnectionManager().acquireOperation("flash")!;
+
+        await lease.connect({ type: "serial", id: "/dev/ttyACM0" }, { baudRate: 115200 });
+
+        expect(serialSlot.connect).toHaveBeenCalledWith("/dev/ttyACM0", { baudRate: 115200 });
+        lease.release();
+    });
+
+    it("reports a connect that a lease refuses as a failed open", async () => {
+        const serialSlot = transportIn("serial");
+        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const lease = getConnectionManager().acquireOperation("flash")!;
+        lease.release();
+        const onConnect = vi.fn();
+        serial.addEventListener("connect", onConnect);
+
+        await expect(lease.connect({ type: "serial", id: "/dev/ttyACM0" })).resolves.toBe(false);
+
+        expect(serialSlot.connect).not.toHaveBeenCalled();
+        expect(onConnect).toHaveBeenCalledWith(expect.objectContaining({ detail: false }));
+        serial.removeEventListener("connect", onConnect);
+    });
+
     it("hands over nothing, and closes nothing, for an address without a native port", async () => {
         const serialSlot = transportIn("serial");
         const disconnect = vi.fn(async () => true);

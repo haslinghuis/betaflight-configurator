@@ -19,12 +19,15 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     ConnectionManager,
     __resetConnectionManagerForTests,
     getConnectionManager,
+    registerLeaseLink,
+    type LeaseLink,
 } from "../../src/js/connection_manager";
+import type { ConnectableAddress } from "../../src/js/device_address";
 import { State, __resetConnectionStateForTests, getConnectionState } from "../../src/js/connection_state";
 
 describe("ConnectionManager — who may take a lease", () => {
@@ -166,6 +169,109 @@ describe("ConnectionManager.endSessionOperation", () => {
 
         expect(flash.released).toBe(false);
         expect(manager.busy.value).toBe(true);
+    });
+});
+
+describe("the link calls of a lease", () => {
+    const address: ConnectableAddress = { type: "serial", id: "serial_1" };
+    const nativePort = { readable: null };
+    let manager: ConnectionManager;
+    let link: { [K in keyof LeaseLink]: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+        manager = new ConnectionManager();
+        link = {
+            connect: vi.fn(async () => true),
+            disconnect: vi.fn(async () => true),
+            cancelPendingOpen: vi.fn(),
+            forceClose: vi.fn(),
+            takeNativePort: vi.fn(async () => nativePort),
+            refuseConnect: vi.fn(),
+        };
+        registerLeaseLink(link as unknown as LeaseLink);
+    });
+
+    afterEach(() => {
+        registerLeaseLink(null);
+    });
+
+    it("opens and closes the link while the lease is held", async () => {
+        const lease = manager.acquireOperation("flash")!;
+        const callback = vi.fn();
+
+        expect(await lease.connect(address, { baudRate: 115200 }, callback)).toBe(true);
+        expect(link.connect).toHaveBeenCalledWith(address, { baudRate: 115200 }, callback);
+        expect(await lease.disconnect(callback)).toBe(true);
+        expect(link.disconnect).toHaveBeenCalledWith(callback);
+        lease.cancelPendingOpen();
+        expect(link.cancelPendingOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a connect after the lease ended, and reports it as a failed open", async () => {
+        const lease = manager.acquireSession("backend")!;
+        lease.release();
+        const callback = vi.fn();
+
+        expect(await lease.connect(address, undefined, callback)).toBe(false);
+
+        expect(link.connect).not.toHaveBeenCalled();
+        // The owners that wait for the "connect" event see the failure.
+        expect(link.refuseConnect).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith(false);
+    });
+
+    it("closes the link after the lease ended while no other lease is held", async () => {
+        const lease = manager.acquireSession("backend")!;
+        lease.release();
+
+        expect(await lease.disconnect()).toBe(true);
+        lease.cancelPendingOpen();
+
+        expect(link.disconnect).toHaveBeenCalledTimes(1);
+        expect(link.cancelPendingOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not close the link of a later owner", async () => {
+        const probe = manager.acquireOperation("AutoDetect")!;
+        probe.release();
+        manager.acquireOperation("flash");
+        const callback = vi.fn();
+
+        expect(await probe.disconnect(callback)).toBe(false);
+        probe.cancelPendingOpen();
+
+        expect(link.disconnect).not.toHaveBeenCalled();
+        expect(link.cancelPendingOpen).not.toHaveBeenCalled();
+        // The caller still gets its callback, so its flow ends.
+        expect(callback).toHaveBeenCalledWith(false);
+    });
+
+    it("hands the native port only to a held operation lease (raw mode)", async () => {
+        const session = manager.acquireSession("backend")!;
+        expect(await session.takeNativePort(address)).toBeUndefined();
+        session.release();
+
+        const flash = manager.acquireOperation("flash")!;
+        expect(await flash.takeNativePort(address)).toBe(nativePort);
+        flash.release();
+        expect(await flash.takeNativePort(address)).toBeUndefined();
+
+        expect(link.takeNativePort).toHaveBeenCalledTimes(1);
+    });
+
+    it("force-closes the link without a lease, for the page unload", () => {
+        manager.acquireOperation("flash");
+
+        manager.forceClose();
+
+        expect(link.forceClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("throws when no link is registered", async () => {
+        registerLeaseLink(null);
+        const lease = manager.acquireOperation("flash")!;
+
+        await expect(lease.connect(address)).rejects.toThrow(/no link is registered/);
     });
 });
 

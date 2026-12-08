@@ -25,6 +25,7 @@ import MspHelper from "../msp/MSPHelper";
 import MSP from "../msp";
 import MSPCodes from "../msp/MSPCodes";
 import { serial } from "../serial";
+import type { Lease } from "../connection_manager";
 import { isConnectable } from "../device_address";
 import { MIN_FC_VERSION_FOR_MSP_CLI, isMspCliSupported } from "../../composables/useMspCliSession";
 import semver from "semver";
@@ -59,6 +60,8 @@ class AutoRestore {
     readonly boundHandleDisconnect = this.handleDisconnect.bind(this);
     readonly boundHandleSerialReceive = this.handleSerialReceive.bind(this);
     private _callback: AutoRestoreCallback | null = null;
+    /** The lease of the restore. The restore opens and closes the link through it. */
+    private _lease: Lease | null = null;
     private _mspHelper: MspHelper | null = null;
     private _cliLines: string[] | null = null;
     // Count of CLI lines that returned an error (rejected/###ERROR) during restore.
@@ -277,9 +280,9 @@ class AutoRestore {
         this._callback = null;
         this._saving = false;
 
-        // serial.disconnect() is async; _cleanup is not, so handle any rejection with
+        // The disconnect is async; _cleanup is not, so handle any rejection with
         // .catch() rather than a (useless) synchronous try/catch.
-        serial.disconnect().catch((error) => {
+        this._lease?.disconnect().catch((error) => {
             console.error("AutoRestore: disconnect error:", error);
         });
 
@@ -296,13 +299,20 @@ class AutoRestore {
         callback({ success, errors: errorMsg, skipped: this._skipped });
     }
 
-    async execute(cliLines: string[], callback: AutoRestoreCallback) {
+    /**
+     * Restores a backup to the selected device.
+     * @param lease - the lease of the restore: the restore runs under it and does not take its own
+     * @param cliLines - the CLI lines of the backup
+     * @param callback - told the result
+     */
+    async execute(lease: Lease, cliLines: string[], callback: AutoRestoreCallback) {
         if (!this.canAttemptConnection()) {
             callback({ success: false, errors: i18n.getMessage("firmwareFlasherRestoreConnectionFailed") });
             return;
         }
 
         this._cliLines = cliLines;
+        this._lease = lease;
         this._callback = callback;
         this._saving = false;
         this._skipped = 0;
@@ -321,7 +331,7 @@ class AutoRestore {
             serial.addEventListener("connect", this.boundHandleConnect, { once: true });
             serial.addEventListener("disconnect", this.boundHandleDisconnect, { once: true });
 
-            const result = await serial.connect(address, { baudRate: baud });
+            const result = await lease.connect(address, { baudRate: baud });
             if (!result) {
                 this._cleanup(false, i18n.getMessage("firmwareFlasherRestoreConnectionFailed"));
             }

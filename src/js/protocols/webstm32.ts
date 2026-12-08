@@ -109,6 +109,8 @@ class STM32Protocol {
     baud: number | null = null;
     port!: ConnectableAddress;
     serialOptions!: STM32FlashOptions;
+    /** The lease of the flash. Set by connect() before any upload step uses it. */
+    flashLease!: Lease;
     mspOptions?: { no_reboot: boolean; reboot_baud: number; erase_chip: boolean };
     callback: (() => void) | null | undefined = null;
     // Set by connect() before any upload step reads it.
@@ -408,6 +410,15 @@ class STM32Protocol {
         this.callback = callback;
         this.serialOptions = options;
 
+        // The flash opens and closes the link through its lease.
+        const lease = options.lease;
+        if (!lease) {
+            console.error(`${this.logHead} The flash has no lease, so it cannot open the link`);
+            this.handleError();
+            return;
+        }
+        this.flashLease = lease;
+
         // we will crunch the options here since doing it inside initialization routine would be too late
         // The reboot runs over MSP, so without an explicit rate use the one picked for MSP.
         this.mspOptions = {
@@ -433,7 +444,7 @@ class STM32Protocol {
                 return;
             }
             this.prepareSerialPort();
-            void serial.connect(port, { baudRate: this.baud, parityBit: "even", stopBits: "one" });
+            void lease.connect(port, { baudRate: this.baud, parityBit: "even", stopBits: "one" });
         } else {
             this.connectionStore.bootloaderRebootMode = 0; // FIRMWARE
 
@@ -442,6 +453,7 @@ class STM32Protocol {
             serial.addEventListener("disconnect", this._boundHandleDisconnect, { once: true });
 
             this.mspConnector.connect(
+                lease,
                 this.port,
                 this.mspOptions.reboot_baud,
                 this.handleMSPConnect,
@@ -1133,7 +1145,7 @@ class STM32Protocol {
 
                 // close connection
                 if (serial.connectionId) {
-                    void serial.disconnect(() => this.cleanup());
+                    void this.flashLease.disconnect(() => this.cleanup());
                 } else {
                     this.cleanup();
                 }

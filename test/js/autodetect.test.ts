@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LeaseLink } from "../../src/js/connection_manager";
 
 const serial = vi.hoisted(() => {
     // The listeners that AutoDetect registers, so that disconnect() sends the close event as
@@ -41,7 +42,12 @@ const serial = vi.hoisted(() => {
     };
 });
 
-vi.mock("../../src/js/serial", () => ({ serial }));
+vi.mock("../../src/js/serial", async () => {
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../src/js/connection_manager");
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { serial };
+});
 const { gui_log } = vi.hoisted(() => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
@@ -150,7 +156,11 @@ describe("AutoDetect target selection", () => {
 
         await AutoDetect.verifyBoard(() => true);
 
-        expect(serial.connect).toHaveBeenCalledWith({ type: "bluetooth", id: "bluetooth_1" }, expect.anything());
+        expect(serial.connect).toHaveBeenCalledWith(
+            { type: "bluetooth", id: "bluetooth_1" },
+            expect.anything(),
+            undefined,
+        );
     });
 
     it("probes a listed bridge when no serial port is listed", async () => {
@@ -160,13 +170,21 @@ describe("AutoDetect target selection", () => {
 
         await AutoDetect.verifyBoard(() => true);
 
-        expect(serial.connect).toHaveBeenCalledWith({ type: "tcp", id: "tcp://10.0.0.2:5761" }, expect.anything());
+        expect(serial.connect).toHaveBeenCalledWith(
+            { type: "tcp", id: "tcp://10.0.0.2:5761" },
+            expect.anything(),
+            undefined,
+        );
     });
 
     it("probes a manual target when no serial port is listed", async () => {
         await AutoDetect.verifyBoard(() => true);
 
-        expect(serial.connect).toHaveBeenCalledWith({ type: "manual", target: "ws://10.0.0.1:81" }, expect.anything());
+        expect(serial.connect).toHaveBeenCalledWith(
+            { type: "manual", target: "ws://10.0.0.1:81" },
+            expect.anything(),
+            undefined,
+        );
     });
 
     it("does not probe an empty manual target", async () => {

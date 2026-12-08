@@ -1,22 +1,34 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LeaseLink } from "../../src/js/connection_manager";
 
 const messages: string[] = [];
 
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (k: string) => k } }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
-vi.mock("../../src/js/serial", () => ({
-    serial: {
+vi.mock("../../src/js/serial", async () => {
+    const serial = {
         connect: vi.fn(),
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
         capabilitiesOf: vi.fn(() => ({ serialOptions: true })),
-    },
-}));
+    };
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../src/js/connection_manager");
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { serial };
+});
 
 import STM32 from "../../src/js/protocols/webstm32";
 import { serial } from "../../src/js/serial";
 import { gui_log } from "../../src/js/gui_log";
 import { DEFAULT_BAUDS } from "../../src/stores/devices";
+import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+
+/** A new flash lease: the flash opens and closes the link through it. */
+function flashLease() {
+    __resetConnectionManagerForTests();
+    return getConnectionManager().acquireOperation("firmware_flasher")!;
+}
 
 const hex = { data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }], bytes_total: 4 };
 
@@ -55,9 +67,9 @@ describe("webstm32 honours the flashing options", () => {
     it("opens the bootloader port directly when the reboot sequence is skipped", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: true, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { lease: flashLease(), no_reboot: true, erase_chip: false });
 
-        expect(serial.connect).toHaveBeenCalledWith(SERIAL_1, expect.objectContaining({ baudRate: 115200 }));
+        expect(serial.connect).toHaveBeenCalledWith(SERIAL_1, expect.objectContaining({ baudRate: 115200 }), undefined);
         expect(mspConnect).not.toHaveBeenCalled();
     });
 
@@ -67,6 +79,7 @@ describe("webstm32 honours the flashing options", () => {
         const flashingMessage = vi.fn();
 
         STM32.connect(SERIAL_1, 115200, hex as never, {
+            lease: flashLease(),
             no_reboot: true,
             erase_chip: false,
             flashingMessage,
@@ -85,6 +98,7 @@ describe("webstm32 honours the flashing options", () => {
         const flashingMessage = vi.fn();
 
         STM32.connect(SERIAL_1, 115200, hex as never, {
+            lease: flashLease(),
             no_reboot: false,
             erase_chip: false,
             flashingMessage,
@@ -97,18 +111,37 @@ describe("webstm32 honours the flashing options", () => {
     it("reboots through MSP otherwise", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: false, reboot_baud: 115200, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, {
+            lease: flashLease(),
+            no_reboot: false,
+            reboot_baud: 115200,
+            erase_chip: false,
+        });
 
         expect(mspConnect).toHaveBeenCalledTimes(1);
         expect(serial.connect).not.toHaveBeenCalled();
     });
 
+    it("does not open the link without a flash lease", () => {
+        __resetConnectionManagerForTests();
+        const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
+        const handleError = vi.spyOn(STM32, "handleError").mockImplementation(() => {});
+
+        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: true, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: false, erase_chip: false });
+
+        expect(serial.connect).not.toHaveBeenCalled();
+        expect(mspConnect).not.toHaveBeenCalled();
+        expect(handleError).toHaveBeenCalledTimes(2);
+    });
+
     it("reboots at the MSP baud rate when no reboot rate is given", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect(SERIAL_1, 57600, hex as never, { no_reboot: false, erase_chip: false });
+        STM32.connect(SERIAL_1, 57600, hex as never, { lease: flashLease(), no_reboot: false, erase_chip: false });
 
         expect(mspConnect).toHaveBeenCalledWith(
+            expect.objectContaining({ owner: "firmware_flasher" }),
             SERIAL_1,
             DEFAULT_BAUDS,
             expect.any(Function),

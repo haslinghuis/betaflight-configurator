@@ -22,6 +22,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import type { ResolvedAddress } from "../../src/js/device_address";
+import type { LeaseLink } from "../../src/js/connection_manager";
 
 // ---------------------------------------------------------------------------
 // serial_backend pulls in a very large import graph (MSP, MSPHelper, FC,
@@ -75,6 +76,7 @@ const {
             disconnect: vi.fn(async () => true),
             cancelPendingOpen: vi.fn(),
             forceClose: vi.fn(),
+            refuseConnect: vi.fn(),
         },
         unmountVueTab: vi.fn(),
         switchTab: vi.fn(),
@@ -111,10 +113,12 @@ vi.mock("../../src/js/cli_panel", () => ({
     showCliPanel: vi.fn(),
 }));
 
-vi.mock("../../src/js/serial", () => ({
-    __esModule: true,
-    serial,
-}));
+vi.mock("../../src/js/serial", async () => {
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../src/js/connection_manager");
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { __esModule: true, serial };
+});
 
 // MSP — send_message is a no-op so onOpen's MSP chain stalls harmlessly
 // (its callback never fires, so nothing past MSP_API_VERSION runs).
@@ -238,7 +242,11 @@ import MSPCodes from "../../src/js/msp/MSPCodes";
 import { useFlightControllerStore } from "../../src/stores/fc";
 import { EventBus } from "../../src/components/eventBus";
 import { __resetConnectionStateForTests, getConnectionState } from "../../src/js/connection_state";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+import {
+    __resetConnectionManagerForTests,
+    getConnectionManager,
+    registerLeaseLink,
+} from "../../src/js/connection_manager";
 
 // As in the real store: connectLock is read-only and reads the connection manager.
 Object.defineProperty(connectionStore, "connectLock", {
@@ -1629,6 +1637,47 @@ describe("serial_backend link ownership", () => {
         serialHandlers.disconnect({ detail: true }); // an unexpected drop
 
         expect(getConnectionManager().held.value).toBe(false);
+    });
+
+    /** Runs a test with a separate link, so that a call that goes past the lease to the facade mock is seen. */
+    function withSeparateLink(test: (link: { [K in keyof LeaseLink]: ReturnType<typeof vi.fn> }) => void) {
+        const link = {
+            connect: vi.fn(async () => true),
+            disconnect: vi.fn(async () => true),
+            cancelPendingOpen: vi.fn(),
+            forceClose: vi.fn(),
+            takeNativePort: vi.fn(),
+            refuseConnect: vi.fn(),
+        };
+        registerLeaseLink(link as unknown as LeaseLink);
+        try {
+            test(link);
+        } finally {
+            registerLeaseLink(serial as unknown as LeaseLink);
+        }
+    }
+
+    it("opens the link through the session lease", () => {
+        withSeparateLink((link) => {
+            connectDisconnect();
+
+            expect(link.connect).toHaveBeenCalledTimes(1);
+            expect(serial.connect).not.toHaveBeenCalled();
+            expect(getConnectionManager().session?.owner).toBe("serial_backend");
+        });
+    });
+
+    it("force-closes the transport at a page unload, also while the flasher holds the link", () => {
+        withSeparateLink((link) => {
+            initializeSerialBackend();
+            getConnectionManager().acquireOperation("firmware_flasher");
+            serial.forceClose.mockClear();
+
+            window.dispatchEvent(new Event("pagehide"));
+
+            expect(link.forceClose).toHaveBeenCalled();
+            expect(serial.forceClose).not.toHaveBeenCalled();
+        });
     });
 
     it("ends the session lease when the connect fails", () => {

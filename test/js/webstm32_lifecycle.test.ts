@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { LeaseLink } from "../../src/js/connection_manager";
 
 const { endFlashing } = vi.hoisted(() => ({
     endFlashing: vi.fn(),
@@ -6,17 +7,21 @@ const { endFlashing } = vi.hoisted(() => ({
 
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (k: string) => k } }));
 vi.mock("../../src/js/connection_state", () => ({ getConnectionState: () => ({ endFlashing }) }));
-vi.mock("../../src/js/serial", () => ({
+vi.mock("../../src/js/serial", async () => {
     // Like serial.js, calls the callback as a plain function once the port has closed.
-    serial: {
+    const serial = {
         connectionId: "serial_1",
         disconnect: vi.fn(async (callback?: (result: boolean) => void) => {
             callback?.(true);
         }),
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
-    },
-}));
+    };
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../src/js/connection_manager");
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { serial };
+});
 
 import STM32 from "../../src/js/protocols/webstm32";
 import { serial } from "../../src/js/serial";
@@ -26,6 +31,11 @@ describe("webstm32 lifecycle", () => {
     it("finishes a flash through the serial disconnect callback", async () => {
         const done = vi.fn();
         STM32.callback = done;
+        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const lease = getConnectionManager().acquireOperation("firmware_flasher")!;
+        // connect() sets both before an upload step runs.
+        STM32.serialOptions = { lease };
+        STM32.flashLease = lease;
         endFlashing.mockClear();
 
         STM32.upload_procedure(99);

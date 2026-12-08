@@ -144,14 +144,32 @@ let sessionLease: Lease | null = null;
 /**
  * Holds the session lease for a connect: the one that the session already holds (a reboot
  * reconnect), or a new one.
- * @returns false when another owner holds a lease
+ * @returns the session lease, or null when another owner holds a lease
  */
-function holdSessionLease(): boolean {
+function holdSessionLease(): Lease | null {
     if (sessionLease && !sessionLease.released) {
-        return true;
+        return sessionLease;
     }
-    sessionLease = getConnectionManager().acquireSession("serial_backend");
-    return sessionLease !== null;
+    const next = getConnectionManager().acquireSession("serial_backend");
+    // Keep the ended lease when the acquire is refused: it still closes the link of the ended
+    // session (a BLE link kept through a reboot) once the other owner has ended.
+    if (next) {
+        sessionLease = next;
+    }
+    return next;
+}
+
+/**
+ * Closes the link of the session through its lease. The session ends its lease before some
+ * closes (the connection state ends it when the link closes); a lease that ended still closes
+ * the link while no other owner holds a lease.
+ */
+function closeSessionLink(): void {
+    if (!sessionLease) {
+        console.warn(`${logHead} Close skipped: no session lease, so the session did not open the link`);
+        return;
+    }
+    void sessionLease.disconnect();
 }
 // Bytes arrived on the link since the current handshake began (reset in onOpen,
 // stamped by read_serial_adapter). The reboot stall watchdog uses it as its progress
@@ -321,7 +339,7 @@ export function initializeSerialBackend() {
         getConnectionState().shutdown();
         stopRebootReconnect();
         closeRebootDialog();
-        serial.forceClose();
+        getConnectionManager().forceClose();
     });
 
     // After the transports are wired up: a manual/network target needs no device enumeration,
@@ -440,7 +458,7 @@ function disconnectForReboot() {
 
 // App-level connection teardown WITHOUT dropping the transport: everything onClosed's
 // paths do (listeners, flags, live-data timer, UI back to landing) except the
-// serial.disconnect(). The GATT session stays open underneath.
+// close of the link (closeSessionLink). The GATT session stays open underneath.
 function resetAppConnectionState() {
     resetConnection();
     teardownConnectionUi();
@@ -464,7 +482,7 @@ function releaseKeptRebootLink() {
     if (serial.connected && !isConnected() && !connectionStore.connectingTo) {
         // Already app-level disconnected — skip the redundant unexpected-disconnect teardown.
         getConnectionState().markIntentionalDisconnect();
-        void serial.disconnect();
+        closeSessionLink();
     }
 }
 
@@ -539,7 +557,8 @@ function beginConnect(address: ConnectableAddress, automatic: boolean) {
         dropTabAfterReconnect();
     }
 
-    if (!holdSessionLease()) {
+    const lease = holdSessionLease();
+    if (!lease) {
         console.log(`${logHead} Connect refused: "${getConnectionManager().operation?.owner}" holds the link`);
         return;
     }
@@ -583,7 +602,7 @@ function beginConnect(address: ConnectableAddress, automatic: boolean) {
         getConnectionState().attemptStarted(automatic);
     }
 
-    void serial.connect(address, { baudRate: DEFAULT_BAUDS }, virtual ? onOpenVirtual : undefined);
+    void lease.connect(address, { baudRate: DEFAULT_BAUDS }, virtual ? onOpenVirtual : undefined);
     console.log("Press Ctrl+I to open CLI panel");
 }
 
@@ -725,7 +744,7 @@ function finishClose() {
         (document.getElementById("dialogResetToCustomDefaults") as HTMLDialogElement | null)?.close();
     }
 
-    void serial.disconnect();
+    closeSessionLink();
 
     if (connectionStore.virtualMode) {
         onClosed(true);
@@ -907,7 +926,7 @@ function abortConnection(messageKey?: string) {
     resetConnection();
     // The transport can still wait for an earlier close before it opens. Cancel that open:
     // otherwise the port opens later with nobody listening, and stays held.
-    serial.cancelPendingOpen();
+    sessionLease?.cancelPendingOpen();
     closeRejectedLink();
 }
 
@@ -926,7 +945,7 @@ function closeRejectedLink() {
     connectionState.setLinkOpen(false);
     // A real close ends a BLE link kept through a reboot, as in onClosed.
     rebootLinkKept = false;
-    void serial.disconnect();
+    closeSessionLink();
 }
 
 // Surface a connection failure to the user with a dismissible dialog, not just a log line
@@ -1451,7 +1470,7 @@ function onClosed(result: unknown) {
 
     resetConnection();
 
-    // onClosed runs for BOTH disconnect paths: intentional (finishClose → serial.disconnect()
+    // onClosed runs for BOTH disconnect paths: intentional (finishClose → closeSessionLink()
     // → protocol "disconnect" event, which fires on a later microtask) and unexpected (unplug /
     // FC reboot / BLE drop). Read-and-reset the guard here — it cannot be cleared in finishClose(),
     // which returns before this microtask runs. Intentional disconnects are already fully torn

@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LeaseLink } from "../../src/js/connection_manager";
 
 // The backup before a flash connects to the selected serial port. The desktop app lists serial
 // ports under their OS path ("/dev/ttyACM0", "COM8"), not Web Serial's "serial_N", so a prefix
@@ -39,14 +40,18 @@ const { handler, serialConnect, guiLog, capabilitiesOf } = vi.hoisted(() => {
 });
 
 vi.mock("../../src/js/device_handler", () => ({ default: handler }));
-vi.mock("../../src/js/serial", () => ({
-    serial: {
+vi.mock("../../src/js/serial", async () => {
+    const serial = {
         connect: serialConnect,
         capabilitiesOf,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
-    },
-}));
+    };
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../src/js/connection_manager");
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { serial };
+});
 vi.mock("../../src/js/gui_log", () => ({ gui_log: guiLog }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/FileSystem", () => ({ default: {} }));
@@ -54,6 +59,13 @@ vi.mock("../../src/js/FileSystem", () => ({ default: {} }));
 import { createPinia, setActivePinia } from "pinia";
 import { useDevicesStore } from "../../src/stores/devices";
 import AutoBackup from "../../src/js/utils/AutoBackup";
+import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+
+/** A new flash lease: the backup runs under it. */
+function flashLease() {
+    __resetConnectionManagerForTests();
+    return getConnectionManager().acquireOperation("firmware_flasher")!;
+}
 
 describe("AutoBackup.execute port routing", () => {
     beforeEach(() => {
@@ -66,9 +78,9 @@ describe("AutoBackup.execute port routing", () => {
         useDevicesStore().select({ type: "serial", id: port });
         const callback = vi.fn();
 
-        AutoBackup.execute(callback);
+        AutoBackup.execute(flashLease(), callback);
 
-        expect(serialConnect).toHaveBeenCalledWith({ type: "serial", id: port }, { baudRate: 115200 });
+        expect(serialConnect).toHaveBeenCalledWith({ type: "serial", id: port }, { baudRate: 115200 }, undefined);
         expect(callback).not.toHaveBeenCalled();
     });
 
@@ -77,7 +89,7 @@ describe("AutoBackup.execute port routing", () => {
         useDevicesStore().select({ type: "serial", id: "capacitor-usb-1" });
         const callback = vi.fn();
 
-        AutoBackup.execute(callback);
+        AutoBackup.execute(flashLease(), callback);
 
         expect(capabilitiesOf).toHaveBeenCalledWith({ type: "serial", id: "capacitor-usb-1" });
         expect(serialConnect).not.toHaveBeenCalled();
@@ -93,7 +105,7 @@ describe("AutoBackup.execute port routing", () => {
         useDevicesStore().select(address);
         const callback = vi.fn();
 
-        AutoBackup.execute(callback);
+        AutoBackup.execute(flashLease(), callback);
 
         expect(serialConnect).not.toHaveBeenCalled();
         expect(guiLog).toHaveBeenCalledWith("firmwareFlasherNoValidPort");

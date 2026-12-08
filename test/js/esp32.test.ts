@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LeaseLink } from "../../src/js/connection_manager";
 
 const { platform, protocol, loader, transport, esptool } = vi.hoisted(() => {
     const loader = {
@@ -55,8 +56,8 @@ vi.mock("../../src/js/localization", () => ({
     },
 }));
 // The facade's own handover is tested in serial.test.ts; here it stands in for one transport.
-vi.mock("../../src/js/serial", () => ({
-    serial: {
+vi.mock("../../src/js/serial", async () => {
+    const serial = {
         takeNativePort: vi.fn(async (address: { id: string }) => {
             const port = protocol.getNativePort(address.id);
             if (port && protocol.connected) {
@@ -65,23 +66,35 @@ vi.mock("../../src/js/serial", () => ({
             return port;
         }),
         capabilitiesOf: vi.fn(() => ({ nativePort: platform.nativePort })),
-    },
-}));
+    };
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../src/js/connection_manager");
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { serial };
+});
 vi.mock("esptool-js", () => esptool);
 
 const { default: ESP32 } = await import("../../src/js/protocols/esp32");
+const { __resetConnectionManagerForTests, getConnectionManager } = await import("../../src/js/connection_manager");
+
+/** A new flash lease: the native port is taken through it. */
+function flashLease() {
+    __resetConnectionManagerForTests();
+    return getConnectionManager().acquireOperation("firmware_flasher");
+}
 
 const TYPES = { NEUTRAL: "neutral", VALID: "valid", INVALID: "invalid", ACTION: "action", FLASHING: "flashing" };
 const IMAGE = new Uint8Array([0xe9, 1, 2, 3]);
 const nativePort = { readable: null };
 
-function flash(image = IMAGE) {
+function flash(image = IMAGE, lease = flashLease()) {
     const flashingMessage = vi.fn();
     const flashProgress = vi.fn();
     const result = ESP32.connect({ type: "serial", id: "serial_0" }, 460800, image, {
         flashingMessage,
         flashProgress,
         flashMessageTypes: TYPES,
+        lease,
     });
     return { result, flashingMessage, flashProgress };
 }
@@ -128,6 +141,16 @@ describe("ESP32 flashing preconditions", () => {
 
         expect(result).toBe(false);
         expect(protocol.getNativePort).not.toHaveBeenCalled();
+    });
+
+    it("does not take the native port without a held flash lease", async () => {
+        const lease = flashLease();
+        lease?.release();
+        const { result, flashingMessage } = flash(IMAGE, lease);
+
+        expect(await result).toBe(false);
+        expect(protocol.getNativePort).not.toHaveBeenCalled();
+        expect(flashingMessage).toHaveBeenCalledWith("firmwareFlasherEsp32NoPort", "invalid");
     });
 
     it("refuses a path with no native port", async () => {

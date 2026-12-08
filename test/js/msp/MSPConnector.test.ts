@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LeaseLink } from "../../../src/js/connection_manager";
 
 const { serialMock } = vi.hoisted(() => ({
     serialMock: {
@@ -29,13 +30,19 @@ const { serialMock } = vi.hoisted(() => ({
         disconnect: vi.fn(),
     },
 }));
-vi.mock("../../../src/js/serial", () => ({ serial: serialMock }));
+vi.mock("../../../src/js/serial", async () => {
+    // The facade registers itself as the link of the leases; this mock does it in its place.
+    const { registerLeaseLink } = await import("../../../src/js/connection_manager");
+    registerLeaseLink(serialMock as unknown as LeaseLink);
+    return { serial: serialMock };
+});
 // Listener bookkeeping only; stubbing these also keeps the flasher import cycle out of the test.
 vi.mock("../../../src/js/msp/MSPHelper", () => ({ default: vi.fn() }));
 vi.mock("../../../src/js/timers", () => ({ addTimeout: vi.fn(), removeTimeout: vi.fn() }));
 vi.mock("../../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 
 import MSPConnectorImpl from "../../../src/js/msp/MSPConnector";
+import { __resetConnectionManagerForTests, getConnectionManager } from "../../../src/js/connection_manager";
 
 /** The listener registered for an event in the most recent connect(). */
 function added(type: string) {
@@ -48,13 +55,15 @@ describe("MSPConnector listeners", () => {
     });
 
     it("removes the very connect/disconnect handlers it added, so a stale one cannot pile up", () => {
+        __resetConnectionManagerForTests();
+        const lease = getConnectionManager().acquireOperation("firmware_flasher")!;
         const connector = new MSPConnectorImpl();
-        connector.connect({ type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
+        connector.connect(lease, { type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
         const onConnect = added("connect");
         const onDisconnect = added("disconnect");
 
         // A second attempt (the first never fired `connect`) must clear the first's handlers.
-        connector.connect({ type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
+        connector.connect(lease, { type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
 
         expect(serialMock.removeEventListener).toHaveBeenCalledWith("connect", onConnect);
         expect(serialMock.removeEventListener).toHaveBeenCalledWith("disconnect", onDisconnect);

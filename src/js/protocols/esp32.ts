@@ -35,6 +35,7 @@ import { i18n } from "../localization";
 import { serial } from "../serial";
 import { describeAddress, isConnectable, type ResolvedAddress } from "../device_address";
 import type { ESPLoader, Transport } from "esptool-js";
+import type { Lease } from "../connection_manager";
 
 type FlashMessageType = "NEUTRAL" | "VALID" | "INVALID" | "ACTION" | "FLASHING";
 
@@ -43,6 +44,8 @@ export interface Esp32FlashOptions {
     flashingMessage?(message: string | null, type?: string): unknown;
     flashProgress?(progress: number): unknown;
     flashMessageTypes?: Partial<Record<FlashMessageType, string>>;
+    /** The lease of the flash. The native port is taken through it (raw mode). */
+    lease?: Lease | null;
 }
 
 const logHead = "[ESP32]";
@@ -65,7 +68,7 @@ class ESP32Protocol {
         image: Uint8Array,
         options: Esp32FlashOptions = {},
     ): Promise<boolean> {
-        const { flashingMessage, flashProgress, flashMessageTypes: TYPES } = options;
+        const { flashingMessage, flashProgress, flashMessageTypes: TYPES, lease } = options;
 
         const message = (key: string, type: string | undefined, ...args: string[]) =>
             flashingMessage?.(args.length ? i18n.getMessage(key, args) : i18n.getMessage(key), type);
@@ -84,8 +87,9 @@ class ESP32Protocol {
         }
 
         // esptool-js owns the port (open/close, readable/writable, signals) for the duration of
-        // flashing, so the facade closes its own connection to it while handing it over.
-        const nativePort = isConnectable(address) ? await serial.takeNativePort(address) : undefined;
+        // flashing, so the facade closes its own connection to it while handing it over. Only a held
+        // flash lease can take the port.
+        const nativePort = lease && isConnectable(address) ? await lease.takeNativePort(address) : undefined;
         if (!nativePort) {
             console.error(`${logHead} No native serial port for:`, describeAddress(address));
             message("firmwareFlasherEsp32NoPort", TYPES?.INVALID);

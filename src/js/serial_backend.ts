@@ -689,7 +689,7 @@ function teardownConnectionUi() {
     const navigationStore = useNavigationStore();
     connectionStore.connectedTo = null;
     navigationStore.allowedTabs = [...DEFAULT_ALLOWED_TABS_WHEN_DISCONNECTED];
-    // Release the transitional lock (OSD save / flashing; #5889 task 9 steps 2 and 3 replace it).
+    // Release the transitional lock (OSD save; #5889 task 9 step 3 replaces it).
     // The disconnect invalidates that operation, and switchTab is silently rejected while the
     // lock is held, which would leave a blank content area after unmountVueTab(). This ends only
     // that lock, never the lease of another owner.

@@ -57,10 +57,6 @@ function canSwitchTab(requiresConnection: boolean): boolean {
         gui_log(i18n.getMessage("tabSwitchWaitForOperation"));
         return false;
     }
-    if (connectionStore.flashingInProgress) {
-        gui_log(i18n.getMessage("tabSwitchWaitForOperation"));
-        return false;
-    }
     return true;
 }
 

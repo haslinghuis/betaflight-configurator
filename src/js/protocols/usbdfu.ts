@@ -44,7 +44,7 @@ import NotificationManager from "../utils/notifications";
 import { get as getConfig } from "../ConfigStorage";
 import { getOS } from "../utils/checkCompatibility";
 import WebUsbDfuTransport from "./WebUsbDfuTransport";
-import { useConnectionStore } from "../../stores/connection";
+import type { Lease } from "../connection_manager";
 import type { ParsedHex } from "../workers/hex_parser";
 import type { UsbInterfaceDescriptor } from "./UsbDfuDescriptors";
 
@@ -209,12 +209,14 @@ export interface DfuConnectOptions {
     flashProgress?(progress: number): unknown;
     flashMessageTypes?: Partial<Record<FlashMessageType, string>>;
     resetFlashingState?(): void;
+    /** The operation lease of the flash or of the DFU exit. The DFU protocol releases it when it ends. */
+    lease?: Lease | null;
 }
 
 /** connect()'s options, normalised. */
 interface DfuFlashOptions extends Pick<
     DfuConnectOptions,
-    "flashingMessage" | "flashProgress" | "flashMessageTypes" | "resetFlashingState"
+    "flashingMessage" | "flashProgress" | "flashMessageTypes" | "resetFlashingState" | "lease"
 > {
     erase_chip: boolean;
     exitDfu: boolean;
@@ -358,11 +360,14 @@ export class UsbDfuProtocol extends EventTarget {
         options?: DfuConnectOptions,
         callback?: () => void,
     ): Promise<void> {
-        const connectionStore = useConnectionStore();
         if (this._connecting) {
             console.warn(`${this.logHead} Connect already in progress, ignoring duplicate call`);
-            // Release the caller's flasher UI, which entered flashingInProgress for this request. The
-            // session in progress keeps its own options, so this doesn't touch it.
+            // This request ends here. End its lease, unless it is the lease of the session in
+            // progress (the same flash asked twice). The session in progress keeps its own
+            // options and its lease.
+            if (options?.lease && options.lease !== this.options?.lease) {
+                options.lease.release();
+            }
             options?.resetFlashingState?.();
             return;
         }
@@ -379,6 +384,7 @@ export class UsbDfuProtocol extends EventTarget {
             flashProgress: options?.flashProgress,
             flashMessageTypes: options?.flashMessageTypes,
             resetFlashingState: options?.resetFlashingState,
+            lease: options?.lease,
         };
 
         if (options?.exitDfu) {
@@ -416,7 +422,7 @@ export class UsbDfuProtocol extends EventTarget {
             console.error(`${this.logHead} Device not found: ${devicePath}`);
             this.reportOpenFailure();
             this._connecting = false;
-            connectionStore.connectLock = false;
+            this.options?.lease?.release();
             this.options?.resetFlashingState?.();
             this.callback?.();
             return;
@@ -1659,11 +1665,11 @@ export class UsbDfuProtocol extends EventTarget {
     }
 
     cleanup(succeeded = false): void {
-        const connectionStore = useConnectionStore();
         this._connecting = false;
         this.releaseInterface(0);
 
-        connectionStore.connectLock = false;
+        // The DFU flash ends here.
+        this.options?.lease?.release();
 
         if (!succeeded) {
             this.options?.resetFlashingState?.();

@@ -84,15 +84,16 @@ afterEach(async () => {
 });
 
 describe("AutoDetect.verifyBoard", () => {
-    it("does not take the link when a flash started while the target list loaded", async () => {
-        const { useConnectionStore } = await import("../../src/stores/connection");
-        useConnectionStore().flashingInProgress = true;
+    it("does not take the link while a flash holds its lease", async () => {
+        // The flash takes its lease at the Flash click, also while the probe loads its targets.
+        const flash = getConnectionManager().acquireOperation("firmware_flasher");
 
         await AutoDetect.verifyBoard(() => true);
 
         expect(serial.connect).not.toHaveBeenCalled();
-        expect(getConnectionManager().held.value).toBe(false);
+        expect(getConnectionManager().operation).toBe(flash);
         expect(gui_log).toHaveBeenCalledWith("serialPortOpenFail");
+        flash?.release();
     });
 
     it("keeps a connection whose transport reports success only through the connect event", async () => {

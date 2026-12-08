@@ -32,7 +32,6 @@ import { describeAddress, isConnectable, isListedAddress, type ConnectableAddres
 import BuildApi from "../BuildApi";
 import { useFlightControllerStore } from "../../stores/fc";
 import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
-import { useConnectionStore } from "../../stores/connection";
 
 /**
  *
@@ -149,15 +148,6 @@ class AutoDetect {
 
         const targetsLoaded = await this.loadTargetsIfNeeded();
         if (!targetsLoaded) {
-            return;
-        }
-
-        // A flash can start while the target list loads. The flash owns the link from its start,
-        // also while it waits for the backup prompt, before it takes the lock. The probe must not
-        // take the link then.
-        if (useConnectionStore().flashingInProgress) {
-            console.warn("Board probe refused: a flash is in progress");
-            gui_log(i18n.getMessage("serialPortOpenFail"));
             return;
         }
 

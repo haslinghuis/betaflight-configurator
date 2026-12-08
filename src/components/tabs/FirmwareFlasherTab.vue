@@ -142,7 +142,18 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, ref, onMounted, onBeforeUnmount, inject, nextTick, provide } from "vue";
+import {
+    computed,
+    defineComponent,
+    reactive,
+    ref,
+    shallowRef,
+    onMounted,
+    onBeforeUnmount,
+    inject,
+    nextTick,
+    provide,
+} from "vue";
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "../elements/WikiButton.vue";
 import { i18n } from "../../js/localization";
@@ -156,7 +167,7 @@ import BuildApi from "../../js/BuildApi";
 import { hasCustomDefaultsArea } from "../../js/ConfigInserter";
 import { getTracking } from "../../js/Analytics";
 import DeviceHandler from "../../js/device_handler";
-import { getDfuProtocol, getPlatformOptions } from "../../js/platform";
+import { getPlatformOptions } from "../../js/platform";
 import { useDevicesStore } from "../../stores/devices";
 import { gui_log } from "../../js/gui_log";
 import semver from "semver";
@@ -186,6 +197,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import SubtabNav from "../elements/SubtabNav.vue";
 import { applyExpertMode } from "../../js/utils/applyExpertMode";
 import { useConnectionStore } from "../../stores/connection";
+import { getConnectionManager, type Lease } from "../../js/connection_manager";
 import { useNavigationStore } from "../../stores/navigation";
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -216,8 +228,38 @@ export default defineComponent({
         const dialog = useDialog();
         const fcStore = useFlightControllerStore();
 
+        // A flash holds one operation lease from the Flash click until it ends, also across the
+        // backup, the unstable firmware dialog, the reboot to the bootloader and the DFU flash.
+        // The part of the flash that reaches its end releases it; the tab ends it where the flash
+        // ends in the tab (a cancel, a refused start) and when the tab unmounts.
+        const flashLease = shallowRef<Lease | null>(null);
+        const flashing = computed(() => getConnectionManager().holdsOperation(flashLease.value));
+
+        /** Takes the flash lease. False (and a log) when another operation holds the link. */
+        const beginFlash = (): boolean => {
+            const lease = getConnectionManager().acquireOperation("firmware_flasher");
+            if (!lease) {
+                console.warn(
+                    `${logHead} Flash refused: "${getConnectionManager().operation?.owner ?? "session"}" holds the link`,
+                );
+                gui_log(i18n.getMessage("tabSwitchWaitForOperation"));
+                return false;
+            }
+            flashLease.value = lease;
+            return true;
+        };
+
+        /** Ends the flash lease of this tab. Calling it again does nothing. */
+        const endFlash = () => {
+            flashLease.value?.release();
+            flashLease.value = null;
+        };
+
+        // The lease of a restore of the backup after a flash.
+        let restoreLease: Lease | null = null;
+
         // Reactive state, provided to the sub-tabs below
-        const state = createFlasherState();
+        const state = createFlasherState(flashing);
         provide(FLASHER_STATE, state);
 
         // Sponsor component ref
@@ -317,8 +359,8 @@ export default defineComponent({
             }
 
             // Capture terminal flash results for persistence (VALID = success, INVALID = failure)
-            // Must check flashProgressValue because flashProgress(100) clears flashingInProgress
-            // before the final flashingMessage call arrives.
+            // Must check flashProgressValue too: the flash lease (flashingInProgress) can end
+            // before the final message arrives.
             if (
                 (state.flashingInProgress || state.flashProgressValue > 0) &&
                 (type === FLASH_MESSAGE_TYPES.VALID || type === FLASH_MESSAGE_TYPES.INVALID)
@@ -334,16 +376,10 @@ export default defineComponent({
                 return;
             }
             state.flashProgressValue = Math.max(0, Math.min(100, n));
-            if (n >= 100) {
-                state.flashingInProgress = false;
-                connectionStore.flashingInProgress = false;
-            }
         };
 
         const resetFlashingState = () => {
             state.flashProgressValue = 0;
-            state.flashingInProgress = false;
-            connectionStore.flashingInProgress = false;
             enableFlashButton(
                 !!firmwareFlashing.getParsedHex() ||
                     !!firmwareFlashing.getUf2Binary() ||
@@ -1021,6 +1057,7 @@ export default defineComponent({
                 updateDfuExitButtonState,
                 initiateFlashing,
                 startFlashing,
+                beginFlash,
             });
 
             EventBus.$on("device-handler:auto-select-usb-device", detectedUsbDevice);
@@ -1066,6 +1103,16 @@ export default defineComponent({
         onBeforeUnmount(() => {
             teardownEventBusListeners();
 
+            // Backstop: a flash or a restore that has not ended must not keep the link after the
+            // tab is gone, or every tab change and connect stays blocked until a reload.
+            if (flashing.value || restoreLease) {
+                console.warn(`${logHead} Tab closed while a flash or a restore holds the link: ending it`);
+                connectionStore.bootloaderRebootMode = 0;
+            }
+            endFlash();
+            restoreLease?.release();
+            restoreLease = null;
+
             if (dfuMonitorInterval) {
                 clearInterval(dfuMonitorInterval);
                 dfuMonitorInterval = null;
@@ -1099,11 +1146,10 @@ export default defineComponent({
                 $t("stm32DfuPermissionRequired"),
                 async () => {
                     try {
-                        const device = await getDfuProtocol().requestPermission();
-                        if (!device) {
+                        // A grant continues the flash: addedDevice → detectedUsbDevice → startFlashing.
+                        if (!(await STM32.grantDfuPermission())) {
                             onCancel();
                         }
-                        // handleNewDevice → addedDevice → detectedUsbDevice → startFlashing
                     } catch (e) {
                         console.error(`${logHead} DFU permission request failed:`, e);
                         onCancel();
@@ -1139,6 +1185,7 @@ export default defineComponent({
                 selectedBoard: selectedBoardTarget ?? undefined,
                 localFirmwareLoaded: state.localFirmwareLoaded,
                 showDialogVerifyBoard,
+                lease: flashLease.value,
                 // UI callbacks
                 setFlashOnConnect: (value) => {
                     state.flashOnConnect = value;
@@ -1146,13 +1193,10 @@ export default defineComponent({
             });
         };
 
+        // The backup runs under the flash lease, as a part of the flash.
         const startBackup = async (callback: () => void) => {
-            connectionStore.connectLock = true;
-
             const aborted = function (message: string) {
-                connectionStore.connectLock = false;
-                state.flashingInProgress = false;
-                connectionStore.flashingInProgress = false;
+                endFlash();
                 enableFlashButton(true);
                 enableLoadRemoteFileButton(true);
                 enableLoadFileButton(true);
@@ -1173,7 +1217,6 @@ export default defineComponent({
             };
 
             AutoBackup.execute((result) => {
-                connectionStore.connectLock = false;
                 if (result) {
                     callBackWhenPortAvailable();
                 } else {
@@ -1493,7 +1536,6 @@ export default defineComponent({
         const handleExitDfu = async () => {
             await firmwareFlashing.exitDfu({
                 dfuExitButtonDisabled: state.dfuExitButtonDisabled,
-                connectLock: connectionStore.connectLock,
             });
         };
 
@@ -1501,11 +1543,9 @@ export default defineComponent({
             if (state.flashButtonDisabled || activeFlasherStep.value !== "flash") {
                 return;
             }
-            // Another operation (for example a board probe) holds the link. Do not start, and do
-            // not set the flashing flags below: runFlashWorkflow would refuse the flash, and
-            // nothing would clear them, so every tab change would stay blocked.
-            if (connectionStore.connectLock) {
-                gui_log(i18n.getMessage("tabSwitchWaitForOperation"));
+            // The flash takes its lease now, before the backup prompt and the unstable firmware
+            // dialog. It is refused while another owner (a board probe, a session) holds the link.
+            if (!beginFlash()) {
                 return;
             }
 
@@ -1517,13 +1557,11 @@ export default defineComponent({
             state.lastFlashResultClass = "";
             state.restoreInProgress = false;
             state.restoreCompleted = false;
-            state.flashingInProgress = true;
-            connectionStore.flashingInProgress = true;
             activeFlasherStep.value = "flash";
             await nextTick();
 
             const options = {
-                connectLock: connectionStore.connectLock,
+                lease: flashLease.value,
                 firmwareType: state.firmware_type,
                 filename: state.filename,
                 flashOnConnect: state.flashOnConnect,
@@ -1546,8 +1584,7 @@ export default defineComponent({
             try {
                 await firmwareFlashing.runFlashWorkflow(options);
             } catch (error) {
-                state.flashingInProgress = false;
-                connectionStore.flashingInProgress = false;
+                endFlash();
                 throw error;
             }
         };
@@ -1699,8 +1736,9 @@ export default defineComponent({
             state.dialogUnstableFirmwareAcknowledgementCheckbox = false;
             unstableFirmwareAcknowledgementCallback.value = null;
             unstableFirmwareOpen.value = false;
-            // Flash set the flashing flags before it opened this dialog. The flash does not start,
-            // so clear them, or the flash controls and every tab change stay blocked.
+            // The flash took its lease before it opened this dialog. The flash does not start, so
+            // end the lease, or the flash controls and every tab change stay blocked.
+            endFlash();
             resetFlashingState();
         };
 
@@ -1754,8 +1792,14 @@ export default defineComponent({
                     const hasDefaultsNoSave = fileLines.some((line) => line.trim().toLowerCase() === "defaults nosave");
                     const cliLines = hasDefaultsNoSave ? fileLines : ["defaults nosave", ...fileLines];
 
-                    // Set connect lock to prevent tab switching interference
-                    connectionStore.connectLock = true;
+                    // The restore owns the link until it ends: no tab change, connect or probe.
+                    const lease = getConnectionManager().acquireOperation("backup_restore");
+                    if (!lease) {
+                        gui_log($t("tabSwitchWaitForOperation"));
+                        dialog.openInfo($t("warningTitle"), $t("tabSwitchWaitForOperation"), () => {});
+                        return;
+                    }
+                    restoreLease = lease;
                     state.restoreInProgress = true;
 
                     // Open wait dialog
@@ -1764,7 +1808,10 @@ export default defineComponent({
                     // Execute restore
                     AutoRestore.execute(cliLines, (result) => {
                         dialog.close();
-                        connectionStore.connectLock = false;
+                        lease.release();
+                        if (restoreLease === lease) {
+                            restoreLease = null;
+                        }
                         state.restoreInProgress = false;
 
                         if (result.success) {

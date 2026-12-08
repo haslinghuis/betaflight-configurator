@@ -45,15 +45,13 @@ export const useConnectionStore = defineStore("connection", () => {
     const connectingTo = ref<ConnectionTarget>(null);
     const connectedTo = ref<ConnectionTarget>(null);
 
-    // True while the firmware flasher is writing; it blocks connecting and tab switches.
-    const flashingInProgress = ref(false);
-
     // The MSP_SET_REBOOT mode the STM32 serial flasher sends. Non-zero while a reboot into the
     // bootloader is pending (1 = ROM bootloader, 4 = flash bootloader); 0 reboots to firmware.
     const bootloaderRebootMode = ref(0);
 
-    // The setter is transitional (#5889 task 9): the flasher and the OSD tab still write the lock.
-    // Steps 2 and 3 move them to their own leases, and then connectLock is read-only.
+    // The setter is transitional (#5889 task 9): the OSD tab still writes the lock. Step 3 moves it
+    // to its own lease, and then connectLock is read-only. A flash holds its own operation lease,
+    // so connectLock is true for the whole flash.
     const connectLock = computed<boolean>({
         get: () => getConnectionManager().busy.value,
         set: (val) => getConnectionManager().setLegacyLock(Boolean(val)),
@@ -91,7 +89,6 @@ export const useConnectionStore = defineStore("connection", () => {
         connectingTo,
         connectedTo,
         connectLock,
-        flashingInProgress,
         bootloaderRebootMode,
         connectionValid,
         virtualMode,

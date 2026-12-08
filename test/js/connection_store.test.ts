@@ -64,14 +64,6 @@ describe("store owns connection-target state (folded from GuiControl)", () => {
         expect(store.connectedTo).toEqual({ type: "manual", target: "tcp://10.0.0.1:5761" });
     });
 
-    it("flashingInProgress is store-owned, writable, default false", () => {
-        const store = useConnectionStore();
-        expect(store.flashingInProgress).toBe(false);
-
-        store.flashingInProgress = true;
-        expect(store.flashingInProgress).toBe(true);
-    });
-
     it("clears a target back to null", () => {
         const store = useConnectionStore();
         store.connectedTo = { type: "serial", id: "serial_1" };

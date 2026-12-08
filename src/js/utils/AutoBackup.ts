@@ -131,7 +131,10 @@ class AutoBackup {
         }
     }
 
-    handleConnect(openInfo: Event) {
+    handleConnect(event: Event) {
+        // serial.connect reports the result in the detail of its "connect" event: false when the
+        // port did not open. The event object itself is always set.
+        const openInfo = (event as CustomEvent<unknown>).detail;
         console.log("Connected to serial port:", openInfo);
         if (openInfo) {
             // Ensure we have a fresh start
@@ -145,6 +148,10 @@ class AutoBackup {
             void this.run();
         } else {
             gui_log(i18n.getMessage("serialPortOpenFail"));
+            this.cleanupListeners();
+            // The port did not open, so the backup cannot run. Tell the caller, or the flash that
+            // waits for the backup keeps its lease and every tab change stays blocked.
+            this.callback?.(false);
         }
     }
 

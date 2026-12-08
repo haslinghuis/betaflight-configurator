@@ -58,7 +58,6 @@ const {
             connectLock: false,
             connectedTo: null as ResolvedAddress | null,
             connectingTo: null as ResolvedAddress | null,
-            flashingInProgress: false,
         },
         // serial: capture the connect/disconnect handlers registered by beginConnect.
         serialHandlers,
@@ -256,7 +255,6 @@ function resetMocks() {
     connectionStore.connectLock = false;
     connectionStore.connectedTo = null;
     connectionStore.connectingTo = null;
-    connectionStore.flashingInProgress = false;
     const navigationStore = useNavigationStore();
     navigationStore.pendingTab = null;
     navigationStore.activeTab = "landing";

@@ -50,14 +50,58 @@ describe("webstm32 lifecycle", () => {
     it("drops the pending bootloader reboot when the serial port fails to close", async () => {
         const connectionStore = useConnectionStore();
         const resetFlashingState = vi.fn();
-        STM32.serialOptions = { resetFlashingState };
-        connectionStore.connectLock = true;
+        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        STM32.serialOptions = { resetFlashingState, lease };
         connectionStore.bootloaderRebootMode = 1;
 
         await STM32.handleDisconnect(false);
 
         expect(connectionStore.bootloaderRebootMode).toBe(0);
+        expect(lease?.released).toBe(true);
         expect(connectionStore.connectLock).toBe(false);
         expect(resetFlashingState).toHaveBeenCalledTimes(1);
+    });
+
+    it("ends the flash lease when the serial flash ends", async () => {
+        const { getConnectionManager, __resetConnectionManagerForTests } =
+            await import("../../src/js/connection_manager");
+        __resetConnectionManagerForTests();
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        STM32.serialOptions = { lease };
+        STM32.callback = null;
+
+        STM32.upload_procedure(99);
+        await vi.waitFor(() => expect(lease?.released).toBe(true));
+    });
+
+    it("ends the flash lease when the user rejects a board mismatch", async () => {
+        const { getConnectionManager, __resetConnectionManagerForTests } =
+            await import("../../src/js/connection_manager");
+        __resetConnectionManagerForTests();
+        vi.spyOn(STM32, "reboot").mockImplementation(() => {});
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        STM32.serialOptions = { lease };
+
+        STM32.onAbort();
+
+        expect(lease?.released).toBe(true);
+    });
+
+    it("ends the flash when the serial bootloader port does not open", async () => {
+        const { getConnectionManager, __resetConnectionManagerForTests } =
+            await import("../../src/js/connection_manager");
+        __resetConnectionManagerForTests();
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        const resetFlashingState = vi.fn();
+        STM32.serialOptions = { lease, resetFlashingState };
+        vi.mocked(serial.removeEventListener).mockClear();
+
+        STM32.handleConnect(false);
+
+        expect(lease?.released).toBe(true);
+        expect(resetFlashingState).toHaveBeenCalledTimes(1);
+        // No close comes for a port that did not open: the once listener must not end a later flash.
+        expect(serial.removeEventListener).toHaveBeenCalledWith("disconnect", expect.any(Function));
     });
 });

@@ -40,16 +40,16 @@ vi.mock("../../src/js/device_handler", async () => {
 vi.mock("../../src/js/msp", () => ({ default: { callbacks_cleanup: mspCleanup } }));
 
 import { useConnectionStore } from "../../src/stores/connection";
-import { __resetLockManagerForTests } from "../../src/js/lock_manager";
+import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
 
 beforeEach(() => {
     setActivePinia(createPinia());
-    __resetLockManagerForTests();
+    __resetConnectionManagerForTests();
     mspCleanup.mockClear();
 });
 
 afterEach(() => {
-    __resetLockManagerForTests();
+    __resetConnectionManagerForTests();
 });
 
 describe("store owns connection-target state (folded from GuiControl)", () => {
@@ -82,14 +82,40 @@ describe("store owns connection-target state (folded from GuiControl)", () => {
     });
 });
 
-describe("connectLock delegates to the LockManager", () => {
-    it("reads and writes through", () => {
+describe("connectLock reads the connection manager", () => {
+    it("is true while an operation lease is held", () => {
         const store = useConnectionStore();
         expect(store.connectLock).toBe(false);
+
+        const lease = getConnectionManager().acquireOperation("flash");
+        expect(store.connectLock).toBe(true);
+
+        lease?.release();
+        expect(store.connectLock).toBe(false);
+    });
+
+    it("is false while only the session lease is held", () => {
+        getConnectionManager().acquireSession("session");
+        expect(useConnectionStore().connectLock).toBe(false);
+    });
+
+    // Transitional, until the flasher and the OSD tab take their own leases.
+    it("takes and ends the transitional lock when written", () => {
+        const store = useConnectionStore();
         store.connectLock = true;
         expect(store.connectLock).toBe(true);
         store.connectLock = false;
         expect(store.connectLock).toBe(false);
+    });
+
+    it("does not end the lease of another owner when written false", () => {
+        const store = useConnectionStore();
+        getConnectionManager().acquireOperation("AutoDetect");
+
+        store.connectLock = false;
+
+        expect(store.connectLock).toBe(true);
+        expect(getConnectionManager().operation?.owner).toBe("AutoDetect");
     });
 });
 

@@ -506,12 +506,18 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
             showDialogVerifyBoard,
         } = options;
 
+        // The caller set the flashing flags. When the flash does not start, clear them, or the
+        // flash controls and every tab change stay blocked.
         if (connectionStore.connectLock) {
+            console.warn(`${logHead} Flash refused: another operation holds the link`);
+            resetFlashingState?.();
+            flashingMessage?.($t?.("tabSwitchWaitForOperation"), FLASH_MESSAGE_TYPES?.NEUTRAL);
             return;
         }
 
         const parsedHexData = firmwareState.parsedHex;
         if (!parsedHexData) {
+            resetFlashingState?.();
             flashingMessage?.($t?.("firmwareFlasherFirmwareNotLoaded"), FLASH_MESSAGE_TYPES?.NEUTRAL);
             return;
         }

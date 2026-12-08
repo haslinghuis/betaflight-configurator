@@ -28,6 +28,7 @@ import {
     requireTargetReleases,
     useBoardSelection,
     type BoardSelectionParams,
+    type FirmwareRelease,
 } from "../../src/composables/useBoardSelection";
 
 vi.mock("../../src/js/utils/connection", () => ({ ispConnected: () => true }));
@@ -157,5 +158,57 @@ describe("requireTargetReleases", () => {
         await expect(requireTargetReleases({ loadTargetReleases: vi.fn().mockResolvedValue(list) }, "X")).resolves.toBe(
             list,
         );
+    });
+});
+
+// The selection can change while the releases of a board load: a second board detection, or a
+// quick change by the user. Only the releases of the selected board may be shown.
+const RELEASE_A: FirmwareRelease = { release: "4.4.0", label: "4.4.0", type: "Stable" };
+const RELEASE_B: FirmwareRelease = { release: "4.5.0", label: "4.5.0", type: "Stable" };
+
+describe("useBoardSelection.loadReleases", () => {
+    let scope: EffectScope;
+    let params: BoardSelectionParams;
+    let boardSelection: ReturnType<typeof useBoardSelection>;
+
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        params = makeParams();
+        scope = effectScope();
+        scope.run(() => {
+            boardSelection = useBoardSelection(params);
+        });
+    });
+
+    afterEach(() => {
+        scope.stop();
+        vi.restoreAllMocks();
+    });
+
+    it("shows the releases of the selected board", async () => {
+        vi.mocked(params.buildApi.loadTargetReleases).mockResolvedValue({ releases: [RELEASE_B] });
+        boardSelection.state.selectedBoard = "STM32F405";
+
+        await boardSelection.loadReleases("STM32F405");
+
+        expect(params.populateReleases).toHaveBeenCalledWith({ target: "STM32F405", releases: [RELEASE_B] });
+    });
+
+    it("ignores the releases of a board that is no longer selected when they arrive", async () => {
+        let finishA: (value: { releases: FirmwareRelease[] }) => void = () => {};
+        vi.mocked(params.buildApi.loadTargetReleases).mockReturnValueOnce(
+            new Promise((resolve) => {
+                finishA = resolve;
+            }),
+        );
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        boardSelection.state.selectedBoard = "BOARD_A";
+        const loadA = boardSelection.loadReleases("BOARD_A");
+
+        boardSelection.state.selectedBoard = "BOARD_B"; // a second detection selects another board
+        finishA({ releases: [RELEASE_A] });
+        await loadA;
+
+        expect(params.populateReleases).not.toHaveBeenCalled();
     });
 });

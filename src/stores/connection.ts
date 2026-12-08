@@ -21,7 +21,7 @@
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { getLockManager } from "../js/lock_manager";
+import { getConnectionManager } from "../js/connection_manager";
 import type { ResolvedAddress } from "../js/device_address";
 
 /**
@@ -40,8 +40,8 @@ function clearMspQueue(): Promise<void> {
 
 export const useConnectionStore = defineStore("connection", () => {
     // The store owns the connection-target state (was GUI.connecting_to /
-    // GUI.connected_to). connectLock delegates to the reactive LockManager (single
-    // source of truth); clearMspQueue reaches msp via dynamic import to stay cycle-free.
+    // GUI.connected_to). connectLock reads the connection manager: true while an operation lease
+    // is held; clearMspQueue reaches msp via dynamic import to stay cycle-free.
     const connectingTo = ref<ConnectionTarget>(null);
     const connectedTo = ref<ConnectionTarget>(null);
 
@@ -52,9 +52,11 @@ export const useConnectionStore = defineStore("connection", () => {
     // bootloader is pending (1 = ROM bootloader, 4 = flash bootloader); 0 reboots to firmware.
     const bootloaderRebootMode = ref(0);
 
+    // The setter is transitional (#5889 task 9): the flasher and the OSD tab still write the lock.
+    // Steps 2 and 3 move them to their own leases, and then connectLock is read-only.
     const connectLock = computed<boolean>({
-        get: () => getLockManager().locked,
-        set: (val) => (getLockManager().locked = val),
+        get: () => getConnectionManager().busy.value,
+        set: (val) => getConnectionManager().setLegacyLock(Boolean(val)),
     });
 
     // True once the MSP handshake has finished, the CLI-only fallback has opened, or the

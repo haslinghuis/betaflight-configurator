@@ -56,6 +56,7 @@ import {
     type ResolvedAddress,
 } from "./device_address";
 import { getConnectionState, State as ConnPhase, type RebootTarget } from "./connection_state";
+import { getConnectionManager, type Lease } from "./connection_manager";
 import { EventBus } from "../components/eventBus";
 import { ispConnected } from "./utils/connection";
 import { unmountVueTab } from "./vue_tab_mounter";
@@ -134,6 +135,24 @@ const REBOOT_HANDSHAKE_STALL_MS = 3000;
 // a stalled handshake keeps riding the known-good GATT session instead of dropping it.
 // Cleared on any real transport close.
 let rebootLinkKept = false;
+
+// The session lease of the interactive MSP session (connection_manager.ts). Taken at the first
+// connect; the reconnect after a reboot uses it again. It ends when the session ends (the
+// connection state settles to IDLE, or to FAILED with no reboot window).
+let sessionLease: Lease | null = null;
+
+/**
+ * Holds the session lease for a connect: the one that the session already holds (a reboot
+ * reconnect), or a new one.
+ * @returns false when another owner holds a lease
+ */
+function holdSessionLease(): boolean {
+    if (sessionLease && !sessionLease.released) {
+        return true;
+    }
+    sessionLease = getConnectionManager().acquireSession("serial_backend");
+    return sessionLease !== null;
+}
 // Bytes arrived on the link since the current handshake began (reset in onOpen,
 // stamped by read_serial_adapter). The reboot stall watchdog uses it as its progress
 // signal: a link that produced ANY traffic in the last stall slice is alive and just
@@ -255,6 +274,9 @@ export function initializeSerialBackend() {
 
     EventBus.$on("device-handler:auto-select-serial-device", function () {
         if (
+            // Any lease blocks it: an operation (a flash, a board probe) owns the link, or the
+            // session holds it. During its own reboot the session's reconnect loop reconnects.
+            !getConnectionManager().held.value &&
             !connectionStore.connectedTo &&
             !connectionStore.connectingTo &&
             // The listener must also stay off the CLI tab: a live CLI session is not an MSP
@@ -517,6 +539,11 @@ function beginConnect(address: ConnectableAddress, automatic: boolean) {
         dropTabAfterReconnect();
     }
 
+    if (!holdSessionLease()) {
+        console.log(`${logHead} Connect refused: "${getConnectionManager().operation?.owner}" holds the link`);
+        return;
+    }
+
     console.log(`${logHead} Connecting to: ${describeAddress(address)}`);
     // The address as connected: a later edit of the manual target or virtual version does not
     // change what the connection is labelled as or compared against.
@@ -662,9 +689,10 @@ function teardownConnectionUi() {
     const navigationStore = useNavigationStore();
     connectionStore.connectedTo = null;
     navigationStore.allowedTabs = [...DEFAULT_ALLOWED_TABS_WHEN_DISCONNECTED];
-    // Release any in-progress operation lock (OSD save / flashing). The disconnect
-    // invalidates that operation, and switchTab is silently rejected while the lock is
-    // held — which would otherwise leave a blank content area after unmountVueTab().
+    // Release the transitional lock (OSD save / flashing; #5889 task 9 steps 2 and 3 replace it).
+    // The disconnect invalidates that operation, and switchTab is silently rejected while the
+    // lock is held, which would leave a blank content area after unmountVueTab(). This ends only
+    // that lock, never the lease of another owner.
     connectionStore.connectLock = false;
 
     // allowedTabs (set above) must already include "landing"/"firmware_flasher" before this,
@@ -1737,11 +1765,23 @@ function rebootReconnect() {
             const ourDeviceBack = target?.device
                 ? Boolean(DeviceHandler.findDescribedDevice(target.device))
                 : DeviceHandler.isListedDevice(useDevicesStore().selected);
-            // A tab that owns the port ends the window at once rather than waiting for the
-            // device: holding it open keeps selectActivePort pinned to the serial selection,
-            // which is exactly what stops the flasher from picking up the board.
+            // A tab that owns the port ends the window without waiting for the device (after a
+            // retry that is opening settles, below): holding it open keeps selectActivePort
+            // pinned to the serial selection, which is exactly what stops the flasher from
+            // picking up the board.
             const waitedOut = !mayConnect && (driven || flasherOwnsPort() || ourDeviceBack);
 
+            // A retry that is still opening settles before the window ends: it opens, or its
+            // connectAttempt watchdog (10 s, 20 s for a manual target) ends it. If the window
+            // ended first, the session lease would end while the open runs, and an open that
+            // completes then has no owner (#5889 task 9). This also delays a window that Auto-
+            // Connect off or the flasher tab ends. A retry in its handshake keeps the lease (the
+            // link is open). An open that completes after its watchdog is a separate case: the
+            // transport must close it (serial.cancelPendingOpen).
+            const retryOpening = Boolean(connectionStore.connectingTo) && !state.linkOpen;
+            if (!connectionStore.connectionValid && retryOpening && state.isRebootWindowOpen) {
+                return;
+            }
             if (connectionStore.connectionValid || timedOut || waitedOut) {
                 stopRebootReconnect();
                 // The reboot window has closed (reconnected, timed out, or nothing left to wait

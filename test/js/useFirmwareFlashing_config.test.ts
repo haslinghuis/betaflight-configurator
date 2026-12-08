@@ -113,3 +113,35 @@ describe("useFirmwareFlashing board config insertion", () => {
         expect(dfuConnect).toHaveBeenCalledWith("usb_1", firmware, expect.anything());
     });
 });
+
+describe("useFirmwareFlashing refused start", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        useDevicesStore().select({ type: "usb", id: "usb_1" });
+        dfuConnect.mockReset();
+    });
+
+    it("clears the flashing flags when another operation holds the link", async () => {
+        const { useConnectionStore } = await import("../../src/stores/connection");
+        const connectionStore = useConnectionStore();
+        connectionStore.connectLock = true;
+        const resetFlashingState = vi.fn();
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        flasher(firmwareWithDefaultsArea()).startFlashing({ resetFlashingState });
+
+        expect(resetFlashingState).toHaveBeenCalledTimes(1);
+        expect(dfuConnect).not.toHaveBeenCalled();
+        connectionStore.connectLock = false;
+    });
+
+    it("clears the flashing flags when no firmware is loaded", () => {
+        const flashing = flasher(firmwareWithDefaultsArea());
+        flashing.firmwareState.parsedHex = null;
+        const resetFlashingState = vi.fn();
+
+        flashing.startFlashing({ resetFlashingState });
+
+        expect(resetFlashingState).toHaveBeenCalledTimes(1);
+    });
+});

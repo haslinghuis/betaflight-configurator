@@ -24,6 +24,7 @@ import { EventBus } from "../components/eventBus";
 import { serial, type SerialProtocolName } from "./serial";
 import { getConnectionState } from "./connection_state";
 import { getDfuProtocol, getPlatformOptions } from "./platform";
+import { isFlightControllerUsbDevice } from "./protocols/devices";
 import { isExpertModeEnabled } from "./utils/isExpertModeEnabled";
 import { checkCompatibility, isAndroid } from "./utils/checkCompatibility";
 import { useDevicesStore, type DeviceEntry, type DeviceType } from "../stores/devices";
@@ -63,11 +64,26 @@ const SLOT_TYPES: Partial<Record<SerialProtocolName, DeviceType>> = {
 // The lists the serial facade fills; DFU devices come from the DFU protocol.
 const SERIAL_FACADE_TYPES: readonly DeviceType[] = ["serial", "bluetooth", "tcp"];
 
-// Names of the USB-serial bridges and MCUs a flight controller usually enumerates as.
+// Names a flight controller shows up under where the port carries no USB ids to check, such as
+// a Bluetooth module, which has its own name.
 const DEVICE_FILTER = ["AT32", "CP210", "SPR", "STM"];
 
+// Transports mark a port without USB ids differently: undefined (Tauri), "unknown" (Bluetooth)
+// or 0 (TCP, WebSocket, Capacitor BLE).
+function hasUsbIds(device: PortDevice): boolean {
+    return typeof device.vendorId === "number" && device.vendorId !== 0;
+}
+
+/** Whether a port is recognisably a flight controller: by its USB ids, or by name where it has none. */
+function isRecognisedDevice(device: PortDevice): boolean {
+    if (hasUsbIds(device)) {
+        return isFlightControllerUsbDevice(device.vendorId, device.productId);
+    }
+    return DEVICE_FILTER.some((filter) => device.displayName.includes(filter));
+}
+
 function firstRecognised(type: DeviceType, ports: PortDevice[]): ListedAddress | undefined {
-    const path = ports.find((device) => DEVICE_FILTER.some((filter) => device.displayName.includes(filter)))?.path;
+    const path = ports.find(isRecognisedDevice)?.path;
     return path ? listedAddress(type, path) : undefined;
 }
 

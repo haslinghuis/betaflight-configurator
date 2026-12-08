@@ -22,10 +22,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The unit system is module-scope shared state read from storage on import, so every test gets a fresh module.
+// Flight Plan only follows the app-wide Display units, so the setter comes from useDisplayUnits.
 async function loadUnits() {
     vi.resetModules();
     const module = await import("../../src/composables/useFlightPlanUnits");
-    return module.useFlightPlanUnits();
+    const { setUnitSystem } = (await import("../../src/composables/useDisplayUnits")).useDisplayUnits();
+    return { ...module.useFlightPlanUnits(), setUnitSystem };
 }
 
 async function loadDisplayUnits() {
@@ -111,8 +113,8 @@ describe("useFlightPlanUnits", () => {
         const flightPlan = (await import("../../src/composables/useFlightPlanUnits")).useFlightPlanUnits();
         units.setUnitSystem("metric");
         expect(flightPlan.formatSpeed(10)).toBe("18.5km/h");
-        flightPlan.setUnitSystem("imperial");
-        expect(units.formatTemperature(0)).toBe("32°F");
+        units.setUnitSystem("imperial");
+        expect(flightPlan.formatSpeed(10)).toBe("11.5mph");
     });
 
     it("formats weather and elevation consistently while preserving zero and missing readings", async () => {

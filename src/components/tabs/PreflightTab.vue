@@ -201,29 +201,31 @@
                     :key="idx"
                     class="launch-check-item"
                     :class="chk.cssClass"
+                    :title="$t(chk.label)"
                 >
-                    <UIcon
-                        class="size-4"
-                        :name="
-                            chk.level === 'good'
-                                ? 'i-lucide-circle-check'
-                                : chk.level === 'danger'
-                                  ? 'i-lucide-circle-x'
-                                  : 'i-lucide-circle-alert'
-                        "
-                    />
+                    <UIcon class="size-4" aria-hidden="true" :name="LAUNCH_CHECK_ICONS[chk.level]" />
                     {{ $t(chk.nameKey) }}
+                    <!-- The result, for screen readers; sighted users get the colour, icon and tooltip. -->
+                    <span class="sr-only">: {{ $t(chk.label) }}</span>
                 </span>
             </div>
+            <!-- Every result as visible text, reachable by keyboard with a single tab stop. -->
+            <details v-if="preflight.launchStatus.checks.length > 0" class="launch-check-details">
+                <summary>{{ $t("preflightLaunchCheckDetails") }}</summary>
+                <ul>
+                    <li v-for="(chk, idx) in preflight.launchStatus.checks" :key="idx">
+                        {{ $t(chk.nameKey) }}: <span :class="chk.cssClass">{{ $t(chk.label) }}</span>
+                    </li>
+                </ul>
+            </details>
 
             <!-- Main Content Grid -->
             <div v-if="preflight.location.latitude !== null" class="grid grid-cols-1 md:grid-cols-5 gap-4">
                 <!-- Left Column: Weather -->
                 <div class="flex flex-col gap-4 md:col-span-3">
                     <!-- Current Weather -->
-                    <UiBox :title="$t('preflightCurrentWeather')" type="neutral" collapsible>
+                    <UiBox :title="$t('preflightCurrentWeather')" type="neutral" collapsible icon="i-lucide-cloud-sun">
                         <template #title>
-                            <UIcon name="i-lucide-cloud-sun" class="size-4" />
                             <div v-if="preflight.weather.loading" class="text-primary">
                                 <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
                             </div>
@@ -305,10 +307,8 @@
                         :help="$t('preflightTimelineHelp')"
                         type="neutral"
                         collapsible
+                        icon="i-lucide-clock"
                     >
-                        <template #title>
-                            <UIcon name="i-lucide-clock" class="size-4" />
-                        </template>
                         <fieldset
                             v-if="flightWindow && activeLightWindows.length"
                             class="flight-window-chart"
@@ -462,10 +462,8 @@
                         type="neutral"
                         collapsible
                         :help="$t('preflightWindForecastHelp')"
+                        icon="i-lucide-wind"
                     >
-                        <template #title>
-                            <UIcon name="i-lucide-wind" class="size-4" />
-                        </template>
                         <UTable
                             :data="preflight.weather.hourly ?? []"
                             :columns="hourlyColumns"
@@ -526,10 +524,8 @@
                         type="neutral"
                         collapsible
                         :help="$t('preflightForecastHelp')"
+                        icon="i-lucide-calendar"
                     >
-                        <template #title>
-                            <UIcon name="i-lucide-calendar" class="size-4" />
-                        </template>
                         <UTable
                             :data="preflight.weather.forecast"
                             :columns="forecastColumns"
@@ -594,10 +590,8 @@
                         type="neutral"
                         collapsible
                         :help="$t('preflightSolarHelp')"
+                        icon="i-lucide-sun"
                     >
-                        <template #title>
-                            <UIcon name="i-lucide-sun" class="size-4" />
-                        </template>
                         <div v-if="preflight.solar.error" class="error-message">
                             <UIcon name="i-lucide-circle-alert" class="size-4" /> {{ preflight.solar.error }}
                         </div>
@@ -651,10 +645,13 @@
                     </UiBox>
 
                     <!-- GNSS Info -->
-                    <UiBox :title="$t('preflightGNSS')" type="neutral" collapsible :help="$t('preflightGNSSHelp')">
-                        <template #title>
-                            <UIcon name="i-lucide-satellite" class="size-4" />
-                        </template>
+                    <UiBox
+                        :title="$t('preflightGNSS')"
+                        type="neutral"
+                        collapsible
+                        :help="$t('preflightGNSSHelp')"
+                        icon="i-lucide-satellite"
+                    >
                         <div class="gnss-info">
                             <p>{{ $t("preflightGNSSNote") }}</p>
                             <UTable
@@ -678,10 +675,7 @@
                     </UiBox>
 
                     <!-- Airspace / No-Fly Zones -->
-                    <UiBox :title="$t('preflightAirspace')" type="neutral" collapsible>
-                        <template #title>
-                            <UIcon name="i-lucide-circle-off" class="size-4" />
-                        </template>
+                    <UiBox :title="$t('preflightAirspace')" type="neutral" collapsible icon="i-lucide-circle-off">
                         <div class="airspace-info">
                             <p>{{ $t("preflightAirspaceNote") }}</p>
                             <div class="airspace-links">
@@ -763,20 +757,49 @@
                                             @change="onNotamSettingChange"
                                         />
                                     </div>
+                                    <div v-if="notamProvider === 'openaip'" class="notam-setting-row">
+                                        <label class="notam-setting-label" for="openaip-countries">{{
+                                            $t("preflightOpenAipCountries")
+                                        }}</label>
+                                        <input
+                                            id="openaip-countries"
+                                            v-model="preflight.notamSettings.openAipCountries"
+                                            type="text"
+                                            class="notam-setting-input"
+                                            :placeholder="$t('preflightOpenAipCountriesPlaceholder')"
+                                            :title="$t('preflightOpenAipCountriesHelp')"
+                                            @change="onNotamSettingChange"
+                                        />
+                                    </div>
                                     <div class="notam-setting-row">
                                         <label class="notam-setting-label">{{ $t("preflightNotamRadius") }}</label>
                                         <div class="notam-radius-group">
                                             <input
-                                                v-model.number="displayNotamRadius"
+                                                :value="displayNotamRadius"
                                                 type="number"
                                                 :min="notamRadiusInDisplayUnits(1)"
                                                 :max="notamRadiusInDisplayUnits(500)"
                                                 step="any"
                                                 class="notam-radius-input"
                                                 :aria-label="$t('preflightNotamRadius')"
-                                                @change="onNotamSettingChange"
+                                                @change="onNotamRadiusChange"
                                             />
                                             <span>{{ usesMetricLength ? "km" : "NM" }}</span>
+                                        </div>
+                                    </div>
+                                    <div v-if="notamProvider === 'openaip'" class="notam-setting-row">
+                                        <label class="notam-setting-label">{{ $t("preflightMaxFlightHeight") }}</label>
+                                        <div class="notam-radius-group">
+                                            <input
+                                                :value="displayMaxFlightHeight"
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                class="notam-radius-input"
+                                                :aria-label="$t('preflightMaxFlightHeight')"
+                                                @change="onMaxFlightHeightChange"
+                                            />
+                                            <span>{{ usesMetricLength ? "m" : "ft" }}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -784,7 +807,14 @@
 
                             <!-- Privacy note -->
                             <p v-if="notamProvider" class="notam-privacy-note">
-                                <em class="fas fa-info-circle"></em> {{ $t("preflightNotamPrivacyNote") }}
+                                <em class="fas fa-info-circle"></em>
+                                {{
+                                    $t(
+                                        notamProvider === "openaip"
+                                            ? "preflightNotamPrivacyNoteOpenAip"
+                                            : "preflightNotamPrivacyNote",
+                                    )
+                                }}
                             </p>
 
                             <!-- NOTAM data panel -->
@@ -842,6 +872,13 @@
                                                 &nbsp;{{ $t("preflightNotamAltTo") }}: {{ item.upperAlt }}
                                             </template>
                                         </div>
+                                        <div
+                                            v-if="airspaceStatusFor(item)"
+                                            class="notam-card-airspace"
+                                            :class="airspaceStatusFor(item)?.cssClass"
+                                        >
+                                            {{ $t(airspaceStatusFor(item)?.label ?? "") }}
+                                        </div>
                                         <div class="notam-card-body">
                                             <span v-if="!expandedNotams.has(item.id + ':' + item.source)">
                                                 {{ (item.body ?? "").slice(0, 160)
@@ -876,11 +913,176 @@
                         </div>
                     </UiBox>
 
+                    <!-- Nearby obstacles (OpenStreetMap) -->
+                    <UiBox
+                        v-if="preflight.location.latitude !== null"
+                        :title="$t('preflightObstacles')"
+                        type="neutral"
+                        collapsible
+                        :help="$t('preflightObstaclesHelp')"
+                        icon="i-lucide-utility-pole"
+                    >
+                        <div class="obstacles-info">
+                            <div v-if="preflight.obstacles.loading" class="obstacles-state">
+                                <em class="fas fa-spinner fa-spin"></em> {{ $t("preflightObstaclesLoading") }}
+                            </div>
+                            <div v-else-if="preflight.obstacles.error" class="obstacles-error">
+                                <span>{{ preflight.obstacles.error }}</span>
+                                <UButton size="xs" variant="outline" icon="i-lucide-refresh-cw" @click="retryObstacles">
+                                    {{ $t("preflightObstaclesRetry") }}
+                                </UButton>
+                            </div>
+                            <div v-else-if="preflight.obstacles.items.length === 0" class="obstacles-state">
+                                {{ $t("preflightObstaclesEmpty", { distance: formatElevation(obstacleRadius) }) }}
+                            </div>
+                            <ul v-else class="obstacles-list">
+                                <li
+                                    v-for="obstacle in preflight.obstacles.items"
+                                    :key="obstacle.id"
+                                    class="obstacle-item"
+                                >
+                                    <span class="obstacle-distance" :class="obstacleDistanceClass(obstacle)">
+                                        {{ formatElevation(obstacle.distance) }}
+                                    </span>
+                                    <span class="obstacle-kind">{{ $t(OBSTACLE_KIND_LABELS[obstacle.kind]) }}</span>
+                                    <span v-if="obstacleDetail(obstacle)" class="obstacle-detail">
+                                        {{ obstacleDetail(obstacle) }}
+                                    </span>
+                                </li>
+                            </ul>
+                            <p class="obstacles-privacy">
+                                <em class="fas fa-info-circle" aria-hidden="true"></em>
+                                {{ $t("preflightObstaclesPrivacyNote") }}
+                            </p>
+                            <p class="obstacles-attribution">
+                                {{ $t("preflightObstaclesSource") }}
+                                <a
+                                    href="https://www.openstreetmap.org/copyright"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >© OpenStreetMap contributors</a
+                                >
+                            </p>
+                        </div>
+                    </UiBox>
+
+                    <!-- Terrain and line of sight (Open-Meteo elevation) -->
+                    <UiBox
+                        v-if="preflight.location.latitude !== null"
+                        :title="$t('preflightTerrain')"
+                        type="neutral"
+                        collapsible
+                        :help="$t('preflightTerrainHelp', { distance: formatElevation(terrainRadius) })"
+                        icon="i-lucide-mountain"
+                    >
+                        <div class="terrain-info">
+                            <div class="terrain-height-row">
+                                <label for="terrain-flight-height">{{ $t("preflightMaxFlightHeight") }}</label>
+                                <input
+                                    id="terrain-flight-height"
+                                    :value="displayMaxFlightHeight"
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    class="notam-radius-input"
+                                    @change="onMaxFlightHeightChange"
+                                />
+                                <span>{{ usesMetricLength ? "m" : "ft" }}</span>
+                            </div>
+                            <div v-if="preflight.terrain.loading" class="obstacles-state">
+                                <em class="fas fa-spinner fa-spin"></em> {{ $t("preflightTerrainLoading") }}
+                            </div>
+                            <div v-else-if="preflight.terrain.error" class="obstacles-error">
+                                <span>{{ preflight.terrain.error }}</span>
+                                <UButton size="xs" variant="outline" icon="i-lucide-refresh-cw" @click="retryTerrain">
+                                    {{ $t("preflightObstaclesRetry") }}
+                                </UButton>
+                            </div>
+                            <div v-else-if="preflight.terrainAnalysis" class="terrain-body">
+                                <svg
+                                    class="terrain-chart"
+                                    viewBox="-112 -112 224 224"
+                                    role="img"
+                                    :aria-label="$t('preflightTerrainChart')"
+                                >
+                                    <path
+                                        v-for="sector in terrainSectors"
+                                        :key="sector.bearing"
+                                        :d="sector.visiblePath"
+                                        class="terrain-visible"
+                                    />
+                                    <path
+                                        v-for="sector in terrainSectors.filter((s) => s.blockedPath)"
+                                        :key="`b${sector.bearing}`"
+                                        :d="sector.blockedPath"
+                                        class="terrain-blocked"
+                                    />
+                                    <circle
+                                        v-for="ring in [25, 50, 75, 100]"
+                                        :key="ring"
+                                        :r="ring"
+                                        class="terrain-ring"
+                                    />
+                                    <path :d="terrainHighestMarker" class="terrain-highest" />
+                                    <circle r="3" class="terrain-launch" />
+                                    <text x="0" y="-102" class="terrain-compass">N</text>
+                                </svg>
+                                <ul class="terrain-facts">
+                                    <li>
+                                        <template v-if="preflight.terrainAnalysis.highest.highestRise > 0">
+                                            {{
+                                                $t("preflightTerrainHighest", {
+                                                    rise: formatElevation(
+                                                        preflight.terrainAnalysis.highest.highestRise,
+                                                    ),
+                                                    distance: formatElevation(
+                                                        preflight.terrainAnalysis.highest.highestDistance,
+                                                    ),
+                                                    direction: preflight.getWindDirectionLabel(
+                                                        preflight.terrainAnalysis.highest.bearing,
+                                                    ),
+                                                })
+                                            }}
+                                        </template>
+                                        <template v-else>
+                                            {{
+                                                $t("preflightTerrainNoRise", {
+                                                    distance: formatElevation(terrainRadius),
+                                                })
+                                            }}
+                                        </template>
+                                    </li>
+                                    <li>
+                                        {{
+                                            $t("preflightTerrainReturnAltitude", {
+                                                altitude: formatReturnAltitude(
+                                                    preflight.terrainAnalysis.minReturnAltitude,
+                                                ),
+                                            })
+                                        }}
+                                    </li>
+                                    <li v-if="terrainBlockedText" class="status-moderate">
+                                        {{ $t("preflightTerrainBlockedIn", { directions: terrainBlockedText }) }}
+                                    </li>
+                                    <li v-else class="status-good">
+                                        {{
+                                            $t("preflightTerrainVisible", { distance: formatElevation(terrainRadius) })
+                                        }}
+                                    </li>
+                                </ul>
+                            </div>
+                            <p class="obstacles-attribution">{{ $t("preflightTerrainSource") }}</p>
+                        </div>
+                    </UiBox>
+
                     <!-- Map -->
-                    <UiBox :title="$t('preflightMap')" type="neutral" collapsible class="preflight-map-box">
-                        <template #title>
-                            <UIcon name="i-lucide-map-pinned" class="size-4" />
-                        </template>
+                    <UiBox
+                        :title="$t('preflightMap')"
+                        type="neutral"
+                        collapsible
+                        class="preflight-map-box"
+                        icon="i-lucide-map-pinned"
+                    >
                         <div class="preflight-map-container" ref="mapContainerRef">
                             <div id="preflight-map" class="preflight-map" ref="mapRef"></div>
                             <div class="controls">
@@ -951,12 +1153,20 @@ import BaseTab from "./BaseTab.vue";
 import WikiButton from "../elements/WikiButton.vue";
 import UiBox from "../elements/UiBox.vue";
 import { i18n } from "@/js/localization";
-import { usePreflight, type ForecastDay, type Reading } from "@/composables/usePreflight";
+import {
+    OBSTACLE_CLOSE_M,
+    usePreflight,
+    type ForecastDay,
+    type Reading,
+    type StatusLevel,
+} from "@/composables/usePreflight";
 import { useDisplayUnits } from "@/composables/useDisplayUnits";
 import { useFlightWindow } from "@/composables/useFlightWindow";
 import type { LightWindow } from "@/js/utils/flightWindow";
 import { useMapViewport } from "@/composables/useMapViewport";
 import { getNotamStatus, type NotamItem, type NotamStatus } from "@/js/notam/index";
+import { OBSTACLE_RADIUS_M, formatVoltage, type Obstacle, type ObstacleKind } from "@/js/obstacles/overpass";
+import { TERRAIN_BEARINGS, TERRAIN_RADIUS_M } from "@/js/terrain/terrain";
 import { initMap, type MapLayer } from "../../js/utils/map";
 import { fromLonLat } from "ol/proj";
 
@@ -1068,6 +1278,56 @@ function formatNotamTime(dt: Date | null): string {
         minute: "2-digit",
         timeZoneName: "short",
     });
+}
+
+/** A point `r` chart units from the centre on a bearing, north up. */
+function polar(bearing: number, r: number): string {
+    const rad = (bearing * Math.PI) / 180;
+    return `${(r * Math.sin(rad)).toFixed(2)} ${(-r * Math.cos(rad)).toFixed(2)}`;
+}
+
+/** An annular sector of the chart, centred on a bearing; radii in chart units (100 = edge). */
+function sectorPath(bearing: number, r0: number, r1: number): string {
+    const half = 180 / TERRAIN_BEARINGS;
+    const a0 = bearing - half;
+    const a1 = bearing + half;
+    const outer = `M ${polar(a0, r1)} A ${r1} ${r1} 0 0 1 ${polar(a1, r1)}`;
+    const inner = r0 > 0 ? `L ${polar(a1, r0)} A ${r0} ${r0} 0 0 0 ${polar(a0, r0)}` : "L 0 0";
+    return `${outer} ${inner} Z`;
+}
+
+/** Metres to chart units; the chart edge (100) is the end of the rays. */
+const toChart = (meters: number): number => (meters / TERRAIN_RADIUS_M) * 100;
+
+/**
+ * Read a number input on change. Inputs are not bound with v-model, so nothing is applied while
+ * typing and the value in use always matches the saved one.
+ * @returns the typed value when it is a positive number inside the min, max and step that the
+ *          input declares; otherwise null, with the input reset to `current`
+ */
+function readPositiveNumber(event: Event, current: number): number | null {
+    const input = event.target as HTMLInputElement;
+    const value = Number(input.value);
+    // validity applies the input's own min, max and step, so 0.4 is refused where step is 1.
+    if (input.value.trim() !== "" && Number.isFinite(value) && value > 0 && input.validity.valid) {
+        return value;
+    }
+    input.value = String(current);
+    return null;
+}
+
+/** One icon per level, so the level doesn't depend on colour alone. */
+const LAUNCH_CHECK_ICONS: Record<StatusLevel, string> = {
+    good: "i-lucide-circle-check",
+    moderate: "i-lucide-circle-alert",
+    warning: "i-lucide-triangle-alert",
+    danger: "i-lucide-circle-x",
+    unknown: "i-lucide-circle-help",
+};
+
+/** Colour an obstacle's distance the way the obstacle launch check rates it. */
+function obstacleDistanceClass(obstacle: Obstacle): string {
+    return obstacle.distance <= OBSTACLE_CLOSE_M ? "status-warning" : "status-moderate";
 }
 
 export default defineComponent({
@@ -1673,7 +1933,11 @@ export default defineComponent({
         const displayNotamRadius = computed({
             get: () => notamRadiusInDisplayUnits(preflight.notamSettings.radius),
             set: (value: number) => {
-                if (!Number.isFinite(value) || value === notamRadiusInDisplayUnits(preflight.notamSettings.radius))
+                if (
+                    !Number.isFinite(value) ||
+                    value <= 0 ||
+                    value === notamRadiusInDisplayUnits(preflight.notamSettings.radius)
+                )
                     return;
                 const storedInKm = preflight.notamSettings.radiusUnit === "km";
                 if (storedInKm === usesMetricLength.value) {
@@ -1683,6 +1947,102 @@ export default defineComponent({
                 }
             },
         });
+
+        const displayMaxFlightHeight = computed({
+            get: () => {
+                const meters = preflight.notamSettings.maxHeight;
+                return Math.round(usesMetricLength.value ? meters : meters / 0.3048);
+            },
+            set: (value: number) => {
+                if (!Number.isFinite(value) || value <= 0) return;
+                preflight.notamSettings.maxHeight = usesMetricLength.value ? value : value * 0.3048;
+            },
+        });
+
+        function onNotamRadiusChange(event: Event) {
+            const value = readPositiveNumber(event, displayNotamRadius.value);
+            if (value !== null && value !== displayNotamRadius.value) {
+                displayNotamRadius.value = value;
+                onNotamSettingChange();
+            }
+        }
+
+        function onMaxFlightHeightChange(event: Event) {
+            const value = readPositiveNumber(event, displayMaxFlightHeight.value);
+            if (value !== null && value !== displayMaxFlightHeight.value) {
+                displayMaxFlightHeight.value = value;
+                preflight.persistNotamSettings();
+            }
+        }
+
+        const OBSTACLE_KIND_LABELS: Record<ObstacleKind, string> = {
+            powerLine: "preflightObstaclePowerLine",
+            windTurbine: "preflightObstacleWindTurbine",
+            mast: "preflightObstacleMast",
+            aerialway: "preflightObstacleAerialway",
+        };
+
+        /** Name, height and voltage, whichever are tagged. */
+        function obstacleDetail(obstacle: Obstacle) {
+            const parts: string[] = [];
+            if (obstacle.name) parts.push(obstacle.name);
+            if (obstacle.height !== null) parts.push(formatElevation(obstacle.height));
+            if (obstacle.voltage !== null) parts.push(formatVoltage(obstacle.voltage));
+            return parts.join(" · ");
+        }
+
+        function retryObstacles() {
+            const { latitude, longitude } = preflight.location;
+            if (latitude !== null && longitude !== null) {
+                preflight.fetchObstacles(latitude, longitude, true);
+            }
+        }
+
+        function retryTerrain() {
+            const { latitude, longitude } = preflight.location;
+            if (latitude !== null && longitude !== null) {
+                preflight.fetchTerrain(latitude, longitude, true);
+            }
+        }
+
+        /** A minimum altitude, rounded up to 10 in the display unit. */
+        function formatReturnAltitude(meters: number) {
+            return usesMetricLength.value ? `${meters} m` : `${Math.ceil(meters / 0.3048 / 10) * 10} ft`;
+        }
+
+        /** One sector per ray: in line of sight out to the visible range, blocked beyond it. */
+        const terrainSectors = computed(() =>
+            (preflight.terrainAnalysis?.rays ?? []).map((ray) => {
+                const visible = toChart(ray.visibleRange);
+                return {
+                    bearing: ray.bearing,
+                    visiblePath: visible > 0 ? sectorPath(ray.bearing, 0, visible) : "",
+                    blockedPath: ray.blocked ? sectorPath(ray.bearing, visible, 100) : "",
+                };
+            }),
+        );
+
+        /** A triangle at the highest terrain. */
+        const terrainHighestMarker = computed(() => {
+            const highest = preflight.terrainAnalysis?.highest;
+            if (!highest || highest.highestRise <= 0) {
+                return "";
+            }
+            const [x, y] = polar(highest.bearing, toChart(highest.highestDistance)).split(" ").map(Number);
+            return `M ${x} ${y - 6} L ${x + 5} ${y + 3} L ${x - 5} ${y + 3} Z`;
+        });
+
+        /** Directions where line of sight is lost, e.g. "NE (700 m), E (1000 m)". */
+        const terrainBlockedText = computed(() =>
+            (preflight.terrainAnalysis?.rays ?? [])
+                .filter((ray) => ray.blocked)
+                .map((ray) => `${preflight.getWindDirectionLabel(ray.bearing)} (${formatElevation(ray.visibleRange)})`)
+                .join(", "),
+        );
+
+        function airspaceStatusFor(item: NotamItem) {
+            return preflight.getAirspaceStatus(item, preflight.location.elevation, preflight.notamSettings.maxHeight);
+        }
 
         const notamNeedsApiKey = computed(() => {
             const p = preflight.notamSettings.provider;
@@ -1696,12 +2056,7 @@ export default defineComponent({
         });
 
         function onNotamSettingChange() {
-            preflight.persistNotamSettings();
-            const lat = preflight.location.latitude;
-            const lon = preflight.location.longitude;
-            if (lat !== null && lon !== null && !notamNeedsApiKey.value) {
-                preflight.fetchNotams(lat, lon);
-            }
+            preflight.applyNotamSettings();
         }
 
         const NOTAM_TYPE_LABELS: Record<string, string | undefined> = {
@@ -1894,6 +2249,23 @@ export default defineComponent({
             notamProviderOptions,
             usesMetricLength,
             displayNotamRadius,
+            displayMaxFlightHeight,
+            onNotamRadiusChange,
+            onMaxFlightHeightChange,
+            LAUNCH_CHECK_ICONS,
+            airspaceStatusFor,
+            OBSTACLE_KIND_LABELS,
+            obstacleRadius: OBSTACLE_RADIUS_M,
+            obstacleDistanceClass,
+            obstacleDetail,
+            retryObstacles,
+            terrainRadius: TERRAIN_RADIUS_M,
+            retryTerrain,
+            formatReturnAltitude,
+            terrainSectors,
+            terrainHighestMarker,
+            terrainBlockedText,
+            formatElevation,
             notamRadiusInDisplayUnits,
             notamNeedsApiKey,
             expandedNotams,
@@ -1923,11 +2295,12 @@ export default defineComponent({
             float: none;
             margin-bottom: 0;
             a {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
                 padding: 0.35rem 0.75rem;
                 white-space: nowrap;
-                em {
-                    margin-inline-end: 4px;
-                }
             }
         }
 
@@ -1988,11 +2361,13 @@ export default defineComponent({
 
         .location-status {
             margin-top: 8px;
+            // Tailwind shows an svg icon as a block, so a flex row keeps the icon and the name on one line.
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
             color: var(--primary-500);
             font-weight: bold;
-            em {
-                margin-inline-end: 4px;
-            }
             .location-source {
                 color: var(--surface-600);
                 font-weight: normal;
@@ -2002,10 +2377,10 @@ export default defineComponent({
 
         .location-error {
             margin-top: 8px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
             color: var(--error-500);
-            em {
-                margin-inline-end: 4px;
-            }
         }
 
         .ip-consent-prompt {
@@ -2083,6 +2458,10 @@ export default defineComponent({
             margin-inline-start: auto;
             margin-bottom: 0;
             a {
+                // Same as the location buttons: the svg icon is a block, so a flex row keeps it beside the label.
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
                 background: rgba(0, 0, 0, 0.1);
                 border: 1px solid rgba(0, 0, 0, 0.2);
                 color: inherit;
@@ -2091,9 +2470,6 @@ export default defineComponent({
                 &:hover {
                     background: rgba(0, 0, 0, 0.2);
                     color: inherit;
-                }
-                em {
-                    margin-inline-end: 4px;
                 }
             }
         }
@@ -2115,6 +2491,25 @@ export default defineComponent({
             em {
                 font-size: 11px;
             }
+        }
+    }
+
+    .launch-check-details {
+        font-size: 12px;
+        text-align: center;
+        padding-bottom: 6px;
+
+        summary {
+            cursor: pointer;
+            color: var(--surface-800);
+        }
+
+        ul {
+            display: inline-flex;
+            flex-direction: column;
+            gap: 2px;
+            margin-top: 4px;
+            text-align: start;
         }
     }
 
@@ -2465,6 +2860,9 @@ export default defineComponent({
     }
 
     .fw-chart-hint {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         margin-inline-start: auto;
         color: var(--surface-500);
         min-width: 0;
@@ -2588,15 +2986,14 @@ export default defineComponent({
         .gnss-links {
             margin-top: 10px;
             a {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
                 color: var(--primary-500);
                 text-decoration: none;
                 font-size: 12px;
                 &:hover {
                     text-decoration: underline;
-                }
-                em {
-                    margin-inline-end: 4px;
-                    font-size: 10px;
                 }
             }
         }
@@ -2618,6 +3015,7 @@ export default defineComponent({
             .airspace-link {
                 display: flex;
                 align-items: center;
+                gap: 8px;
                 padding: 8px 12px;
                 background: var(--surface-200);
                 border: 1px solid var(--surface-400);
@@ -2629,12 +3027,6 @@ export default defineComponent({
 
                 &:hover {
                     background: var(--surface-300);
-                }
-
-                em {
-                    margin-inline-end: 8px;
-                    width: 16px;
-                    text-align: center;
                 }
             }
         }
@@ -2697,8 +3089,8 @@ export default defineComponent({
             }
 
             .notam-setting-label {
-                flex: 0 0 auto;
-                min-width: 110px;
+                // A fixed width keeps the inputs in one column. Longer labels wrap.
+                flex: 0 0 130px;
                 font-size: 12px;
                 color: var(--text);
             }
@@ -2723,16 +3115,6 @@ export default defineComponent({
                 display: flex;
                 gap: 6px;
                 flex: 1;
-            }
-
-            .notam-radius-input {
-                width: 70px;
-                padding: 4px 8px;
-                border: 1px solid var(--surface-500);
-                border-radius: 3px;
-                background: var(--surface-200);
-                color: var(--text);
-                font-size: 12px;
             }
 
             .notam-radius-unit {
@@ -2773,10 +3155,10 @@ export default defineComponent({
 
             .notam-error {
                 font-size: 12px;
-                color: var(--color-error-600);
+                color: var(--text);
                 padding: 6px 8px;
-                background: var(--color-error-50);
-                border: 1px solid var(--color-error-300);
+                background: var(--warning-transparent-1);
+                border: 1px solid var(--warning-500);
                 border-radius: 4px;
 
                 em {
@@ -2893,6 +3275,11 @@ export default defineComponent({
                 margin-bottom: 3px;
             }
 
+            .notam-card-airspace {
+                font-size: 12px;
+                margin-bottom: 3px;
+            }
+
             .notam-card-body {
                 font-size: 12px;
                 line-height: 1.4;
@@ -2914,6 +3301,155 @@ export default defineComponent({
                 color: var(--surface-500);
                 text-align: end;
             }
+        }
+    }
+
+    // Used in the NOTAM settings and in the Terrain box, so it is not nested under .notam-settings.
+    .notam-radius-input {
+        width: 70px;
+        padding: 4px 8px;
+        border: 1px solid var(--surface-500);
+        border-radius: 3px;
+        background: var(--surface-200);
+        color: var(--text);
+        font-size: 12px;
+    }
+
+    /* Nearby obstacles; the terrain box shares the loading, error and attribution styles */
+    .obstacles-info,
+    .terrain-info {
+        font-size: 12px;
+
+        .obstacles-state {
+            color: var(--surface-800);
+            padding: 8px 0;
+            text-align: center;
+
+            em {
+                margin-inline-end: 6px;
+            }
+        }
+
+        .obstacles-error {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            color: var(--text);
+            padding: 6px 8px;
+            background: var(--warning-transparent-1);
+            border: 1px solid var(--warning-500);
+            border-radius: 4px;
+        }
+
+        .obstacles-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .obstacle-item {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+        }
+
+        .obstacle-distance {
+            min-width: 48px;
+            text-align: end;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .obstacle-detail {
+            color: var(--surface-800);
+        }
+
+        .obstacles-privacy {
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--surface-800);
+        }
+
+        .obstacles-attribution {
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--surface-800);
+            text-align: end;
+
+            a {
+                color: inherit;
+                text-decoration: underline;
+            }
+        }
+    }
+
+    /* Terrain and line of sight */
+    .terrain-info {
+        font-size: 12px;
+
+        .terrain-height-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+
+            label {
+                margin-inline-end: auto;
+            }
+        }
+
+        .terrain-body {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .terrain-chart {
+            width: 160px;
+            height: 160px;
+            flex-shrink: 0;
+        }
+
+        .terrain-visible {
+            fill: var(--severity-good);
+            fill-opacity: 0.35;
+        }
+
+        .terrain-blocked {
+            fill: var(--severity-moderate);
+            fill-opacity: 0.45;
+        }
+
+        .terrain-ring {
+            fill: none;
+            stroke: var(--surface-700);
+            stroke-opacity: 0.5;
+            stroke-width: 1;
+            stroke-dasharray: 3 3;
+        }
+
+        .terrain-highest {
+            fill: var(--severity-warning);
+        }
+
+        .terrain-launch {
+            fill: var(--surface-950);
+        }
+
+        .terrain-compass {
+            fill: var(--surface-900);
+            font-size: 12px;
+            font-weight: bold;
+            text-anchor: middle;
+        }
+
+        .terrain-facts {
+            flex: 1;
+            min-width: 180px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
         }
     }
 
@@ -2995,11 +3531,11 @@ export default defineComponent({
 
     /* Misc */
     .error-message {
+        display: flex;
+        align-items: center;
+        gap: 4px;
         color: var(--error-500);
         padding: 8px;
-        em {
-            margin-inline-end: 4px;
-        }
     }
 
     .no-data {
@@ -3010,7 +3546,10 @@ export default defineComponent({
     }
 
     .loading-placeholder {
-        text-align: center;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
         padding: 20px;
         color: var(--surface-600);
     }

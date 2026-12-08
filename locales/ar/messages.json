@@ -249,7 +249,7 @@
         "message": "الاتصال التلقائي: معطل - المستخدم يحتاج اختيار المنفذ التسلسلي الصحيح، والنقر فوق الزر \"اتصال\" بنفسه"
     },
     "expertMode": {
-        "message": "تمكين وضع الخبراء"
+        "message": "الوضع المتقدم"
     },
     "expertModeDescription": {
         "message": "تفعيل خيارات وضع الخبير"
@@ -377,7 +377,7 @@
         "message": "مرحبًا"
     },
     "tabHelp": {
-        "message": "الوثائق و الدعم"
+        "message": "دليل الاستخدام والدعم"
     },
     "tabOptions": {
         "message": "خيارات"
@@ -446,7 +446,7 @@
         "message": "إعدادات"
     },
     "tabPorts": {
-        "message": "منافذ"
+        "message": "دليل الاستخدام والدعم"
     },
     "tabPidTuning": {
         "message": "ضبط PID"
@@ -624,7 +624,7 @@
         "message": "السيرفو"
     },
     "tabFailsafe": {
-        "message": "الأمان عند الفشل"
+        "message": "متصفح Blackbox"
     },
     "tabOsd": {
         "message": "عرض المعلومات على الشاشة"
@@ -877,6 +877,21 @@
     "tabSwitchWaitForOperation": {
         "message": "<span class=\"message-negative\">لا يمكن القيام بهذا الآن</span>، الرجاء الانتظار حتى انتهاء العملية الحالية..."
     },
+    "unsavedChangesTitle": {
+        "message": "تغييرات غير محفوظة"
+    },
+    "unsavedChangesText": {
+        "message": "تحتوي علامة التبويب هذه على تغييرات لم يتم حفظها بعد."
+    },
+    "unsavedChangesSave": {
+        "message": "حفظ التغييرات"
+    },
+    "unsavedChangesLeave": {
+        "message": "المغادرة دون حفظ"
+    },
+    "unsavedChangesStay": {
+        "message": "البقاء على علامة التبويب"
+    },
     "tabSwitchUpgradeRequired": {
         "message": "أنت تحتاج إلى <strong>ترقية</strong> البرنامج الثابت الخاص بك إلى الإصدار الأحدث من Betaflight قبل أن يمكنك استخدام علامة التبويب $1."
     },
@@ -1021,16 +1036,16 @@
         "message": "تبرع"
     },
     "defaultDocumentationHead": {
-        "message": "الوثائق / كتيب التعليمات"
+        "message": "الوثائق / دليل الاستخدام"
     },
     "defaultDocumentation": {
-        "message": "وثائق Betaflight متوفرة في ملاحظات الإصدارات والويكي.<br /><br />"
+        "message": "دليل استخدام Betaflight متوفر في صفحة ملاحظات الإصدارات والموسوعة.<br /><br />"
     },
     "defaultDocumentation1": {
-        "message": "يمكنك العثور على ويكي Betaflight - وهو مصدر رائع للمعلومات - <a href=\"https://betaflight.com/docs/wiki\" target=\"_blank\" rel=\"noopener noreferrer\">هنا</a>."
+        "message": "يمكنك العثور على موسوعة Betaflight - وهي مصدر رائع للمعلومات حول كيفية استخدام الأداة - <a href=\"https://betaflight.com/docs/wiki\" target=\"_blank\" rel=\"noopener noreferrer\">من هنا</a>."
     },
     "defaultDocumentation2": {
-        "message": "ملاحظات الإصدار للبرنامج الثابت يمكن العثور عليها في GitHub في صفحة الإصدارات, <a href=\"https://github.com/Betaflight/Betaflight/releases\" target=\"_blank\" rel=\"noopener noreferrer\">هنا</a>."
+        "message": "يمكنك الاطلاع على تفاصيل تحديثات الأداة من خلال منصة GitHub في صفحة الإصدارات, <a href=\"https://github.com/Betaflight/Betaflight/releases\" target=\"_blank\" rel=\"noopener noreferrer\">من هنا</a>."
     },
     "defaultSupportHead": {
         "message": "الدعم الفني"
@@ -1039,16 +1054,16 @@
         "message": "المطور"
     },
     "defaultSupport": {
-        "message": "يتولى فريق Betaflight إصلاح الأخطاء البرمجية في Betaflight، لذا يُرجى الإبلاغ عنها عبر GitHub. للحصول على دعم خاص بجهازك، تواصل مع الشركة المصنّعة له. أما إذا كنت بحاجة إلى مساعدة في تجميع طائرتك وإعدادها، فيمكنك سؤال المجتمع على Discord أو البحث في الويكي.<br /><br />\n\n"
+        "message": "يتولى فريق Betaflight إصلاح الأخطاء البرمجية في Betaflight، لذا يُرجى الإبلاغ عنها عبر GitHub. للحصول على دعم خاص بجهازك، تواصل مع الشركة المصنّعة له. أما إذا كنت بحاجة إلى مساعدة في تجميع طائرتك وإعدادها، فيمكنك سؤال المجتمع على Discord أو البحث في موسوعة Betaflight الخاصة.<br /><br />"
     },
     "defaultSupport2": {
-        "message": "<a href=\"https://betaflight.com/docs/wiki\" target=\"_blank\" rel=\"noopener noreferrer\">ويكي Betaflight</a>"
+        "message": "<a href=\"https://betaflight.com/docs/wiki\" target=\"_blank\" rel=\"noopener noreferrer\">موسوعة Betaflight</a>"
     },
     "defaultSupport3": {
-        "message": "<a href=\"https://www.youtube.com/playlist?list=PLwoDb7WF6c8nT4jjsE4VENEmwu9x8zDiE\" target=\"_blank\" rel=\"noopener noreferrer\">فيديوهات Joshua Bardwell عن Betaflight 4.3</a>"
+        "message": "<a href=\"https://www.youtube.com/playlist?list=PLwoDb7WF6c8nT4jjsE4VENEmwu9x8zDiE\" target=\"_blank\" rel=\"noopener noreferrer\">فيديوهات صانع المحتوى Joshua Bardwell حول اصدار Betaflight 4.3</a>"
     },
     "defaultSupport4": {
-        "message": "<a href=\"https://github.com/Betaflight\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>"
+        "message": "<a href=\"https://github.com/Betaflight\" target=\"_blank\" rel=\"noopener noreferrer\">مستودع مشروع الأداة على منصة Github</a>"
     },
     "defaultSupport5": {
         "message": "<a href=\"https://discord.betaflight.com/invite\" target=\"_blank\" rel=\"noopener noreferrer\">مجتمع Betaflight على Discord</a>"
@@ -2474,6 +2489,46 @@
         "message": "يُعد Feedforward عامل دفع إضافيًا يعتمد بالكامل على حركة العصا، ويساعد الدرون على الدخول بسرعة في الحركات السريعة.\n\nلا يسبب Feedforward اهتزازات مستمرة من تلقاء نفسه.\nيسمح باستخدام P أقل مع الحفاظ على استجابة مشابهة للعصا.\nيعوّض مقاومة D-Term الطبيعية لحركات العصا.\n\nالقيم المنخفضة أو 0 تعطي استجابة أكثر سلاسة، لكنها أبطأ وأكثر تأخرًا عن حركة العصا.",
         "description": "Feedforward Term helpicon message on PID table titlebar"
     },
+    "pidTuningPhysicalUnits": {
+        "message": "الوحدات الفيزيائية",
+        "description": "Section label above the PID gains expressed in physical units"
+    },
+    "pidTuningPhysicalUnitsHelp": {
+        "message": "تعرض هذه القيم معاملات التحكم أعلاه بوحدات فيزيائية، ولا يمكن تعديلها مباشرة. أثناء الطيران، تتغير القيم الفعلية نتيجة تأثير TPA، وتعويض انخفاض جهد البطارية، ومزج المحركات (Motor Mixing).",
+        "description": "Help for the physical units section of the PID table"
+    },
+    "pidTuningPhysicalUnitP": {
+        "message": "٪ لكل 100 درجة/ثانية",
+        "description": "Unit label for P in physical units"
+    },
+    "pidTuningPhysicalUnitPHelp": {
+        "message": "خرج المحرك الناتج عن معامل P عند خطأ في معدل الدوران قدره 100 درجة/ثانية، معبّرًا عنه كنسبة مئوية من نطاق خرج المحرك.",
+        "description": "Help for P in physical units"
+    },
+    "pidTuningPhysicalUnitI": {
+        "message": "زمن إعادة الضبط (مللي ثانية)",
+        "description": "Unit label for I in physical units"
+    },
+    "pidTuningPhysicalUnitIHelp": {
+        "message": "زمن إعادة الضبط: هو الوقت اللازم ليصبح خرج معامل I مساويًا لخرج معامل P عندما يكون خطأ معدل الدوران ثابتًا. كلما قصر هذا الزمن، زاد تأثير معامل I.",
+        "description": "Help for I in physical units"
+    },
+    "pidTuningPhysicalUnitD": {
+        "message": "زمن التقديم (مللي ثانية)",
+        "description": "Unit label for D and D Max in physical units"
+    },
+    "pidTuningPhysicalUnitDHelp": {
+        "message": "زمن التقديم: هو الفترة الزمنية التي يستبق فيها معامل D تغير معدل الدوران المقاس بواسطة الجيروسكوب لتوفير التخميد. كلما زاد هذا الزمن، زاد تأثير التخميد.",
+        "description": "Help for D in physical units"
+    },
+    "pidTuningPhysicalUnitF": {
+        "message": "زمن التقديم (مللي ثانية)",
+        "description": "Unit label for Feedforward in physical units"
+    },
+    "pidTuningPhysicalUnitFHelp": {
+        "message": "زمن التقديم: هو الفترة الزمنية التي يستبق فيها معامل Feedforward حركة عصا التحكم بتغيير خرج المحركات. كلما زاد هذا الزمن، أصبحت استجابة عصا التحكم أسرع.",
+        "description": "Help for Feedforward in physical units"
+    },
     "pidTuningMaxRateWarning": {
         "message": "<span class=\"message-negative\"><b>تحذير:</b></span> يمكن أن تؤدي المعدلات العالية جدًا إلى فقدان المزامنة من التباطؤ السريع."
     },
@@ -3732,6 +3787,15 @@
     "sensorsMagTitle": {
         "message": "المقياس المغناطيسي"
     },
+    "sensorsAltitudeDisplayTitle": {
+        "message": "الارتفاع {{unit}} AMSL"
+    },
+    "sensorsSonarDisplayTitle": {
+        "message": "السونار - {{unit}}"
+    },
+    "sensorsPitotDisplayTitle": {
+        "message": "السرعة الجوية - {{unit}}"
+    },
     "sensorsAltitudeTitle": {
         "message": "الارتفاع - متر"
     },
@@ -4209,7 +4273,7 @@
         "message": "متابعة"
     },
     "firmwareFlasherDetectBoardButton": {
-        "message": "اكتشاف"
+        "message": "اكتشاف تلقائي"
     },
     "firmwareFlasherDetectBoardQuery": {
         "message": "استعلام معلومات اللوحة للتحديد المسبق للبرنامج الثابت الصحيح"
@@ -5052,6 +5116,10 @@
     },
     "failsafeChannelFallbackSettingsTitle": {
         "message": "المرحلة 1 - إعدادات الرجوع للقناة"
+    },
+    "failsafeChannelServoBadge": {
+        "message": "السيرفو {{servo}} {{min}}–{{max}}",
+        "description": "Badge on a failsafe channel that a servo forwards, with the servo's output range in µs"
     },
     "failsafeChannelFallbackSettingsValueAuto": {
         "message": "تلقائي",
@@ -6963,6 +7031,14 @@
         "message": "<span class=\"message-negative\">تنبيه:</span> لم يستجب جهاز VTX بعد. اختر أدناه البروتوكول الذي يستخدمه جهاز VTX ومنفذ UART الموصل به، ثم احفظ الإعدادات؛ ستظهر بقية الإعدادات بمجرد استجابة الجهاز.\n",
         "description": "Message to show when the VTX is not supported in the VTX tab"
     },
+    "vtxMessageNotSupportedPortsTab": {
+        "message": "\\<span class=\"message-negative\">تنبيه:\\</span> جهاز إرسال الفيديو (VTX) غير مُهيأ أو غير مدعوم، لذلك لا يمكنك تعديل إعداداته من هنا. لن يكون ذلك ممكنًا إلا إذا كانت وحدة التحكم بالطيران متصلة بجهاز إرسال الفيديو باستخدام بروتوكول مثل Tramp أو SmartAudio، وتمت تهيئته بشكل صحيح في تبويب $t(tabPorts.message) عند الحاجة.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the firmware has no VTX protocol and port settings of its own, so they are set on the Ports tab"
+    },
+    "vtxMessageNotSupportedPortUnreadable": {
+        "message": "\\<span class=\"message-negative\">تنبيه:\\</span> لا يستجيب أي جهاز إرسال فيديو (VTX)، ولم تُبلغ وحدة التحكم بالطيران عن إعدادات بروتوكول VTX والمنفذ الخاص به. ربما تم بناء البرنامج الثابت (Firmware) دون دعم VTX. إذا لم يكن الأمر كذلك، فأعد الاتصال وافتح هذا التبويب مجددًا.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the vtx_uart setting could not be read on firmware that keeps the VTX port in its own setting"
+    },
     "vtxMessageTableNotConfigured": {
         "message": "<span class=\"message-negative\">انتباه:</span> تحتاج إلى تكوين وحفظ جدول VTX أولاً في الأسفل قبل أن تتمكن من استخدام حقول $t(vtxSelectedMode.message).",
         "description": "Message to show when the VTX is not supported in the VTX tab"
@@ -8102,7 +8178,7 @@
         "description": "Text for the option to enable automatic opening of DevTools in debug mode"
     },
     "betaflightSupportButton": {
-        "message": "ويكي",
+        "message": "الموسوعة",
         "description": "Text for the button to open the support URL"
     },
     "showNotifications": {
@@ -8513,6 +8589,9 @@
     "deleteAccountDescription": {
         "message": "حذف حسابك في Betaflight نهائيًا، بما في ذلك ملفك الشخصي ومفاتيح المرور ورموز تسجيل الدخول والنسخ الاحتياطية السحابية. لا يمكن التراجع عن هذا الإجراء."
     },
+    "deleteAccountTypeEmail": {
+        "message": "اكتب عنوان بريدك الإلكتروني للتأكيد"
+    },
     "actionDeleteAccount": {
         "message": "حذف الحساب"
     },
@@ -8916,6 +8995,24 @@
     },
     "preflightRainProb": {
         "message": "المطر %"
+    },
+    "displayUnitsHelp": {
+        "message": "يتحكم في وحدات العرض داخل التطبيق وخطة الطيران. يتم ضبط إعدادات وحدة التحكم بالطيران ووحدات العرض على الشاشة (OSD) بشكل منفصل."
+    },
+    "displayUnits": {
+        "message": "وحدات العرض"
+    },
+    "displayUnitsMetric": {
+        "message": "متري"
+    },
+    "displayUnitsBritish": {
+        "message": "بريطاني"
+    },
+    "displayUnitsImperial": {
+        "message": "إمبراطوري"
+    },
+    "preflightWindUnitDynamic": {
+        "message": "سرعات الرياح بوحدة {{unit}}. الارتفاعات فوق مستوى سطح الأرض (AGL)."
     },
     "preflightWindUnit": {
         "message": "سرعات الرياح بالمتر في الثانية. الارتفاعات فوق مستوى سطح الأرض (AGL)."

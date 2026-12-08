@@ -1,4 +1,7 @@
 {
+    "ledStripLoadFailed": {
+        "message": "לא ניתן היה לטעון את תצורת הלד.\nיש להתחבר מחדש ולטעון מחדש כרטיסייה זו לפני השמירה."
+    },
     "yes": {
         "message": "כן",
         "description": "General Yes message to be used across the application"
@@ -221,6 +224,24 @@
     "save": {
         "message": "שמור"
     },
+    "saveAndReboot": {
+        "message": "שמור והפעל מחדש"
+    },
+    "refresh": {
+        "message": "רענן"
+    },
+    "saveToFile": {
+        "message": "שמור לקובץ"
+    },
+    "loadFromFile": {
+        "message": "טען מקובץ"
+    },
+    "loadFromClipboard": {
+        "message": "טען מהלוח"
+    },
+    "copyToClipboard": {
+        "message": "העתק ללוח"
+    },
     "autoConnectEnabled": {
         "message": "חיבור אוטומטי: מופעל - האפליקציה תנסה להתחבר אוטומטית כשתזוהה יציאה חדשה"
     },
@@ -360,6 +381,10 @@
     },
     "tabOptions": {
         "message": "אפשרויות"
+    },
+    "sidebarSettingsMenu": {
+        "message": "הגדרות",
+        "description": "Accessible label for the gear button in the sidebar footer that opens the settings menu (Options, Log, dark mode, expert mode)."
     },
     "sidebarToggleDarkMode": {
         "message": "החלף בין מצב כהה/בהיר",
@@ -637,6 +662,10 @@
     "tabAuxiliary": {
         "message": "מצבים"
     },
+    "logActionOpenWindow": {
+        "message": "פתח בחלון חדש",
+        "description": "Opens the activity log in a separate window that can be moved independently of the app."
+    },
     "tabLog": {
         "message": "יומן"
     },
@@ -695,6 +724,15 @@
     },
     "stm32UsbDfuNotFound": {
         "message": "USB DFU לא נמצא"
+    },
+    "dfuDeviceOpenFailed": {
+        "message": "פתיחת התקן ה-DFU נכשלה. יש לחבר מחדש את בקר הטיסה ולנסות שוב"
+    },
+    "dfuDeviceAccessDeniedLinux": {
+        "message": "הגישה להתקן ה-DFU נדחתה. יש לוודא שכללי ה-udev מותקנים, עיינו במסמכים להוראות"
+    },
+    "dfuDeviceAccessDeniedWindows": {
+        "message": "הגישה להתקן ה-DFU נדחתה. יש להתקין את מנהל ההתקן WinUSB (ImpulseRC Driver Fixer או Zadig) ולסגור כל תוכנה אחרת המשתמשת בבקר הטיסה"
     },
     "stm32DfuPermissionRequired": {
         "message": "המכשיר אותחל מחדש למצב DFU.<br><br>הדפדפן שלך דורש הרשאת USB כדי לגשת למכשיר ה-DFU. לחץ על הכפתור למטה כדי לבחור אותו מתוך בורר המכשירים."
@@ -839,6 +877,21 @@
     "tabSwitchWaitForOperation": {
         "message": "אתה <span class=\"message-negative\">לא יכול</span> לבצע זאת כעת, אנא המתן לסיום הפעולה הנוכחית..."
     },
+    "unsavedChangesTitle": {
+        "message": "שינויים שלא נשמרו"
+    },
+    "unsavedChangesText": {
+        "message": "בכרטיסייה זו ישנם שינויים שטרם נשמרו."
+    },
+    "unsavedChangesSave": {
+        "message": "שמור שינויים"
+    },
+    "unsavedChangesLeave": {
+        "message": "עזוב ללא שמירה"
+    },
+    "unsavedChangesStay": {
+        "message": "הישאר בכרטיסייה"
+    },
     "tabSwitchUpgradeRequired": {
         "message": "עליך <strong>לעדכן גרסה</strong> של הקושחה לגרסה העדכנית ביותר של Betaflight לפני שתוכל להשתמש בלשונית $1."
     },
@@ -920,6 +973,9 @@
     },
     "dfu_hex_address_errors": {
         "message": "תמונת הקושחה מכילה כתובות שלא נמצאו במכשיר היעד"
+    },
+    "dfu_hex_alt_switch_unsupported": {
+        "message": "קובץ הקושחה מתפרס על פני זיכרונות פלאש שיישום זה אינו יכול לעבור ביניהם בהתקן זה"
     },
     "eeprom_saved_ok": {
         "message": "EEPROM <span class=\"message-positive\">נשמר</span>"
@@ -2433,6 +2489,46 @@
         "message": "גורם הנעה נוסף, שנגזר אך ורק מפקודת הסטיק, העוזר לדחוף את הכלי במהירות לתוך תנועות סטיק מהירות.<br><br>FF אינו יכול לגרום לויברציות, הוא מאפשר P נמוך יותר לתגובות סטיק דומות, ומקזז את ההתנגדות הטבעית של ה-D לפקודות הסטיק.<br><br>ערכים נמוכים או אפס יגרמו לתגובה חלקה יותר אך מושהית יותר לפקודות הסטיקים.",
         "description": "Feedforward Term helpicon message on PID table titlebar"
     },
+    "pidTuningPhysicalUnits": {
+        "message": "יחידות פיזיות",
+        "description": "Section label above the PID gains expressed in physical units"
+    },
+    "pidTuningPhysicalUnitsHelp": {
+        "message": "ערכים אלו מציגים את ההגברים לעיל ביחידות פיזיות. לא ניתן לערוך אותם. בטיסה, TPA, פיצוי נפילת מתח סוללה ושילוב מנועים משנים את הערכים האפקטיביים.",
+        "description": "Help for the physical units section of the PID table"
+    },
+    "pidTuningPhysicalUnitP": {
+        "message": "% / 100°/s",
+        "description": "Unit label for P in physical units"
+    },
+    "pidTuningPhysicalUnitPHelp": {
+        "message": "פלט המנוע מ- P עבור שגיאת קצב של 100 מעלות/שנייה, באחוזים מטווח המנוע.",
+        "description": "Help for P in physical units"
+    },
+    "pidTuningPhysicalUnitI": {
+        "message": "איפוס ms",
+        "description": "Unit label for I in physical units"
+    },
+    "pidTuningPhysicalUnitIHelp": {
+        "message": "זמן איפוס. הזמן שלוקח ל- I לייצר את אותו פלט כמו P כאשר שגיאת הקצב קבועה. זמן קצר יותר נותן I חזק יותר.",
+        "description": "Help for I in physical units"
+    },
+    "pidTuningPhysicalUnitD": {
+        "message": "הובלת ms",
+        "description": "Unit label for D and D Max in physical units"
+    },
+    "pidTuningPhysicalUnitDHelp": {
+        "message": "זמן הובלה. הזמן שבו D מסתכל קדימה על קצב הג'יירו כדי לתת שיכוך. זמן ארוך יותר נותן יותר שיכוך.",
+        "description": "Help for D in physical units"
+    },
+    "pidTuningPhysicalUnitF": {
+        "message": "הובלת ms",
+        "description": "Unit label for Feedforward in physical units"
+    },
+    "pidTuningPhysicalUnitFHelp": {
+        "message": "זמן הובלה. הזמן שבו ההזנה קדימה מזיזה את המנועים לפני תנועת הסטיק. זמן ארוך יותר נותן תגובת סטיק מהירה יותר.",
+        "description": "Help for Feedforward in physical units"
+    },
     "pidTuningMaxRateWarning": {
         "message": "<span class=\"message-negative\"><b>אזהרה:</b></span> ערכי תגובה (Rates) גבוהים מאוד עלולים לגרום לחוסר סנכרון במנועים (Desyncs) כתוצאה מהאטות פתאומיות."
     },
@@ -3691,6 +3787,15 @@
     "sensorsMagTitle": {
         "message": "מגנטומטר"
     },
+    "sensorsAltitudeDisplayTitle": {
+        "message": "גובה - {{unit}}"
+    },
+    "sensorsSonarDisplayTitle": {
+        "message": "Sonar - {{unit}}"
+    },
+    "sensorsPitotDisplayTitle": {
+        "message": "מהירות אוויר - {{unit}}"
+    },
     "sensorsAltitudeTitle": {
         "message": "גובה - מטרים"
     },
@@ -3907,6 +4012,9 @@
     },
     "firmwareFlasherReleaseDate": {
         "message": "תאריך:"
+    },
+    "firmwareFlasherReleaseCommit": {
+        "message": "מזהה גרסה:"
     },
     "firmwareFlasherReleaseTarget": {
         "message": "לוח יעד"
@@ -5009,6 +5117,10 @@
     "failsafeChannelFallbackSettingsTitle": {
         "message": "שלב 1 - הגדרות גיבוי ערוצים"
     },
+    "failsafeChannelServoBadge": {
+        "message": "Servo {{servo}} {{min}}–{{max}}",
+        "description": "Badge on a failsafe channel that a servo forwards, with the servo's output range in µs"
+    },
     "failsafeChannelFallbackSettingsValueAuto": {
         "message": "אוטומטי",
         "description": "Text for Auto option"
@@ -5684,6 +5796,10 @@
     "osdSetupUploadFontWarningNeedStandardFont": {
         "message": "הגופן שנבחר הוא גופן קטן עבור OSDs מסוג framebuffer, אך OSD זה משתמש בגופנים בגודל סטנדרטי. הוא לא יוצג כהלכה. להעלות בכל זאת?",
         "description": "Confirmation shown before uploading a small font to an OSD that uses standard size fonts"
+    },
+    "osdSetupSaveOptions": {
+        "message": "אפשרויות שמירת OSD",
+        "description": "Accessible label for the toolbar dropdown button"
     },
     "osdTextElementMainBattVoltage": {
         "message": "מתח סוללה",
@@ -6907,6 +7023,10 @@
     "osdPitotAirSpeed": {
         "message": "מהירות אוויר"
     },
+    "vtxHelp": {
+        "message": "כאן תוכלו להגדיר את הערכים עבור משדר הווידאו (VTX) שלכם. תוכלו לצפות ולשנות את ערכי השידור, כולל טבלאות משדר הווידאו, אם בקר הטיסה והמשדר ווידאו תומכים בכך.<br>כדי להגדיר את המשדר ווידאו שלכם בצעו את השלבים הבאים:<br>1. עברו לדף <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://betaflight.com/docs/wiki/guides/current/VTX#vtx-tables\">זה</a>;<br>2. מצאו את קובץ תצורת משדר הווידאו המתאים למדינה שלכם ולדגם המשדר ווידאו שלכם והורידו אותו;<br>3. לחצו על '$t(loadFromFile.message)' למטה, בחרו את קובץ תצורת המשדר ווידאו וטענו אותו;<br>4. ודאו שההגדרות נכונות;<br>5. לחצו על '$t(save.message)' כדי לשמור את הגדרות משדר הווידאו בבקר הטיסה.<br>6. לחלופין, לחצו על '$t(vtxButtonSaveLua.message)' כדי לשמור קובץ תצורת Lua שבו תוכלו להשתמש עם סקריפטי ה-Lua של Betaflight (ראו עוד <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://github.com/betaflight/betaflight-tx-lua-scripts/\">כאן</a>.)",
+        "description": "Introduction message in the VTX tab"
+    },
     "vtxMessageNotSupported": {
         "message": "<span class=\"message-negative\">תשומת לב:</span> אף משדר וידאו אינו מגיב עדיין. בחר את הפרוטוקול שבו משתמש המשדר וידאו ואת יציאת ה-UART אליה הוא מחווט למטה, ואז שמור; שאר ההגדרות יופיעו ברגע שהמכשיר יגיב.",
         "description": "Message to show when the VTX is not supported in the VTX tab"
@@ -6914,6 +7034,14 @@
     "vtxMessageTableNotConfigured": {
         "message": "<span class=\"message-negative\">שים לב:</span> עליך קודם כל להגדיר ולשמור את טבלת משדר הוידאו בתחתית העמוד לפני שתוכל להשתמש בשדות ה-'$t(vtxSelectedMode.message)'.",
         "description": "Message to show when the VTX is not supported in the VTX tab"
+    },
+    "vtxMessageFactoryBandsNotSupported": {
+        "message": "<span class=\"message-negative\">שים לב:</span> סוג המשדר וידאו שבחרת אינו תומך בהגדרות 'יצרן' של התדרים, אך בחלק מהתדרים שלך יש את ההגדרה הזו. לחץ על '$t(save.message)' כדי לתקן זאת.",
+        "description": "Message to show when the configured VTX type does not support factory bands, but one or more of the configured bands are of this type"
+    },
+    "vtxMessageVerifyTable": {
+        "message": "<span class=\"message-negative\">שים לב:</span> ערכי טבלת משדר הוידאו נטענו, אך טרם נשמרו בבקר הטיסה. עליך לאמת ולשנות את הערכים במידת הצורך כדי להיות בטוח שהם תקינים וחוקיים במדינה שלך, ולאחר מכן ללחוץ על הכפתור '$t(save.message)' כדי לשמור אותם בבקר הטיסה.",
+        "description": "Message to show when the VTX Table has been loaded from a external source"
     },
     "vtxFrequencyChannel": {
         "message": "הזן תדר באופן ישיר",
@@ -7161,9 +7289,17 @@
         "message": "<span class=\"message-negative\">שגיאה</span> בעת טעינת הגדרות ה-VTX מהלוח (Clipboard). ייתכן והתוכן לא תקין",
         "description": "Message in the GUI log when the VTX Config file is pasted from clipboard"
     },
+    "vtxButtonSaveFileOptions": {
+        "message": "אפשרויות ייצוא טבלת משדר וידאו",
+        "description": "Accessible label for the toolbar dropdown button"
+    },
     "vtxButtonSaveLua": {
         "message": "שמור סקריפט Lua",
         "description": "Save Lua script button in the VTX tab"
+    },
+    "vtxButtonLoadOptions": {
+        "message": "אפשרויות טעינת טבלת משדר וידאו",
+        "description": "Accessible label for the toolbar dropdown button"
     },
     "buttonSaving": {
         "message": "שומר",
@@ -7767,6 +7903,10 @@
     "presetsLoadError": {
         "message": "שגיאה בטעינת ה-Presets מהאינטרנט",
         "description": "Error report when failed to load presets index or a specific preset"
+    },
+    "presetsButtonClearSelection": {
+        "message": "נקה בחירה",
+        "description": "Clear the picked presets without applying them to the flight controller"
     },
     "presetsApplyingPresets": {
         "message": "מחיל הגדרות...",
@@ -8441,6 +8581,9 @@
     "deleteAccountDescription": {
         "message": "מחק לצמיתות את חשבון ה-Betaflight שלך, כולל הפרופיל שלך, מפתחות גישה, אסימוני התחברות וגיבויי ענן. פעולה זו אינה ניתנת לביטול."
     },
+    "deleteAccountTypeEmail": {
+        "message": "הקלד את כתובת הדוא\"ל שלך לאישור"
+    },
     "actionDeleteAccount": {
         "message": "מחק חשבון"
     },
@@ -8845,6 +8988,24 @@
     "preflightRainProb": {
         "message": "% גשם"
     },
+    "displayUnitsHelp": {
+        "message": "שולט בתצוגות האפליקציה ובתוכנית הטיסה. הגדרות בקר הטיסה ויחידות ה-OSD מוגדרות בנפרד."
+    },
+    "displayUnits": {
+        "message": "יחידות תצוגה"
+    },
+    "displayUnitsMetric": {
+        "message": "מטרי"
+    },
+    "displayUnitsBritish": {
+        "message": "בריטי"
+    },
+    "displayUnitsImperial": {
+        "message": "אימפריאלי"
+    },
+    "preflightWindUnitDynamic": {
+        "message": "מהירויות רוח ב- {{unit}}. גבהים מעל פני הקרקע (AGL)."
+    },
     "preflightWindUnit": {
         "message": "מהירויות רוח במטר לשנייה. גבהים מעל פני השטח (AGL)."
     },
@@ -9151,6 +9312,9 @@
     "pidTuningWingTpaSpeedAdvanced": {
         "message": "מתקדם"
     },
+    "pidTuningWingTpaSpeedPitot": {
+        "message": "חיישן Pitot"
+    },
     "pidTuningWingTpaCurveType": {
         "message": "סוג עקומה"
     },
@@ -9163,11 +9327,17 @@
     "pidTuningWingTpaCurveHyperbolic": {
         "message": "היפרבולי"
     },
+    "pidTuningWingTpaCurveHyperbolicRefSpeed": {
+        "message": "היפרבולי לפי מהירות ייחוס"
+    },
     "pidTuningWingTpaBasicSpeedSettings": {
         "message": "הגדרת מהירות בסיסית"
     },
     "pidTuningWingTpaAdvancedSpeedSettings": {
         "message": "הגדרת מהירות מתקדמת"
+    },
+    "pidTuningWingTpaPitotSpeedSettings": {
+        "message": "הגדרות מהירות Pitot"
     },
     "pidTuningWingTpaBasicSpeedDelay": {
         "message": "השהייה"
@@ -9223,6 +9393,12 @@
     "pidTuningWingTpaAdvSpeedPitchOffsetHelp": {
         "message": "היסט עלרוד במעלות * 10 עבור אומדן מהירות כלי הטיס"
     },
+    "pidTuningWingTpaMaxPitotSpeed": {
+        "message": "מהירות אוויר Pitot מקסימלית"
+    },
+    "pidTuningWingTpaMaxPitotSpeedHelp": {
+        "message": "מהירות האוויר המקסימלית של כלי הטיס על פי חיישן ה- Pitot"
+    },
     "pidTuningWingTpaAdvSpeedCurveSettings": {
         "message": "הגדרות עקומה היפרבולית"
     },
@@ -9253,6 +9429,9 @@
     "pidTuningWingTpaAdvSpeedCurveDetails": {
         "message": "תרשים עקומות היפרבוליות"
     },
+    "pidTuningWingTpaClassicCurvesCaution": {
+        "message": "העקומה הקלאסית אינה מומלצת לטיסני כנף. היא מחילה את קצב ה-TPA ונקודת השבירה של המולטירוטור על מהירות האוויר המוערכת במקום על המצערת."
+    },
     "pidTuningWingMiscSettings": {
         "message": "הגדרות שונות"
     },
@@ -9273,5 +9452,29 @@
     },
     "pidTuningWingMiscPitchOffsetHelp": {
         "message": "היסט עלרוד עבור מצבי זווית בעשיריות מעלה. ערכים חיוביים מטים את הכנף כלפי מטה"
+    },
+    "speedCurvesReferenceSpeed": {
+        "message": "מהירות ייחוס"
+    },
+    "speedCurvesReferenceSpeedHelp": {
+        "message": "מהירות ייחוס, מטר/שנייה - לעקומות יש ערך של 1.0 בנקודה זו"
+    },
+    "speedCurvesPower": {
+        "message": "עוצמת העקומות"
+    },
+    "speedCurvesPowerHelp": {
+        "message": "עוצמת העקומות ההיפרבוליות, *0.1"
+    },
+    "speedCurvesCurveMin": {
+        "message": "ערך המינימום של העקומות"
+    },
+    "speedCurvesCurveMinHelp": {
+        "message": "גבול ערך המינימום של העקומות ההיפרבוליות, *0.01"
+    },
+    "speedCurvesCurveMax": {
+        "message": "ערך המקסימום של העקומות"
+    },
+    "speedCurvesCurveMaxHelp": {
+        "message": "גבול ערך המקסימום של העקומות ההיפרבוליות, *0.01"
     }
 }

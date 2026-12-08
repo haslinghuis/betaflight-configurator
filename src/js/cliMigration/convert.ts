@@ -1,4 +1,25 @@
 /*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/*
  * Convert Betaflight CLI text (a `diff all`, a `dump`, a preset, a few lines)
  * from one firmware series to a newer one, using the migration data the
  * firmware publishes (see types.ts).
@@ -23,7 +44,7 @@ interface Line {
 const COMMENT = "#";
 const SET_LINE = /^(\s*)set\s+(\w+)\s*=(.*)$/i;
 const FEATURE_LINE = /^(\s*)feature\s+(-?)(\w+)\s*$/i;
-const COMMAND_LINE = /^\s*([A-Za-z_]\w*)/;
+const COMMAND_LINE = /^(\s*)([A-Za-z_]\w*)/;
 
 /** A `set` line while the rules of one hop are applied to it. */
 interface SetState {
@@ -150,11 +171,18 @@ class HopConverter {
                 rewrite(`${feature[1]}feature ${feature[2]}${name}`),
             );
         }
-        const name = COMMAND_LINE.exec(code)?.[1].toLowerCase();
-        if (name === undefined) {
+        const command = COMMAND_LINE.exec(code);
+        if (command === null) {
             return line.text;
         }
+        const name = command[2].toLowerCase();
         const rule = this.commands.get(name);
+        if (rule?.type === "command" && rule.to) {
+            // Only the command word changes: the arguments and the comment stay.
+            const after = rewrite(`${command[1]}${rule.to}${code.slice(command[0].length).trimEnd()}`);
+            this.record(line, "renamed", after, rule.note, rule.pr);
+            return after;
+        }
         if (rule) {
             this.record(line, "removed", null, rule.note, rule.pr);
             return null;
@@ -227,9 +255,10 @@ class HopConverter {
             }
             case "merge":
             case "split":
-                // Combining or dividing settings needs values the line alone does not carry.
-                state.outcome = "manual";
-                break;
+                // The old setting is gone, and the new value needs values this line alone
+                // does not carry. The pilot sets it by hand, as the rule's note tells.
+                this.record(line, "manual", null, rule.note, rule.pr);
+                return false;
         }
         return true;
     }
@@ -262,10 +291,10 @@ class HopConverter {
             return;
         }
         state.value = String(clamped);
-        if (state.outcome === null) {
-            state.outcome = "clamped";
-            state.note = `${state.name} is limited to ${range[0]}–${range[1]} in ${this.hop.to.series}.`;
-        }
+        const note = `${state.name} is limited to ${range[0]}–${range[1]} in ${this.hop.to.series}.`;
+        // A value a rule already changed keeps the rule's outcome, and the note says it was also limited.
+        state.note = state.outcome === null ? note : `${state.note} ${note}`;
+        state.outcome ??= "clamped";
     }
 
     private convertFeature(line: Line, name: string, write: (name: string) => string): string | null {

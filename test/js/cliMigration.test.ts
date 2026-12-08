@@ -1,3 +1,24 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
 import { describe, expect, it } from "vitest";
 
 import { CLI_MIGRATIONS } from "../../src/js/cli_migrations_table";
@@ -29,11 +50,14 @@ const HOPS: CliMigrationHop[] = [
     hop("4.4.3", "4.5.5", {
         uncovered: 2,
         removed: ["old_gone"],
+        ranges: { scaled: [0, 40] },
         rules: [
             { type: "rename", from: "old_name", to: "new_name", note: "Renamed.", pr: 1 },
             { type: "transform", name: "scaled", scale: 10, note: "Now in tenths." },
             { type: "feature", name: "OLDFEAT", to: "NEWFEAT", note: "Feature renamed." },
             { type: "command", name: "oldcmd", note: "Command removed." },
+            { type: "command", name: "movedcmd", to: "newcmd", note: "Command renamed." },
+            { type: "merge", from: ["part_a", "part_b"], to: "whole", note: "Set whole by hand." },
         ],
     }),
     hop("4.5.5", "2025.12.5", {
@@ -150,6 +174,26 @@ describe("convertCliText", () => {
         expect(result.changes.map((c) => c.outcome)).toEqual(["renamed", "clamped", "removed", "value_removed"]);
     });
 
+    it("renames a command and keeps its arguments and comment", () => {
+        const result = convert("  movedcmd 1 2 # keep", "4.5", "4.4");
+        expect(result.text).toBe("  newcmd 1 2 # keep");
+        expect(result.changes[0]).toMatchObject({ outcome: "renamed", after: "newcmd 1 2 # keep" });
+    });
+
+    it("reports a merged setting as manual", () => {
+        const result = convert("set part_a = 5", "4.5", "4.4");
+        expect(result.text).toBe("");
+        expect(result.changes[0]).toMatchObject({ outcome: "manual", after: null, note: "Set whole by hand." });
+    });
+
+    it("says when a rule's value was also limited to the new range", () => {
+        const result = convert("set scaled = 5", "4.5", "4.4");
+        expect(result.text).toBe("set scaled = 40");
+        expect(result.changes.map((c) => [c.outcome, c.note])).toEqual([
+            ["transformed", "Now in tenths. scaled is limited to 0–40 in 4.5."],
+        ]);
+    });
+
     it("passes through settings named like Object properties", () => {
         const result = convert("set constructor = 1\nset toString = 2", "2025.12", "4.4");
         expect(result).toMatchObject({
@@ -183,9 +227,12 @@ describe("generated table", () => {
     });
 
     it("drops a setting the firmware removed in 2026.12", () => {
-        const result = convertCli("set ap_yaw_d = 10\nset ap_yaw_p = 20", { from: "2026.6.2", to: "2026.12.1" });
+        const result = convertCli("set ap_yaw_d = 10 # old tune\nset ap_yaw_p = 20 # keep", {
+            from: "2026.6.2",
+            to: "2026.12.1",
+        });
         expect(result.status).toBe("converted");
-        expect(result.text).toBe("set ap_yaw_p = 20");
+        expect(result.text).toBe("set ap_yaw_p = 20 # keep");
         expect(result.changes[0]).toMatchObject({ outcome: "removed", pr: 15690 });
     });
 });

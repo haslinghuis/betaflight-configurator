@@ -468,6 +468,19 @@ describe("DeviceHandler.selectActivePort — recognising a flight controller", (
         expect(DeviceHandler.selectActivePort()).toEqual(at("bluetooth", "bluetooth_1"));
     });
 
+    // A DFU device has USB ids, so it is recognised by them. Its product string need not hold a
+    // filter name. The DFU list comes first, before a serial port of another board.
+    it("selects a DFU device by its USB ids, before a serial port", () => {
+        devices().lists.serial = [
+            { path: "/dev/ttyACM0", displayName: "Betaflight STM32", vendorId: 0x0483, productId: 0x5740 },
+        ];
+        devices().lists.usb = [
+            { path: "usb_1", displayName: "GD32 DFU Bootloader", vendorId: 0x28e9, productId: 0x0189 },
+        ];
+
+        expect(DeviceHandler.selectActivePort()).toEqual(at("usb", "usb_1"));
+    });
+
     it("does not recognise a port by name when its USB ids are not a flight controller's", () => {
         // Android names a port by its USB product string, which may contain a filter name.
         devices().lists.serial = [

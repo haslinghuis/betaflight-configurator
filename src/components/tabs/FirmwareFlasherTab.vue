@@ -160,6 +160,7 @@ import { i18n } from "../../js/localization";
 import { useDialog } from "@/composables/useDialog";
 import { useCloudBuild } from "../../composables/useCloudBuild";
 import { useBoardSelection } from "../../composables/useBoardSelection";
+import { useFirmwareSelection } from "../../composables/useFirmwareSelection";
 import { useFirmwareFlashing, cleanUnifiedConfigFile } from "../../composables/useFirmwareFlashing";
 import { get as getConfig, set as setConfig } from "../../js/ConfigStorage";
 import { get as getStorage, set as setStorage } from "../../js/SessionStorage";
@@ -191,7 +192,7 @@ import {
     type CommitOption,
     type TargetDetail,
 } from "./firmware-flasher/flasherState";
-import type { FirmwareRelease, FirmwareVersionOption } from "../../composables/useBoardSelection";
+import type { FirmwareRelease } from "../../composables/useBoardSelection";
 import type { FirmwareData, FlashMessageTypes, ShowDialogVerifyBoard } from "../../composables/useFirmwareFlashing";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import SubtabNav from "../elements/SubtabNav.vue";
@@ -833,159 +834,6 @@ export default defineComponent({
             }
         };
 
-        type CommitList = Awaited<ReturnType<typeof buildApi.loadCommits>>;
-
-        /**
-         * Fetches the commits of an unstable cloud build release, when expert mode shows them.
-         * The commit list is optional: when its fetch fails, the release stays buildable at its
-         * default commit, with an empty list.
-         * @returns undefined when the commit list is not shown; else the commits (null when the
-         *   build server has none, or the fetch failed)
-         */
-        const fetchCommitsToShow = async (detail: TargetDetail): Promise<CommitList | undefined> => {
-            if (detail.cloudBuild !== true || !state.expertMode || detail.releaseType !== "Unstable") {
-                return undefined;
-            }
-            try {
-                return await buildApi.loadCommits(detail.release);
-            } catch (error) {
-                console.error("Failed to load commits:", error);
-                return null;
-            }
-        };
-
-        /**
-         * Shows a target detail and what came with it. It writes all the state at once, after all
-         * the fetches, so that a result for a selection that changed writes nothing.
-         * @param detail - the target detail; nothing when there is none
-         * @param commits - from fetchCommitsToShow()
-         */
-        const applyTargetDetail = (detail: TargetDetail | null | undefined, commits?: CommitList) => {
-            if (!detail) {
-                enableLoadRemoteFileButton(false);
-                return;
-            }
-
-            state.targetDetail = detail;
-
-            if (detail.cloudBuild === true) {
-                if (commits !== undefined) {
-                    if (commits) {
-                        state.commitOptions = commits.map((commit: { message: string; sha: string }) => ({
-                            label: commit.message.split("\n")[0],
-                            value: commit.sha,
-                        }));
-                    }
-                    state.commitSelectionVisible = true;
-                } else {
-                    state.commitSelectionVisible = false;
-                }
-                state.expertOptionsVisible = state.expertMode;
-                // Reset core build mode when switching to a new cloud build target
-                state.coreBuildMode = false;
-            }
-
-            if (detail.configuration && !state.isConfigLocal) {
-                setBoardConfig(detail.configuration);
-            }
-
-            enableLoadRemoteFileButton(true);
-            enableLoadFileButton(true);
-            showReleaseNotes(detail);
-        };
-
-        /** Fetches the target detail of a release, and the commits that come with it. */
-        const fetchTarget = async (target: string, releaseStr: string) => {
-            const detail = await buildApi.loadTarget(target, releaseStr);
-            const commits = detail ? await fetchCommitsToShow(detail) : undefined;
-            return { detail, commits };
-        };
-
-        /** Fetches the build options of a release: those of the build key when it has them. */
-        const fetchBuildOptions = async (releaseStr: string) => {
-            // validateBuildKey() already requires a 32-character key; the local check narrows it.
-            const buildKey = cloudBuild.state.cloudBuildKey;
-            if (buildKey && validateBuildKey()) {
-                const options = await buildApi.loadOptionsByBuildKey(releaseStr, buildKey);
-                if (options) {
-                    return options;
-                }
-            }
-            return buildApi.loadOptions(releaseStr);
-        };
-
-        const selectFirmware = async (release: string | FirmwareVersionOption | undefined) => {
-            // Extract release string from object if needed
-            const releaseStr = typeof release === "string" ? release : release?.release;
-
-            if (!state.localFirmwareLoaded) {
-                enableFlashButton(false);
-                clearLoadedFirmwareInfo();
-                flashingMessage($t("firmwareFlasherLoadFirmwareFile"), FLASH_MESSAGE_TYPES.NEUTRAL);
-                if (firmwareFlashing.getParsedHex()?.bytes_total) {
-                    // Changing the board triggers a version change, so we need only dump it here.
-                    firmwareFlashing.clearFirmwareState();
-                }
-            }
-
-            const target = boardSelection.state.selectedBoard;
-            // The target detail is that of the selected board and release. Clear it now, before
-            // the fetches: until the new one arrives (or when a fetch fails), Load Online must not
-            // build the release that was selected before.
-            state.targetDetail = null;
-            // The board config from the build server comes with the target detail, so it goes with
-            // it: a new release without a configuration, or a failed fetch, must not leave the config
-            // of the previous selection to be written into the next flash. A local config file stays.
-            if (!state.isConfigLocal) {
-                clearBoardConfig();
-            }
-            // A commit belongs to the release it was picked for (also a custom PR or branch entry).
-            // Without a pick, the build server builds the release at its default commit.
-            state.selectedCommit = undefined;
-            state.commitOptions = [];
-
-            // With no board or release there is nothing to ask the build server for. The requests
-            // used to go out anyway, as ".../undefined", and their 404s ended in the same state.
-            if (!target || !releaseStr) {
-                applyTargetDetail(null);
-                return;
-            }
-
-            // The selection can change during each fetch below (another board, another version).
-            // A result for a board or version that is no longer selected must not replace the
-            // state of the selected one, so each fetch is followed by this check, and the state
-            // is written only after it.
-            const stillSelected = () =>
-                boardSelection.state.selectedBoard === target &&
-                boardSelection.state.selectedFirmwareVersion === releaseStr;
-
-            let fetched: Awaited<ReturnType<typeof fetchTarget>>;
-            try {
-                fetched = await fetchTarget(target, releaseStr);
-            } catch (error) {
-                console.error("Failed to load target:", error);
-                // A failure for a board or version that is no longer selected is not shown.
-                if (stillSelected()) {
-                    loadFailed();
-                    updateTargetQualification(null);
-                }
-                return;
-            }
-            if (!stillSelected()) {
-                return;
-            }
-            applyTargetDetail(fetched.detail, fetched.commits);
-
-            try {
-                const options = await fetchBuildOptions(releaseStr);
-                if (stillSelected()) {
-                    buildOptions(options);
-                }
-            } catch (error) {
-                console.error("Failed to load build options:", error);
-            }
-        };
-
         const populateReleases = async (target: { target: string; releases: FirmwareRelease[] }) => {
             const releases = target.releases;
             if (releases && releases.length > 0) {
@@ -1387,6 +1235,28 @@ export default defineComponent({
             logHead,
         });
         provide(BOARD_SELECTION, boardSelection);
+
+        const { selectFirmware } = useFirmwareSelection({
+            state,
+            buildApi,
+            selection: boardSelection.state,
+            cloudBuildState: cloudBuild.state,
+            firmwareFlashing,
+            $t,
+            FLASH_MESSAGE_TYPES,
+            validateBuildKey,
+            enableFlashButton,
+            enableLoadRemoteFileButton,
+            enableLoadFileButton,
+            clearLoadedFirmwareInfo,
+            flashingMessage,
+            clearBoardConfig,
+            setBoardConfig,
+            showReleaseNotes,
+            loadFailed,
+            updateTargetQualification,
+            buildOptions,
+        });
 
         // Wrapper functions to handle state updates from composable
         const onBuildTypeChange = async () => {

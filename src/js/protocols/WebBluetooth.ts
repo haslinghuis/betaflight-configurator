@@ -204,7 +204,7 @@ class WebBluetooth extends SerialTransport {
     }
 
     // Unsolicited disconnect (the device's gattserverdisconnected/disconnect event). Tear the
-    // connection down so serial_backend returns to the landing tab. The guard skips the
+    // connection down so the session returns to the landing tab. The guard skips the
     // re-entrant event our own gatt.disconnect() triggers. The device is intentionally NOT
     // removed from the list — BLE links drop transiently (reboot/boot bounce) and the paired
     // device can be reconnected by path, so removing it would only force needless re-discovery.

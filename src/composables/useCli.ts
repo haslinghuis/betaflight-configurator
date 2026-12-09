@@ -27,7 +27,7 @@ import BuildApi from "../js/BuildApi";
 import CliAutoComplete from "../js/CliAutoComplete";
 import { gui_log } from "../js/gui_log";
 import { serial, type SerialSendResult } from "../js/serial";
-import { reinitializeConnection } from "../js/serial_backend";
+import { reinitializeConnection } from "../js/connection_session";
 import FileSystem from "../js/FileSystem";
 import { ispConnected } from "../js/utils/connection";
 import { get as getConfig } from "../js/ConfigStorage";

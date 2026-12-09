@@ -22,12 +22,12 @@
 /**
  * connection_state.ts — connection-status holder.
  *
- * Tracks the current lifecycle PHASE plus the operational flags serial_backend reads
+ * Tracks the current lifecycle PHASE plus the operational flags the session reads
  * (linkOpen, intentionalDisconnect, the attempt's origin). Read by the serial, reboot and
- * flashing paths — serial_backend, device_handler, useMspCliSession, useFirmwareFlashing,
+ * flashing paths — connection_session, serial_backend, device_handler, useMspCliSession, useFirmwareFlashing,
  * webstm32; the UI reads the connection store's connectionValid, not this. State lives in Vue
  * `ref`s, so a `computed` over a getter would track it if a consumer ever needs that. Leaf
- * module: at runtime it imports only `vue` (no Pinia, no serial_backend; the device_handler
+ * module: at runtime it imports only `vue` (no Pinia, no serial_backend or connection_session; the device_handler
  * import is type-only), so the serial/port layer can import it without a cycle or an
  * active-pinia requirement.
  *
@@ -108,7 +108,7 @@ export class ConnectionState {
     // The next close is user-initiated (so the disconnect handler doesn't run
     // the unexpected-disconnect teardown on top of the intentional one).
     private readonly _intentionalDisconnect = ref(false);
-    // A transport link is currently open (was serial_backend's `isConnected`).
+    // A transport link is currently open (was the `isConnected` of serial_backend, now of the session).
     private readonly _linkOpen = ref(false);
     // The reboot reconnect window: { startedAt, durationMs, target } while a reboot is in
     // progress, null otherwise. Single source of truth for how long the reconnect

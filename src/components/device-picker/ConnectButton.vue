@@ -69,7 +69,7 @@ import {
     type DeviceAddress,
 } from "../../js/device_address";
 import { serial } from "../../js/serial";
-import { connectDisconnect, disconnect } from "../../js/serial_backend";
+import { connectDisconnect, disconnect } from "../../js/connection_session";
 import { i18n } from "../../js/localization";
 import { isExpertModeEnabled } from "../../js/utils/isExpertModeEnabled";
 import { isNetworkOnlyBrowser } from "../../js/utils/checkCompatibility";

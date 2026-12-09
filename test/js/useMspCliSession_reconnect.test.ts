@@ -24,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // ---------------------------------------------------------------------------
 // A CLI save/exit has already rebooted the FC, so the wait that follows is the same one a
 // Save & Reboot runs. These pin that it IS the same one: scheduleReconnect hands every
-// transport to serial_backend's reconnect cycle. The tab does not own that cycle: when the
+// transport to the session's reconnect cycle (connection_session). The tab does not own that cycle: when the
 // reboot closes the link, the teardown unmounts the tab, and the cycle must continue.
 //
 // It used to split by transport — serial got a private 500 ms one-shot and a RECONNECTING
@@ -68,7 +68,7 @@ vi.mock("../../src/js/timers", () => ({
     removeTimeout: timers.removeTimeout,
 }));
 
-vi.mock("../../src/js/serial_backend", () => ({
+vi.mock("../../src/js/connection_session", () => ({
     __esModule: true,
     connectDisconnect,
     disconnect,

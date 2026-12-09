@@ -42,7 +42,7 @@ vi.mock("../../src/js/platform", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/platform")>()),
     getPlatformOptions: () => ({ serial: true, bluetooth: true, usb: true, tcp: false }),
 }));
-vi.mock("../../src/js/serial_backend", () => ({ connectDisconnect, disconnect: vi.fn() }));
+vi.mock("../../src/js/connection_session", () => ({ connectDisconnect, disconnect: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({
     i18n: {
         getMessage: (key: string, args?: unknown) => (Array.isArray(args) ? `${key}:${args.join(",")}` : key),

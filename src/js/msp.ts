@@ -542,7 +542,7 @@ const MSP = {
      *
      * After an errorAware exhaustion it notifies {@link MSP.onTimeout}. The dead-versus-slow-link
      * decision is deliberately made by that hook from the FC's actual traffic (see
-     * `handleConnectionTimeout` in serial_backend), not from this per-request failure — so a lone
+     * `handleConnectionTimeout` in connection_session), not from this per-request failure — so a lone
      * timeout on a high-latency transport does not tear down a healthy connection.
      *
      * @param {object} obj - the queued request entry (`code`, `requestBuffer`, `attempts`, `errorAware`, `callback`, `timer`, …).

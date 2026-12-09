@@ -23,7 +23,7 @@ import { ref, type Ref } from "vue";
 import semver from "semver";
 import MSP from "../js/msp";
 import { useFlightControllerStore } from "@/stores/fc";
-import { prepareRebootReconnect, scheduleRebootReconnect } from "../js/serial_backend";
+import { prepareRebootReconnect, scheduleRebootReconnect } from "../js/connection_session";
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 2000;
 const SAVE_COMMAND_TIMEOUT_MS = 5000;
@@ -158,7 +158,7 @@ export function prepareReconnect(): void {
 }
 
 /**
- * A CLI `save`/`exit` has already rebooted the FC. Hand the wait to serial_backend's reconnect
+ * A CLI `save`/`exit` has already rebooted the FC. Hand the wait to the session's reconnect
  * cycle — the same one a Save & Reboot uses, minus the reboot command it does not need to send.
  * The cycle drops the stale link, retries while Auto-Connect is on, and ends the window on a
  * deadline. Previously this path ran its own 500 ms timeout and put the connection state into

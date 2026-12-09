@@ -240,7 +240,7 @@ describe("AutoDetect operation lease", () => {
     });
 
     it("does not probe while the session lease is held", async () => {
-        getConnectionManager().acquireSession("serial_backend");
+        getConnectionManager().acquireSession("connection_session");
 
         await AutoDetect.verifyBoard(() => true);
 

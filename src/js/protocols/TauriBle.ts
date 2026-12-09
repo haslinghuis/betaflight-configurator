@@ -63,7 +63,7 @@ export type TauriBlePayload = ArrayBuffer | ArrayLike<number>;
  *
  * Drives the Rust `ble_*` commands and receives notification bytes via the
  * `ble-data` / `ble-disconnected` events. Presents the same EventTarget interface
- * as `WebBluetooth`, so serial.js and serial_backend treat it identically.
+ * as `WebBluetooth`, so serial.js and the connection session treat it identically.
  */
 class TauriBle extends SerialTransport {
     readonly capabilities: TransportCapabilities = {

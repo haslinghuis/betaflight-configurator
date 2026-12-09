@@ -24,7 +24,7 @@ import { gui_log } from "./gui_log";
 import { i18n } from "./localization";
 import { get as getConfig, set as setConfig } from "./ConfigStorage";
 import { checkSetupAnalytics } from "./Analytics";
-import { initializeSerialBackend } from "./serial_backend";
+import { initializeConnectionSession } from "./connection_session";
 import CliAutoComplete from "./CliAutoComplete";
 import DarkTheme, { setDarkTheme } from "./DarkTheme";
 import { loadUiScale } from "./UiScale";
@@ -181,7 +181,7 @@ function appReady() {
             });
         });
 
-        initializeSerialBackend();
+        initializeConnectionSession();
 
         showNetworkOnlyNotice(openFirstRunOptions);
     });

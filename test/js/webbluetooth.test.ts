@@ -274,7 +274,7 @@ describe("WebBluetooth openCanceled abort contract", () => {
 
         // The connected branch must NOT have been taken...
         expect(bt.connected).toBe(false);
-        // ...and the abort must emit connect:false explicitly, so serial_backend runs
+        // ...and the abort must emit connect:false explicitly, so the connection session runs
         // its failed-open teardown rather than a silent no-event regression slipping by.
         expect(results).toContain(false);
     });
@@ -504,7 +504,7 @@ describe("WebBluetooth characteristic selection on the FFE0 service", () => {
 
             const open = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
             await vi.advanceTimersByTimeAsync(100);
-            // What serial.cancelPendingOpen() does when serial_backend gives up on the attempt.
+            // What serial.cancelPendingOpen() does when the connection session gives up on the attempt.
             bt.cancelWaitingOpens();
             await vi.advanceTimersByTimeAsync(1000);
             await open;
@@ -520,7 +520,7 @@ describe("WebBluetooth characteristic selection on the FFE0 service", () => {
 
             const replacedOpen = bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
             await vi.advanceTimersByTimeAsync(100);
-            // serial_backend gives up on the attempt, and the user presses Connect again at once.
+            // The connection session gives up on the attempt, and the user presses Connect again at once.
             bt.cancelWaitingOpens();
             await bt.connect("bluetooth_dev-ffe0", { baudRate: 115200 });
             const linkDrops = device.gatt.disconnect.mock.calls.length;

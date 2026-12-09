@@ -38,7 +38,7 @@ stubWebDeviceApis("serial");
 
 const { DEFAULT_IDENTITY, LoopbackFc } = await import("./loopbackFc");
 const { serial } = await import("../../src/js/serial");
-const { connectDisconnect } = await import("../../src/js/serial_backend");
+const { connectDisconnect } = await import("../../src/js/connection_session");
 const { default: MSP } = await import("../../src/js/msp");
 const { default: MSPCodes } = await import("../../src/js/msp/MSPCodes");
 const { getConnectionState, State } = await import("../../src/js/connection_state");
@@ -114,6 +114,65 @@ describe("loopback mock FC", () => {
             MSPCodes.MSP_SET_RTC,
         ];
         expect(codes.slice(0, handshake.length)).toEqual(handshake);
+    });
+
+    it("finishes a disconnect when the FC does not answer the arming release", async () => {
+        connectDisconnect();
+        await vi.waitFor(() => expect(useConnectionStore().connectionValid).toBe(true), { timeout: 2000 });
+        expect(useFlightControllerStore().config.armingDisabled).toBe(true); // set by the handshake
+
+        // The FC stops answering MSP_SET_ARMING_DISABLED. The release ends after its retries.
+        loopback().overrides.set(MSPCodes.MSP_SET_ARMING_DISABLED, () => null);
+        connectDisconnect();
+
+        await vi.waitFor(() => expect(serial.connected).toBe(false), { timeout: 3 * MSP.TIMEOUT + 2000 });
+        expect(useDevicesStore().pickerDisabled).toBe(false);
+    }, 10000);
+
+    it("finishes a disconnect when a cleanup of the MSP queue cancels the arming release", async () => {
+        connectDisconnect();
+        await vi.waitFor(() => expect(useConnectionStore().connectionValid).toBe(true), { timeout: 2000 });
+
+        // The FC does not answer the release, and a tab switch clears the MSP queue meanwhile.
+        loopback().overrides.set(MSPCodes.MSP_SET_ARMING_DISABLED, () => null);
+        connectDisconnect();
+        await vi.waitFor(() =>
+            expect(loopback().requestCodes.filter((c) => c === MSPCodes.MSP_SET_ARMING_DISABLED)).toHaveLength(2),
+        );
+        MSP.callbacks_cleanup();
+
+        // The close does not wait for the retries of the release (3 x MSP.TIMEOUT).
+        await vi.waitFor(() => expect(serial.connected).toBe(false), { timeout: MSP.TIMEOUT / 2 });
+    });
+
+    it("finishes a disconnect when the arming release is cancelled because the link closed", async () => {
+        connectDisconnect();
+        await vi.waitFor(() => expect(useConnectionStore().connectionValid).toBe(true), { timeout: 2000 });
+
+        loopback().overrides.set(MSPCodes.MSP_SET_ARMING_DISABLED, () => null);
+        connectDisconnect();
+        await vi.waitFor(() =>
+            expect(loopback().requestCodes.filter((c) => c === MSPCodes.MSP_SET_ARMING_DISABLED)).toHaveLength(2),
+        );
+        MSP.disconnect_cleanup(); // cancels with the reason "disconnected"
+
+        await vi.waitFor(() => expect(serial.connected).toBe(false), { timeout: MSP.TIMEOUT / 2 });
+        expect(getConnectionState().linkOpen).toBe(false);
+        expect(useDevicesStore().pickerDisabled).toBe(false);
+    });
+
+    it("does not continue the handshake when the link drops while arming is disabled", async () => {
+        // The FC does not answer MSP_SET_ARMING_DISABLED, so the handshake waits for it.
+        loopback().overrides.set(MSPCodes.MSP_SET_ARMING_DISABLED, () => null);
+        connectDisconnect();
+        await vi.waitFor(() => expect(loopback().requestCodes).toContain(MSPCodes.MSP_SET_ARMING_DISABLED));
+
+        await serial.disconnect(); // the link drops: the teardown cancels the request
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(useConnectionStore().connectionValid).toBe(false);
+        expect(getConnectionState().state).not.toBe(State.CONNECTED);
+        expect(loopback().requestCodes).not.toContain(MSPCodes.MSP_SET_RTC);
     });
 
     it("aborts the handshake when the FC reports an API version it cannot parse", async () => {

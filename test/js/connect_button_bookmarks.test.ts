@@ -6,7 +6,7 @@ import { effectScope, type Ref } from "vue";
 // The connect dropdown is where a saved address turns into an actual connection:
 // the menu item has to route through the "manual" pseudo-device with portOverride
 // set, or the attempt goes to whatever was selected before. That portOverride is
-// then what serial_backend opens — see serial_backend.test.ts.
+// then what the connection session opens — see connection_session.test.ts.
 // ---------------------------------------------------------------------------
 
 const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ vi.mock("../../src/js/platform", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/platform")>()),
     getPlatformOptions: () => ({ serial: false, bluetooth: false, usb: false, tcp: false }),
 }));
-vi.mock("../../src/js/serial_backend", () => ({ __esModule: true, connectDisconnect, disconnect: vi.fn() }));
+vi.mock("../../src/js/connection_session", () => ({ __esModule: true, connectDisconnect, disconnect: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ __esModule: true, i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/utils/isExpertModeEnabled", () => ({
     __esModule: true,

@@ -68,9 +68,9 @@ function handleDisallowedTab(tabKey: string, tabLabel: string): void {
     const connectionStore = useConnectionStore();
     if (connectionStore.connectedTo || connectionStore.connectingTo) {
         useNavigationStore().pendingTab = "firmware_flasher";
-        // Dynamic import: serial_backend.ts imports this module statically, so a static
-        // import back would cycle.
-        void import("./serial_backend").then(({ connectDisconnect }) => connectDisconnect());
+        // Dynamic import: connection_session.ts imports this module statically (through
+        // serial_backend.ts), so a static import back would cycle.
+        void import("./connection_session").then(({ connectDisconnect }) => connectDisconnect());
     } else {
         switchTab("firmware_flasher", { mode: "disconnected", label: tabLabel });
     }

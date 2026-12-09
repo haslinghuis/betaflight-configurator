@@ -22,12 +22,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 import MSP from "../../../../src/js/msp";
-import { reinitializeConnection } from "../../../../src/js/serial_backend";
+import { reinitializeConnection } from "../../../../src/js/connection_session";
 import { FONT_UPLOAD_OWNER, useOsdFontUpload } from "../../../../src/composables/osd/useOsdFontUpload";
 import { __resetConnectionManagerForTests, getConnectionManager } from "../../../../src/js/connection_manager";
 
 vi.mock("../../../../src/js/msp", () => ({ default: { disconnect_cleanup: vi.fn() } }));
-vi.mock("../../../../src/js/serial_backend", () => ({ reinitializeConnection: vi.fn() }));
+vi.mock("../../../../src/js/connection_session", () => ({ reinitializeConnection: vi.fn() }));
 
 // The font upload holds a child operation lease of the session lease (#5889 task 9, step 3), and
 // reboots the FC after the lease ends.
@@ -49,7 +49,7 @@ describe("useOsdFontUpload", () => {
 
     it("holds a child lease of the session during the upload, and ends it after", async () => {
         const manager = getConnectionManager();
-        const session = manager.acquireSession("serial_backend")!;
+        const session = manager.acquireSession("connection_session")!;
         let busyDuring = false;
         let ownerDuring: string | undefined;
 
@@ -69,7 +69,7 @@ describe("useOsdFontUpload", () => {
 
     it("reboots after the lease ends, and resets the MSP parser first", async () => {
         const manager = getConnectionManager();
-        manager.acquireSession("serial_backend");
+        manager.acquireSession("connection_session");
         const order: string[] = [];
         vi.mocked(MSP.disconnect_cleanup).mockImplementation(() => {
             order.push("cleanup");
@@ -86,7 +86,7 @@ describe("useOsdFontUpload", () => {
 
     it("ends the lease and does not reboot when the upload throws", async () => {
         const manager = getConnectionManager();
-        manager.acquireSession("serial_backend");
+        manager.acquireSession("connection_session");
 
         await expect(
             fontUpload.uploadFontAndReboot(async () => {
@@ -100,7 +100,7 @@ describe("useOsdFontUpload", () => {
 
     it("does not run while another operation holds the lease", async () => {
         const manager = getConnectionManager();
-        const session = manager.acquireSession("serial_backend")!;
+        const session = manager.acquireSession("connection_session")!;
         const other = manager.acquireOperation("other", { parent: session })!;
         const upload = vi.fn(async () => true);
 
@@ -114,7 +114,7 @@ describe("useOsdFontUpload", () => {
 
     it("loses its lease when the session drops during the upload, and does not reboot", async () => {
         const manager = getConnectionManager();
-        manager.acquireSession("serial_backend");
+        manager.acquireSession("connection_session");
         let finish!: () => void;
         let heldAfterWait: boolean | undefined;
 
@@ -140,7 +140,7 @@ describe("useOsdFontUpload", () => {
 
     it("ends the lease when the tab is unmounted during the upload", async () => {
         const manager = getConnectionManager();
-        manager.acquireSession("serial_backend");
+        manager.acquireSession("connection_session");
         let finish!: () => void;
 
         const done = fontUpload.uploadFontAndReboot(

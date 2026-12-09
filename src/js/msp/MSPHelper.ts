@@ -27,7 +27,8 @@ import semver from "semver";
 import vtxDeviceStatusFactory from "../utils/VtxDeviceStatus/VtxDeviceStatusFactory";
 import MSP from "../msp";
 import MSPCodes, { MSP2TextType } from "./MSPCodes";
-import { MspCrcError } from "./mspErrors";
+import { MspCrcError, isMspCancelled, type MspCancelReason } from "./mspErrors";
+import { serial } from "../serial";
 import { MspBuffer, MspDataView } from "./mspBytes";
 import {
     API_VERSION_1_45,
@@ -42,7 +43,7 @@ import { defaultHuffmanTree, defaultHuffmanLenIndex } from "../default_huffman_t
 import { updateTabList } from "../utils/updateTabList";
 import { showErrorDialog } from "../utils/showErrorDialog";
 import { OSD } from "../../components/tabs/osd/osd";
-import { reinitializeConnection } from "../serial_backend";
+import { reinitializeConnection } from "../connection_session";
 import type { MspCallback, MspFrame, MspResponse } from "../msp";
 import type { CurrentMeterConfig, LedStripEntry } from "../../stores/fc.types";
 import type Features from "../Features";
@@ -139,6 +140,9 @@ function buildLedStripMask(led: LedStripEntry, colorOffset: number, directionOff
 
     return mask;
 }
+
+/** Called when the arming state is applied. A cancelled request gives the reason of the cancel. */
+export type ArmingCallback = (cancelled?: MspCancelReason) => void;
 
 interface ArmingState {
     armingDisabled: boolean;
@@ -773,22 +777,22 @@ class MspHelper {
     }
 
     /** Stops the FC from arming, with runaway takeoff prevention on. */
-    disableArming(onCompleteCallback?: () => void) {
+    disableArming(onCompleteCallback?: ArmingCallback) {
         this.applyArmingState({ armingDisabled: true, runawayTakeoffPreventionDisabled: false }, onCompleteCallback);
     }
 
     /** Lets the FC arm again, with runaway takeoff prevention on. */
-    enableArming(onCompleteCallback?: () => void) {
+    enableArming(onCompleteCallback?: ArmingCallback) {
         this.applyArmingState({ armingDisabled: false, runawayTakeoffPreventionDisabled: false }, onCompleteCallback);
     }
 
     /** Lets the FC arm with runaway takeoff prevention off, which spinning motors on the bench needs. */
-    enableArmingForMotorTest(onCompleteCallback?: () => void) {
+    enableArmingForMotorTest(onCompleteCallback?: ArmingCallback) {
         this.applyArmingState({ armingDisabled: false, runawayTakeoffPreventionDisabled: true }, onCompleteCallback);
     }
 
     // Sends MSP_SET_ARMING_DISABLED only when the FC is not already in `target`.
-    private applyArmingState(target: ArmingState, onCompleteCallback?: () => void) {
+    private applyArmingState(target: ArmingState, onCompleteCallback?: ArmingCallback) {
         const fcStore = useFlightControllerStore();
         if (
             fcStore.config.armingDisabled === target.armingDisabled &&
@@ -801,7 +805,7 @@ class MspHelper {
         fcStore.config.armingDisabled = target.armingDisabled;
         fcStore.config.runawayTakeoffPreventionDisabled = target.runawayTakeoffPreventionDisabled;
 
-        MSP.send_message(MSPCodes.MSP_SET_ARMING_DISABLED, this.crunch(MSPCodes.MSP_SET_ARMING_DISABLED), false, () => {
+        const applied = () => {
             if (target.armingDisabled) {
                 gui_log(i18n.getMessage("armingDisabled"));
             } else {
@@ -814,7 +818,28 @@ class MspHelper {
                     ),
                 );
             }
+            onCompleteCallback?.();
+        };
 
+        // No link: nothing to wait for, so the caller continues at once.
+        if (!serial.connected) {
+            applied();
+            return;
+        }
+
+        // A legacy request does not call back on a timeout, so a disconnect from a FC that does
+        // not answer waited for ever. Thus the caller continues after any failure too (a timeout,
+        // a CRC error). A cancelled request calls back with the reason: the caller decides if it
+        // continues (a handshake must not continue on a closed link, a disconnect must finish).
+        // notifyTimeout is off: one lost request does not drop the link.
+        MSP.promise(MSPCodes.MSP_SET_ARMING_DISABLED, this.crunch(MSPCodes.MSP_SET_ARMING_DISABLED), {
+            notifyTimeout: false,
+        }).then(applied, (error: unknown) => {
+            if (isMspCancelled(error)) {
+                onCompleteCallback?.(error.reason);
+                return;
+            }
+            console.warn("MSP_SET_ARMING_DISABLED failed:", error);
             onCompleteCallback?.();
         });
     }

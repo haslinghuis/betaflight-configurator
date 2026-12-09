@@ -21,7 +21,7 @@
 
 import { onScopeDispose } from "vue";
 import MSP from "@/js/msp";
-import { reinitializeConnection } from "@/js/serial_backend";
+import { reinitializeConnection } from "@/js/connection_session";
 import { getConnectionManager, type Lease } from "@/js/connection_manager";
 
 /** The owner name of the font upload lease. */

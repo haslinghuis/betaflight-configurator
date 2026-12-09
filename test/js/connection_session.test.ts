@@ -25,9 +25,9 @@ import type { ResolvedAddress } from "../../src/js/device_address";
 import type { LeaseLink } from "../../src/js/connection_manager";
 
 // ---------------------------------------------------------------------------
-// serial_backend pulls in a very large import graph (MSP, MSPHelper, FC,
-// localization, Analytics, BuildApi, crypto, ...). We mock every collaborator
-// so the module loads in isolation and we can drive the connect/disconnect
+// connection_session and serial_backend (the handshake under it) pull in a very large
+// import graph (MSP, MSPHelper, FC, localization, Analytics, BuildApi, crypto, ...). We mock
+// every collaborator so the modules load in isolation and we can drive the connect/disconnect
 // event handlers directly and observe the UI-teardown side effects.
 // ---------------------------------------------------------------------------
 
@@ -46,7 +46,7 @@ const {
 } = vi.hoisted(() => {
     const serialHandlers: Record<string, (event: { detail: unknown }) => void> = {};
     return {
-        // The timer registry: serial_backend's watchdogs never fire on their own here.
+        // The timer registry: the session's watchdogs never fire on their own here.
         timers: {
             addTimeout: vi.fn(),
             removeTimeout: vi.fn(),
@@ -229,11 +229,11 @@ vi.mock("../../src/components/eventBus", () => ({
 import {
     connectDisconnect,
     disconnect,
-    initializeSerialBackend,
+    initializeConnectionSession,
     prepareRebootReconnect,
     reinitializeConnection,
     scheduleRebootReconnect,
-} from "../../src/js/serial_backend";
+} from "../../src/js/connection_session";
 import DeviceHandler from "../../src/js/device_handler";
 import { useDevicesStore } from "../../src/stores/devices";
 import { set as setConfig } from "../../src/js/ConfigStorage";
@@ -241,7 +241,7 @@ import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
 import { useFlightControllerStore } from "../../src/stores/fc";
 import { EventBus } from "../../src/components/eventBus";
-import { __resetConnectionStateForTests, getConnectionState } from "../../src/js/connection_state";
+import { __resetConnectionStateForTests, getConnectionState, State } from "../../src/js/connection_state";
 import {
     __resetConnectionManagerForTests,
     getConnectionManager,
@@ -253,6 +253,7 @@ Object.defineProperty(connectionStore, "connectLock", {
     get: () => getConnectionManager().busy.value,
 });
 import { useNavigationStore } from "../../src/stores/navigation";
+import { gui_log } from "../../src/js/gui_log";
 import { useConnectionStore } from "../../src/stores/connection";
 
 // Reset all mock state and bring the module to a known DISCONNECTED state
@@ -303,6 +304,8 @@ function establishConnection() {
     expect(serial.connect).toHaveBeenCalled();
     // onOpen needs connecting_to so connected_to is set; beginConnect set it.
     serialHandlers.connect({ detail: true });
+    // The mocked MSP chain stalls in the handshake. A reboot starts from a connected FC.
+    getConnectionState().setPhase(State.CONNECTED);
 }
 
 // Drive the module into a "connected" state for a VIRTUAL port. beginConnect passes
@@ -332,7 +335,7 @@ function fireConnectAttemptWatchdog() {
 // requestPermissionDevice() raises reaches the auto-select listener, and ConnectButton then
 // connects again when the await returns. The second open() on the same SerialPort throws
 // InvalidStateError, and its "Connection failed" dialog hides that the first open worked.
-describe("serial_backend connectDisconnect — attempt already in flight", () => {
+describe("connection_session connectDisconnect — attempt already in flight", () => {
     beforeEach(() => {
         resetMocks();
     });
@@ -362,7 +365,7 @@ describe("serial_backend connectDisconnect — attempt already in flight", () =>
 // manual selection: the picker holds { type: "manual" } and the address lives in portOverride.
 // If the connect path stopped reading portOverride, every bookmark would open the last
 // enumerated serial port instead.
-describe("serial_backend connectDisconnect — manual target", () => {
+describe("connection_session connectDisconnect — manual target", () => {
     beforeEach(() => {
         resetMocks();
         useDevicesStore().portOverride = "/dev/rfcomm0";
@@ -418,11 +421,11 @@ describe("serial_backend connectDisconnect — manual target", () => {
 // A shared connect link opens the manual connection it names: the address arrives as a
 // `?connect=` query parameter, is persisted as portOverride and reaches the transport through
 // the manual selection. This drives the whole connectFromDeeplink flow via
-// initializeSerialBackend rather than poking the selection/portOverride, so a regression
+// initializeConnectionSession rather than poking the selection/portOverride, so a regression
 // anywhere along parse -> persist -> select "manual" -> open is caught. Once connecting, the
 // picker must stay on "manual" even as device enumeration finishes and offers a serial port —
 // a deeplink target is not one of the enumerated devices.
-describe("serial_backend connect deeplink", () => {
+describe("connection_session connect deeplink", () => {
     const DEEPLINK_TARGET = "tcp://192.168.4.1:5761";
 
     beforeEach(() => {
@@ -439,7 +442,7 @@ describe("serial_backend connect deeplink", () => {
     });
 
     it("connects to the deeplink target through the manual selection and holds it through device discovery", async () => {
-        initializeSerialBackend();
+        initializeConnectionSession();
 
         // Persisted so the connect UI labels it and a manual reconnect can reuse it.
         expect(setConfig).toHaveBeenCalledWith({ portOverride: DEEPLINK_TARGET });
@@ -474,7 +477,7 @@ describe("serial_backend connect deeplink", () => {
     it.each(["virtual", "bluetooth_1", "serial_0", "/dev/ttyACM0"])("ignores a deeplink to %s", (target) => {
         window.history.replaceState(null, "", `/?connect=${encodeURIComponent(target)}`);
 
-        initializeSerialBackend();
+        initializeConnectionSession();
 
         expect(useDevicesStore().selected).toBeNull();
         expect(useDevicesStore().portOverride).toBe("/dev/rfcomm0");
@@ -482,7 +485,7 @@ describe("serial_backend connect deeplink", () => {
     });
 });
 
-describe("serial_backend disconnect convergence", () => {
+describe("connection_session disconnect convergence", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -674,7 +677,7 @@ describe("serial_backend disconnect convergence", () => {
 
 // A handshake rejected after the open must close the link it opened. A failure before the open
 // has no link to close, and must not disconnect a transport that is still opening.
-describe("serial_backend rejected handshake", () => {
+describe("connection_session rejected handshake", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -703,7 +706,7 @@ describe("serial_backend rejected handshake", () => {
 
 // The failure dialog follows who started the attempt, not the lifecycle phase. A reboot
 // reconnect is one instance of that rule, not a special case.
-describe("serial_backend connect-failure dialog", () => {
+describe("connection_session connect-failure dialog", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -806,7 +809,7 @@ describe("serial_backend connect-failure dialog", () => {
     it("makes no automatic attempt at all with Auto-Connect OFF", () => {
         // Why abortConnection() no longer tests autoConnect: with it off nothing connects on
         // the app's own initiative, so every failure left is a user's to see.
-        initializeSerialBackend();
+        initializeConnectionSession();
         const autoSelect = vi
             .mocked(EventBus.$on)
             .mock.calls.find((c) => c[0] === "device-handler:auto-select-serial-device")?.[1];
@@ -828,7 +831,7 @@ describe("serial_backend connect-failure dialog", () => {
     });
 });
 
-describe("serial_backend BLE Save-and-Reboot reconnect", () => {
+describe("connection_session BLE Save-and-Reboot reconnect", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -861,6 +864,41 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
             vi.advanceTimersByTime(1000);
             expect(serial.connect).toHaveBeenCalled();
         } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("closes the kept BLE link when the user connects to another device in the window", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
+            useDevicesStore().autoConnect = true;
+            establishConnection();
+            serial.connected = true; // the GATT session stays open through the reboot
+
+            reinitializeConnection();
+            vi.advanceTimersByTime(1500); // the flush: app-level reset, the link is kept
+            serial.connect.mockClear();
+            serial.disconnect.mockClear();
+
+            // Before the next tick, the user picks a USB device and connects to it.
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
+            connectDisconnect();
+
+            expect(serial.disconnect).toHaveBeenCalledTimes(1);
+            expect(serial.connect).toHaveBeenCalledTimes(1);
+            expect(serial.disconnect.mock.invocationCallOrder[0]).toBeLessThan(
+                serial.connect.mock.invocationCallOrder[0],
+            );
+            expect(serial.connect).toHaveBeenLastCalledWith(
+                { type: "serial", id: "/dev/ttyACM0" },
+                expect.anything(),
+                undefined,
+            );
+            expect(getConnectionState().isRebootWindowOpen).toBe(false);
+            expect(getConnectionState().intentionalDisconnect).toBe(false); // the close mark is consumed
+        } finally {
+            vi.advanceTimersByTime(30000); // drain
             vi.useRealTimers();
         }
     });
@@ -1015,19 +1053,19 @@ describe("serial_backend BLE Save-and-Reboot reconnect", () => {
 
 // ---------------------------------------------------------------------------
 // removedDevice listener — exercises the REAL inline predicate registered by
-// initializeSerialBackend (serial.addEventListener("removedDevice", ...)). The
+// initializeConnectionSession (serial.addEventListener("removedDevice", ...)). The
 // handler is captured in serialHandlers.removedDevice by the serial mock, so we
 // fire it directly and observe whether the disconnect branch of connectDisconnect
 // runs. beginDisconnect() calls mspHelper.enableArming exactly once, so that
 // call is our proxy for "a disconnect was triggered".
 // ---------------------------------------------------------------------------
-describe("serial_backend removedDevice matching is device-specific", () => {
+describe("connection_session removedDevice matching is device-specific", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
-        // initializeSerialBackend registers the real removedDevice listener on the
+        // initializeConnectionSession registers the real removedDevice listener on the
         // serial mock, capturing the handler in serialHandlers.removedDevice.
-        initializeSerialBackend();
+        initializeConnectionSession();
     });
 
     // Each test establishes a real connection (so module isConnected === true and
@@ -1121,7 +1159,7 @@ describe("serial_backend removedDevice matching is device-specific", () => {
 // ---------------------------------------------------------------------------
 // The reboot rules read the target recorded when the reboot started, not the live selection: the
 // selection can change, and the device can leave the list, before the flush timer fires.
-describe("serial_backend reboot target — recorded when the reboot starts", () => {
+describe("connection_session reboot target — recorded when the reboot starts", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -1182,6 +1220,150 @@ describe("serial_backend reboot target — recorded when the reboot starts", () 
             vi.advanceTimersByTime(30000);
             vi.useRealTimers();
         }
+    });
+
+    // The Presets and CLI tabs show no reboot dialog, and the loop keeps the failures of its retries
+    // quiet. The end of the window reports that the FC did not reconnect.
+    describe("a reboot window that ends without a reconnect", () => {
+        function rebootWithoutReconnect(tab: string, opens = false) {
+            useDevicesStore().autoConnect = true;
+            useNavigationStore().activeTab = tab;
+            establishConnection();
+            reinitializeConnection();
+            serialHandlers.disconnect({ detail: true }); // the FC goes away and does not come back
+            // Each retry fails to open, or it opens and its handshake gets no answer.
+            serial.connect.mockImplementation(() => {
+                setTimeout(() => serialHandlers.connect?.({ detail: opens }), 0);
+            });
+            dialogStore.open.mockClear();
+        }
+
+        function failureDialogs() {
+            return dialogStore.open.mock.calls.filter(
+                (c) =>
+                    c[0] === "InformationDialog" &&
+                    (c[1] as { text?: string })?.text === "rebootFlightControllerFailed",
+            ).length;
+        }
+
+        afterEach(() => serial.connect.mockReset());
+
+        it("reports the failure when no reboot dialog shows it (Presets tab)", () => {
+            vi.useFakeTimers();
+            try {
+                rebootWithoutReconnect("presets");
+                vi.advanceTimersByTime(30000);
+
+                expect(getConnectionState().isRebootWindowOpen).toBe(false);
+                expect(failureDialogs()).toBe(1);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("waits for a handshake that still runs, then reports a stall once", () => {
+            vi.useFakeTimers();
+            try {
+                rebootWithoutReconnect("presets", true);
+                vi.advanceTimersByTime(30000);
+
+                // The retry opened, and its handshake gets no answer: the window waits for it.
+                expect(getConnectionState().isRebootWindowOpen).toBe(true);
+                expect(failureDialogs()).toBe(0);
+
+                // The stall watchdog drops the link; the next tick ends the window and reports.
+                serial.connect.mockImplementation(() => {
+                    setTimeout(() => serialHandlers.connect?.({ detail: false }), 0);
+                });
+                const stall = timers.addTimeout.mock.calls.filter((c) => c[0] === "connecting").at(-1);
+                (stall![1] as () => void)();
+                vi.advanceTimersByTime(2000);
+
+                expect(getConnectionState().isRebootWindowOpen).toBe(false);
+                expect(failureDialogs()).toBe(1);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("ends the window at its deadline when the FC did not reboot (the serial link stays open)", () => {
+            vi.useFakeTimers();
+            try {
+                useDevicesStore().autoConnect = true;
+                useNavigationStore().activeTab = "presets";
+                establishConnection();
+                reinitializeConnection(); // the FC ignores the reboot: no disconnect event
+                dialogStore.open.mockClear();
+
+                vi.advanceTimersByTime(30000);
+
+                expect(getConnectionState().linkOpen).toBe(true);
+                expect(getConnectionState().isRebootWindowOpen).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("waits for a handshake that the user started before the flush", () => {
+            vi.useFakeTimers();
+            try {
+                useDevicesStore().autoConnect = false;
+                establishConnection();
+                reinitializeConnection();
+                serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
+                vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue({ type: "serial", id: "/dev/ttyACM0" });
+
+                // Before the flush, the user connects again; the handshake gets no answer yet.
+                connectDisconnect();
+                serialHandlers.connect({ detail: true });
+
+                vi.advanceTimersByTime(1500 + 1000); // the flush, then the first tick
+                expect(getConnectionState().state).toBe(State.HANDSHAKING);
+                expect(getConnectionState().isRebootWindowOpen).toBe(true);
+            } finally {
+                vi.mocked(DeviceHandler.findDescribedDevice).mockReturnValue(undefined);
+                vi.useRealTimers();
+            }
+        });
+
+        it("retries when the flush drops the link of a handshake that started before it", () => {
+            vi.useFakeTimers();
+            try {
+                useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
+                useDevicesStore().autoConnect = true;
+                useNavigationStore().activeTab = "cli";
+                establishConnection();
+                reinitializeConnection();
+                serialHandlers.disconnect({ detail: true }); // the BLE link drops on the reboot
+                connectDisconnect(); // the user connects again before the flush
+                serialHandlers.connect({ detail: true }); // the handshake gets no answer
+                serial.connected = true;
+                serial.connect.mockClear();
+
+                vi.advanceTimersByTime(1500); // the flush keeps the GATT link, resets the app state
+                expect(getConnectionState().state).toBe(State.RECONNECTING);
+
+                vi.advanceTimersByTime(1000);
+                expect(serial.connect).toHaveBeenCalled(); // the loop retries
+            } finally {
+                vi.advanceTimersByTime(60000); // drain
+                vi.useRealTimers();
+            }
+        });
+
+        it("leaves the report to the reboot dialog when it is open", () => {
+            vi.useFakeTimers();
+            try {
+                rebootWithoutReconnect("configuration");
+                dialogStore.activeDialog = { type: "RebootDialog" };
+                vi.advanceTimersByTime(30000);
+
+                expect(getConnectionState().isRebootWindowOpen).toBe(false);
+                expect(failureDialogs()).toBe(0);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
     });
 
     // A CLI save closes the port before the reconnect cycle starts. The close clears the connected
@@ -1341,7 +1523,176 @@ describe("serial_backend reboot target — recorded when the reboot starts", () 
     });
 });
 
-describe("serial_backend reinitializeConnection — serial/USB reboot path", () => {
+// A retry of the reboot reconnect loop opens the link, and the FC rejects the handshake (an API
+// version that cannot be parsed, from a board that is still booting). The loop owns the retry.
+describe("connection_session rejected handshake inside the reboot loop", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        resetMocks();
+    });
+
+    function rejectApiVersion() {
+        useFlightControllerStore().config.apiVersion = "0.0.0";
+        const call = vi
+            .mocked(MSP.send_message)
+            .mock.calls.filter((c) => c[0] === MSPCodes.MSP_API_VERSION)
+            .at(-1);
+        expect(call).toBeDefined();
+        (call![3] as () => void)(); // the MSP_API_VERSION callback -> abortConnection
+    }
+
+    function infoDialogCount() {
+        return dialogStore.open.mock.calls.filter((c) => c[0] === "InformationDialog").length;
+    }
+
+    it("keeps the reconnect phase and the lease, and opens again only on the next tick", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().autoConnect = true;
+            establishConnection();
+            const session = getConnectionManager().session;
+
+            reinitializeConnection();
+            serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
+            serial.connect.mockClear();
+            serial.disconnect.mockClear();
+            dialogStore.open.mockClear();
+
+            vi.advanceTimersByTime(1500 + 1000); // the flush, then the first retry tick
+            expect(serial.connect).toHaveBeenCalledTimes(1);
+            serialHandlers.connect({ detail: true }); // the retry opens: HANDSHAKING
+
+            rejectApiVersion();
+
+            const state = getConnectionState();
+            expect(state.isReconnecting).toBe(true);
+            expect(state.isRebootWindowOpen).toBe(true);
+            expect(getConnectionManager().session).toBe(session);
+            // The rejected link is closed, and the loop reports nothing while it retries.
+            expect(serial.disconnect).toHaveBeenCalledTimes(1);
+            expect(infoDialogCount()).toBe(0);
+            // No open during the teardown: the next attempt waits for the next tick.
+            expect(serial.connect).toHaveBeenCalledTimes(1);
+
+            vi.advanceTimersByTime(1000);
+            expect(serial.connect).toHaveBeenCalledTimes(2);
+            expect(serial.connect).toHaveBeenLastCalledWith(
+                { type: "serial", id: "/dev/ttyACM0" },
+                expect.anything(),
+                undefined,
+            );
+        } finally {
+            vi.advanceTimersByTime(30000); // drain the window
+            vi.useRealTimers();
+        }
+    });
+
+    it("keeps the reconnect phase when the retry's open fails, and retries on the next tick", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().autoConnect = true;
+            establishConnection();
+
+            reinitializeConnection();
+            serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
+            serial.connect.mockClear();
+            dialogStore.open.mockClear();
+
+            vi.advanceTimersByTime(1500 + 1000); // the flush, then the first retry tick
+            expect(serial.connect).toHaveBeenCalledTimes(1);
+            serialHandlers.connect({ detail: false }); // the port is not back yet
+
+            expect(getConnectionState().isReconnecting).toBe(true);
+            expect(infoDialogCount()).toBe(0);
+
+            vi.advanceTimersByTime(1000);
+            expect(serial.connect).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.advanceTimersByTime(30000); // drain the window
+            vi.useRealTimers();
+        }
+    });
+
+    it("reports a failed user connect when the loop does not retry (Auto-Connect off)", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().autoConnect = false;
+            establishConnection();
+
+            reinitializeConnection();
+            serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
+            dialogStore.open.mockClear();
+
+            connectDisconnect(); // the user presses Connect inside the reboot window
+            serialHandlers.connect({ detail: false });
+
+            expect(getConnectionState().isReconnecting).toBe(false);
+            expect(infoDialogCount()).toBe(1);
+        } finally {
+            vi.advanceTimersByTime(30000); // drain the window
+            vi.useRealTimers();
+        }
+    });
+
+    it("reports a stalled user handshake when the loop does not retry (Auto-Connect off)", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().autoConnect = false;
+            establishConnection();
+
+            reinitializeConnection();
+            serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
+            timers.addTimeout.mockClear();
+            vi.mocked(gui_log).mockClear();
+
+            connectDisconnect(); // the user presses Connect inside the reboot window
+            serialHandlers.connect({ detail: true }); // the port opens, the FC does not answer MSP
+
+            const stall = timers.addTimeout.mock.calls.filter((c) => c[0] === "connecting").at(-1);
+            expect(stall).toBeDefined();
+            (stall![1] as () => void)();
+
+            expect(gui_log).toHaveBeenCalledWith("noConfigurationReceived");
+            expect(getConnectionState().isReconnecting).toBe(false);
+        } finally {
+            vi.advanceTimersByTime(30000); // drain the window
+            vi.useRealTimers();
+        }
+    });
+
+    it("keeps a BLE link that was kept through the reboot, as for a stalled handshake", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
+            useDevicesStore().autoConnect = true;
+            establishConnection();
+            serial.connected = true; // the GATT session stays open through the reboot
+
+            reinitializeConnection();
+            vi.advanceTimersByTime(1500); // the flush: app-level reset, the link is kept
+            serial.connect.mockClear();
+            serial.disconnect.mockClear();
+
+            vi.advanceTimersByTime(1000); // the first retry tick handshakes on the kept link
+            expect(serial.connect).toHaveBeenCalledTimes(1);
+            serialHandlers.connect({ detail: true });
+
+            rejectApiVersion();
+
+            expect(serial.disconnect).not.toHaveBeenCalled();
+            expect(getConnectionState().isReconnecting).toBe(true);
+            expect(getConnectionState().linkOpen).toBe(false);
+
+            vi.advanceTimersByTime(1000);
+            expect(serial.connect).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.advanceTimersByTime(30000); // drain the window
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe("connection_session reinitializeConnection — serial/USB reboot path", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -1601,14 +1952,14 @@ describe("serial_backend reinitializeConnection — serial/USB reboot path", () 
 
 // #5889 task 9: one owner at a time. The auto-select listener and the board probe must not
 // open the link while a lease is held, and a reboot reconnect runs under the session lease.
-describe("serial_backend link ownership", () => {
+describe("connection_session link ownership", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
     });
 
     function autoSelectListener(): () => void {
-        initializeSerialBackend();
+        initializeConnectionSession();
         const listener = vi
             .mocked(EventBus.$on)
             .mock.calls.find((c) => c[0] === "device-handler:auto-select-serial-device")?.[1];
@@ -1632,7 +1983,7 @@ describe("serial_backend link ownership", () => {
 
     it("holds the session lease from the connect, and ends it when the link closes", () => {
         establishConnection();
-        expect(getConnectionManager().session?.owner).toBe("serial_backend");
+        expect(getConnectionManager().session?.owner).toBe("connection_session");
 
         serialHandlers.disconnect({ detail: true }); // an unexpected drop
 
@@ -1663,13 +2014,13 @@ describe("serial_backend link ownership", () => {
 
             expect(link.connect).toHaveBeenCalledTimes(1);
             expect(serial.connect).not.toHaveBeenCalled();
-            expect(getConnectionManager().session?.owner).toBe("serial_backend");
+            expect(getConnectionManager().session?.owner).toBe("connection_session");
         });
     });
 
     it("force-closes the transport at a page unload, also while the flasher holds the link", () => {
         withSeparateLink((link) => {
-            initializeSerialBackend();
+            initializeConnectionSession();
             getConnectionManager().acquireOperation("firmware_flasher");
             serial.forceClose.mockClear();
 
@@ -1796,7 +2147,7 @@ describe("serial_backend link ownership", () => {
     });
 });
 
-describe("serial_backend reinitializeConnection — virtualMode reboot path", () => {
+describe("connection_session reinitializeConnection — virtualMode reboot path", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();
@@ -1863,7 +2214,7 @@ describe("serial_backend reinitializeConnection — virtualMode reboot path", ()
     });
 });
 
-describe("serial_backend MSP unresponsive-FC teardown", () => {
+describe("connection_session MSP unresponsive-FC teardown", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         resetMocks();

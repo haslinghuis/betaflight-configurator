@@ -29,7 +29,7 @@ export interface WebsocketDevice {
     port: number;
 }
 
-/** `connect` carries `false` for a failed open, so serial_backend can tell it from success. */
+/** `connect` carries `false` for a failed open, so the connection session can tell it from success. */
 export type WebsocketConnectDetail = false | { socketId: string };
 
 export interface WebsocketSendResult {

@@ -499,7 +499,7 @@ describe("serial.connect and takeNativePort — opened with the address's path",
 describe("serial.connect — an address this platform has no transport for", () => {
     usePlatform({ tauri: false, webSerial: false });
 
-    // serial_backend waits for the "connect" event, so the failure must come as one, at once.
+    // The connection session waits for the "connect" event, so the failure must come as one, at once.
     it("fails at once with a connect event, and does not throw", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         const events: unknown[] = [];

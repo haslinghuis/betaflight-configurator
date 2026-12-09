@@ -138,7 +138,7 @@ class MSPConnectorImpl {
         MSP.clearListeners();
         MSP.disconnect_cleanup();
 
-        // Flashing path does not run serial_backend disconnectHandler; clear stale UI state if anything set it.
+        // Flashing path does not run the session's disconnectHandler; clear stale UI state if anything set it.
         connectionStore.connectionValid = false;
     }
 

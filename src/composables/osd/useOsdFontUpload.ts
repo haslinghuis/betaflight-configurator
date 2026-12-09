@@ -22,7 +22,8 @@
 import { onScopeDispose } from "vue";
 import MSP from "@/js/msp";
 import { reinitializeConnection } from "@/js/connection_session";
-import { getConnectionManager, type Lease } from "@/js/connection_manager";
+import type { Lease } from "@/js/connection_manager";
+import { getConnectionManager } from "@/stores/connectionInstances";
 
 /** The owner name of the font upload lease. */
 export const FONT_UPLOAD_OWNER = "osd_font_upload";

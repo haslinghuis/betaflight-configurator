@@ -57,15 +57,13 @@ describe("useFirmwareFlashing reboot to bootloader", () => {
     let connectionStore: ReturnType<typeof useConnectionStore>;
 
     beforeEach(async () => {
-        const { __resetConnectionManagerForTests } = await import("../../src/js/connection_manager");
-        __resetConnectionManagerForTests();
         setActivePinia(createPinia());
         connectionStore = useConnectionStore();
         connectionStore.bootloaderRebootMode = 0;
     });
 
     it("flashes the board once it re-appears in DFU after a pending reboot, under the same lease", async () => {
-        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const { detectedUsbDevice, options } = listeners();
         const flash = getConnectionManager().acquireOperation("firmware_flasher");
         connectionStore.bootloaderRebootMode = 1;
@@ -99,7 +97,7 @@ describe("useFirmwareFlashing reboot to bootloader", () => {
     });
 
     it("ignores a USB device while locked with no reboot pending", async () => {
-        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const { detectedUsbDevice, options } = listeners(true);
         getConnectionManager().acquireOperation("AutoDetect");
 

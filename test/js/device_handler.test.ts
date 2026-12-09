@@ -106,7 +106,7 @@ const devices = () => useDevicesStore();
 const at = (type: ListedType, id: string): ListedAddress => ({ type, id }) as ListedAddress;
 /** The address of a device entry in a list. */
 const listed = (type: ListedType, device: { path: string }): ListedAddress => at(type, device.path);
-import { getConnectionState, __resetConnectionStateForTests } from "../../src/js/connection_state";
+import { getConnectionState } from "../../src/stores/connectionInstances";
 
 // "Reconnect in progress" is now the connection state being in REBOOTING/RECONNECTING
 // while the previously-selected port stays put (was a frozen reconnect token, and
@@ -120,7 +120,6 @@ function pinReconnectTarget(address: DeviceAddress) {
 function resetPortHandler() {
     vi.clearAllMocks();
     setActivePinia(createPinia());
-    __resetConnectionStateForTests();
     serial.connected = false;
     serial.connectionId = null;
     serial.protocol = null;
@@ -170,7 +169,6 @@ describe("DeviceHandler.selectActivePort — preset/reboot -> virtual regression
     // reconnect window and does not break ordinary virtual-mode selection.
     it("still falls back to 'virtual' on normal startup (no reconnect pinned)", () => {
         devices().lists.serial = [];
-        __resetConnectionStateForTests(); // IDLE => not reconnecting
         isExpertModeEnabled.mockReturnValue(true);
         devices().showVirtualMode = true;
 

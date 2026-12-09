@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import type { LeaseLink } from "../../src/js/connection_manager";
 
 const { platform, protocol, loader, transport, esptool } = vi.hoisted(() => {
@@ -75,11 +76,10 @@ vi.mock("../../src/js/serial", async () => {
 vi.mock("esptool-js", () => esptool);
 
 const { default: ESP32 } = await import("../../src/js/protocols/esp32");
-const { __resetConnectionManagerForTests, getConnectionManager } = await import("../../src/js/connection_manager");
+const { getConnectionManager } = await import("../../src/stores/connectionInstances");
 
 /** A new flash lease: the native port is taken through it. */
 function flashLease() {
-    __resetConnectionManagerForTests();
     return getConnectionManager().acquireOperation("firmware_flasher");
 }
 
@@ -100,6 +100,7 @@ function flash(image = IMAGE, lease = flashLease()) {
 }
 
 beforeEach(() => {
+    setActivePinia(createPinia());
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});

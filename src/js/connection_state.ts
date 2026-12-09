@@ -29,7 +29,8 @@
  * `ref`s, so a `computed` over a getter would track it if a consumer ever needs that. Leaf
  * module: at runtime it imports only `vue` (no Pinia, no serial_backend or connection_session; the device_handler
  * import is type-only), so the serial/port layer can import it without a cycle or an
- * active-pinia requirement.
+ * active-pinia requirement. The app instance is in the Pinia store src/stores/connectionInstances.ts
+ * (getConnectionState()).
  *
  * There is no transition table and no reconnect token. A reconnect uses the port from the last
  * selection. selectActivePort() reads isReconnecting and keeps that selection. It does not
@@ -38,7 +39,7 @@
  * loop then uses the new selection.
  */
 import { ref } from "vue";
-import { getConnectionManager } from "./connection_manager";
+import type { ConnectionManager } from "./connection_manager";
 import type { DeviceDescriptor } from "./device_handler";
 import type { ResolvedAddress } from "./device_address";
 
@@ -104,6 +105,9 @@ function rebootOwns(phase: Phase): boolean {
 }
 
 export class ConnectionState {
+    /** The manager whose session lease ends when the session is over. */
+    constructor(private readonly manager: Pick<ConnectionManager, "endSession">) {}
+
     private readonly _state = ref<Phase>(State.IDLE);
     // The next close is user-initiated (so the disconnect handler doesn't run
     // the unexpected-disconnect teardown on top of the intentional one).
@@ -170,7 +174,7 @@ export class ConnectionState {
     private endSessionIfOver(): void {
         const phase = this._state.value;
         if ((phase === State.IDLE || phase === State.FAILED) && !this.isRebootWindowOpen && !this._linkOpen.value) {
-            getConnectionManager().endSession();
+            this.manager.endSession();
         }
     }
 
@@ -296,17 +300,4 @@ export class ConnectionState {
         this._rebootWindow.value = null;
         this.setPhase(State.IDLE);
     }
-}
-
-// Lazily-constructed singleton (no module-init-order hazard).
-let _instance: ConnectionState | null = null;
-
-export function getConnectionState(): ConnectionState {
-    _instance ??= new ConnectionState();
-    return _instance;
-}
-
-/** Test helper: drop the singleton so each test starts clean. */
-export function __resetConnectionStateForTests(): void {
-    _instance = null;
 }

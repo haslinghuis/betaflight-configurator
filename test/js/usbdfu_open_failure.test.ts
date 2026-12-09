@@ -52,9 +52,9 @@ vi.mock("../../src/js/protocols/WebUsbDfuTransport", () => ({ default: class ext
 
 import { UsbDfuProtocol, type DfuConnectOptions, type DfuTransport } from "../../src/js/protocols/usbdfu";
 import { gui_log } from "../../src/js/gui_log";
-import { getConnectionManager, __resetConnectionManagerForTests } from "../../src/js/connection_manager";
 import { getOS, type OperatingSystem } from "../../src/js/utils/checkCompatibility";
 import type { WebUsbDevice } from "../../src/js/protocols/WebUsbDfuTransport";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 const { default: RealWebUsbDfuTransport } = await vi.importActual<
     typeof import("../../src/js/protocols/WebUsbDfuTransport")
@@ -234,7 +234,6 @@ describe("DFU open failure diagnostics", () => {
     });
 
     it.each([false, true])("ends the flash lease when it leaves DFU (succeeded=%s)", (succeeded) => {
-        __resetConnectionManagerForTests();
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         const { hooks } = recordFlasherHooks();
         const dfu = createDfu(new FailingOpenTransport(accessDenied()), { ...hooks, lease });
@@ -249,7 +248,6 @@ describe("DFU open failure diagnostics", () => {
     });
 
     it("ends the lease of a DFU exit when it leaves DFU", () => {
-        __resetConnectionManagerForTests();
         const lease = getConnectionManager().acquireOperation("dfu_exit");
         const dfu = createDfu(new FailingOpenTransport(accessDenied()), { lease });
         dfu.options = { ...dfu.options!, exitDfu: true };
@@ -263,7 +261,6 @@ describe("DFU open failure diagnostics", () => {
     });
 
     it("ends the flash lease when the device has gone before it could be opened", async () => {
-        __resetConnectionManagerForTests();
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         const { hooks } = recordFlasherHooks();
         const dfu = new UsbDfuProtocol(new FailingOpenTransport(accessDenied()) as unknown as DfuTransport);
@@ -275,7 +272,6 @@ describe("DFU open failure diagnostics", () => {
     });
 
     it("keeps the flash lease of the session in progress when a duplicate connect is ignored", async () => {
-        __resetConnectionManagerForTests();
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         const inProgress = recordFlasherHooks();
         const dfu = createDfu(new FailingOpenTransport(accessDenied()), { ...inProgress.hooks, lease });
@@ -290,7 +286,6 @@ describe("DFU open failure diagnostics", () => {
     });
 
     it("ends the lease of a duplicate connect that is not the lease of the session in progress", async () => {
-        __resetConnectionManagerForTests();
         // A DFU exit is in progress with its own lease; a flash asks to connect.
         const exitLease = getConnectionManager().acquireOperation("dfu_exit");
         const dfu = createDfu(new FailingOpenTransport(accessDenied()), { lease: exitLease });

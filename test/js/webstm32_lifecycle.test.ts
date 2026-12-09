@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import type { LeaseLink } from "../../src/js/connection_manager";
 
 const { endFlashing } = vi.hoisted(() => ({
@@ -6,7 +7,10 @@ const { endFlashing } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (k: string) => k } }));
-vi.mock("../../src/js/connection_state", () => ({ getConnectionState: () => ({ endFlashing }) }));
+vi.mock("../../src/stores/connectionInstances", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/stores/connectionInstances")>()),
+    getConnectionState: () => ({ endFlashing }),
+}));
 vi.mock("../../src/js/serial", async () => {
     // Like serial.js, calls the callback as a plain function once the port has closed.
     const serial = {
@@ -28,10 +32,14 @@ import { serial } from "../../src/js/serial";
 import { useConnectionStore } from "../../src/stores/connection";
 
 describe("webstm32 lifecycle", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+    });
+
     it("finishes a flash through the serial disconnect callback", async () => {
         const done = vi.fn();
         STM32.callback = done;
-        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const lease = getConnectionManager().acquireOperation("firmware_flasher")!;
         // connect() sets both before an upload step runs.
         STM32.serialOptions = { lease };
@@ -60,7 +68,7 @@ describe("webstm32 lifecycle", () => {
     it("drops the pending bootloader reboot when the serial port fails to close", async () => {
         const connectionStore = useConnectionStore();
         const resetFlashingState = vi.fn();
-        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         STM32.serialOptions = { resetFlashingState, lease };
         connectionStore.bootloaderRebootMode = 1;
@@ -74,9 +82,7 @@ describe("webstm32 lifecycle", () => {
     });
 
     it("ends the flash lease when the serial flash ends", async () => {
-        const { getConnectionManager, __resetConnectionManagerForTests } =
-            await import("../../src/js/connection_manager");
-        __resetConnectionManagerForTests();
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         STM32.serialOptions = { lease };
         STM32.callback = null;
@@ -86,9 +92,7 @@ describe("webstm32 lifecycle", () => {
     });
 
     it("ends the flash lease when the user rejects a board mismatch", async () => {
-        const { getConnectionManager, __resetConnectionManagerForTests } =
-            await import("../../src/js/connection_manager");
-        __resetConnectionManagerForTests();
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         vi.spyOn(STM32, "reboot").mockImplementation(() => {});
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         STM32.serialOptions = { lease };
@@ -99,9 +103,7 @@ describe("webstm32 lifecycle", () => {
     });
 
     it("ends the flash when the serial bootloader port does not open", async () => {
-        const { getConnectionManager, __resetConnectionManagerForTests } =
-            await import("../../src/js/connection_manager");
-        __resetConnectionManagerForTests();
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const lease = getConnectionManager().acquireOperation("firmware_flasher");
         const resetFlashingState = vi.fn();
         STM32.serialOptions = { lease, resetFlashingState };

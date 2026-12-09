@@ -197,8 +197,9 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import SubtabNav from "../elements/SubtabNav.vue";
 import { applyExpertMode } from "../../js/utils/applyExpertMode";
 import { useConnectionStore } from "../../stores/connection";
-import { getConnectionManager, type Lease } from "../../js/connection_manager";
+import type { Lease } from "../../js/connection_manager";
 import { useNavigationStore } from "../../stores/navigation";
+import { getConnectionManager } from "@/stores/connectionInstances";
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 

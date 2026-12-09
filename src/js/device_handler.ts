@@ -22,7 +22,6 @@
 import { watch } from "vue";
 import { EventBus } from "../components/eventBus";
 import { serial, type SerialProtocolName } from "./serial";
-import { getConnectionState } from "./connection_state";
 import { getDfuProtocol, getPlatformOptions } from "./platform";
 import { isFlightControllerUsbDevice } from "./protocols/devices";
 import { isExpertModeEnabled } from "./utils/isExpertModeEnabled";
@@ -30,6 +29,7 @@ import { checkCompatibility, isAndroid } from "./utils/checkCompatibility";
 import { useDevicesStore, type DeviceEntry, type DeviceType } from "../stores/devices";
 import { useConnectionStore } from "../stores/connection";
 import { isListedAddress, listedAddress, sameAddress, type DeviceAddress, type ListedAddress } from "./device_address";
+import { getConnectionState } from "../stores/connectionInstances";
 
 export { DEFAULT_BAUDS, type DeviceType } from "../stores/devices";
 

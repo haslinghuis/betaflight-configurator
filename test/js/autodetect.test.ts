@@ -65,10 +65,9 @@ const { createPinia, setActivePinia } = await import("pinia");
 const { useDevicesStore } = await import("../../src/stores/devices");
 const { default: MSP } = await import("../../src/js/msp");
 const { useFlightControllerStore } = await import("../../src/stores/fc");
-const { getConnectionManager, __resetConnectionManagerForTests } = await import("../../src/js/connection_manager");
+const { getConnectionManager } = await import("../../src/stores/connectionInstances");
 
 beforeEach(() => {
-    __resetConnectionManagerForTests();
     setActivePinia(createPinia());
     const devices = useDevicesStore();
     devices.setDevices("serial", [{ path: "serial_1", displayName: "STM32" }]);

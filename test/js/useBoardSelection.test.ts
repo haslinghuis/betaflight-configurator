@@ -22,7 +22,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 import { createPinia, setActivePinia } from "pinia";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
 
 import {
     requireTargetReleases,
@@ -30,6 +29,7 @@ import {
     type BoardSelectionParams,
     type FirmwareRelease,
 } from "../../src/composables/useBoardSelection";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 vi.mock("../../src/js/utils/connection", () => ({ ispConnected: () => true }));
 
@@ -59,7 +59,6 @@ describe("useBoardSelection", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         setActivePinia(createPinia());
-        __resetConnectionManagerForTests();
 
         scope = effectScope();
         scope.run(() => {
@@ -70,7 +69,6 @@ describe("useBoardSelection", () => {
     afterEach(() => {
         scope.stop();
         vi.runAllTimers();
-        __resetConnectionManagerForTests();
         vi.useRealTimers();
         vi.restoreAllMocks();
     });

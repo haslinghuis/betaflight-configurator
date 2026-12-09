@@ -7,7 +7,7 @@ vi.mock("../../../src/js/localization", () => ({ i18n: { getMessage: (key: strin
 
 import AutoDetect from "../../../src/js/utils/AutoDetect";
 import { useFlightControllerStore } from "../../../src/stores/fc";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../../src/js/connection_manager";
+import { getConnectionManager } from "../../../src/stores/connectionInstances";
 
 /**
  * Run onFinishClose with this detection callback, as the current probe (it holds the probe's
@@ -21,7 +21,6 @@ async function finishWith(onBoardDetected: (boardName: string) => boolean | Prom
 
 describe("AutoDetect.onFinishClose", () => {
     beforeEach(() => {
-        __resetConnectionManagerForTests();
         setActivePinia(createPinia());
         useFlightControllerStore().config.boardName = "NOSUCHBOARD";
         vi.spyOn(AutoDetect, "cleanup").mockResolvedValue();

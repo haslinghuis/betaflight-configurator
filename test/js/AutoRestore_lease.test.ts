@@ -46,16 +46,15 @@ vi.mock("../../src/js/timers", () => ({ addTimeout: vi.fn(), removeTimeout: vi.f
 
 import { createPinia, setActivePinia } from "pinia";
 import { serial } from "../../src/js/serial";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
 import { useDevicesStore } from "../../src/stores/devices";
 import AutoRestore from "../../src/js/utils/AutoRestore";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 const SERIAL_1 = { type: "serial", id: "serial_1" } as const;
 
 describe("AutoRestore — the link of the restore lease", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
-        __resetConnectionManagerForTests();
         vi.clearAllMocks();
         useDevicesStore().select(SERIAL_1);
     });

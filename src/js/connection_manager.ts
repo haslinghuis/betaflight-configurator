@@ -347,21 +347,3 @@ export class ConnectionManager {
         }
     }
 }
-
-let instance: ConnectionManager | null = null;
-
-/** The connection manager of the app, made on the first call. */
-export function getConnectionManager(): ConnectionManager {
-    instance ??= new ConnectionManager();
-    return instance;
-}
-
-/**
- * Test helper: end the held leases and drop the manager, so that each test starts with no lease.
- * A module that keeps a lease from an earlier test then sees it as released.
- */
-export function __resetConnectionManagerForTests(): void {
-    instance?.endSession();
-    instance?.operation?.release();
-    instance = null;
-}

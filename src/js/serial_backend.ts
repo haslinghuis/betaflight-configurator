@@ -50,7 +50,7 @@ import BuildApi from "./BuildApi";
 
 import { serial } from "./serial";
 import { describeAddress } from "./device_address";
-import { getConnectionState, State as ConnPhase } from "./connection_state";
+import { State as ConnPhase } from "./connection_state";
 import { ispConnected } from "./utils/connection";
 import { unmountVueTab } from "./vue_tab_mounter";
 import { selectDefaultTabWhenConnected, switchTab } from "./tab_switch";
@@ -68,6 +68,7 @@ import {
     DEFAULT_CLOUD_BUILD_TAB_OPTIONS,
     useNavigationStore,
 } from "../stores/navigation";
+import { getConnectionState } from "../stores/connectionInstances";
 
 type ReadInfo = Parameters<typeof MSP.read>[0];
 

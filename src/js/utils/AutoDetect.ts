@@ -27,11 +27,12 @@ import MSPCodes, { MSP2TextType } from "../msp/MSPCodes";
 import semver from "semver";
 import { API_VERSION_1_45, API_VERSION_1_46 } from "../data_storage";
 import { serial } from "../serial";
-import { getConnectionManager, type Lease } from "../connection_manager";
+import type { Lease } from "../connection_manager";
 import { describeAddress, isConnectable, isListedAddress, type ConnectableAddress } from "../device_address";
 import BuildApi from "../BuildApi";
 import { useFlightControllerStore } from "../../stores/fc";
 import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
+import { getConnectionManager } from "../../stores/connectionInstances";
 
 /**
  *

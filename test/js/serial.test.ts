@@ -462,7 +462,7 @@ describe("serial.connect and takeNativePort — opened with the address's path",
     it("is the link that the leases of the connection manager open", async () => {
         const serialSlot = transportIn("serial");
         // The same module instances as the facade (usePlatform resets the modules).
-        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const lease = getConnectionManager().acquireOperation("flash")!;
 
         await lease.connect({ type: "serial", id: "/dev/ttyACM0" }, { baudRate: 115200 });
@@ -473,7 +473,7 @@ describe("serial.connect and takeNativePort — opened with the address's path",
 
     it("reports a connect that a lease refuses as a failed open", async () => {
         const serialSlot = transportIn("serial");
-        const { getConnectionManager } = await import("../../src/js/connection_manager");
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const lease = getConnectionManager().acquireOperation("flash")!;
         lease.release();
         const onConnect = vi.fn();

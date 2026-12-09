@@ -28,13 +28,13 @@ import { useDialogStore } from "../../src/stores/dialog";
 import { useDirtyState } from "../../src/composables/useDirtyState";
 import { useConnectionStore } from "../../src/stores/connection";
 import { useNavigationStore } from "../../src/stores/navigation";
-import { getConnectionState } from "../../src/js/connection_state";
 import {
     confirmLeaveTab,
     hasUnsavedChanges,
     registerTabSave,
     registerUnsavedChanges,
 } from "../../src/js/unsaved_changes";
+import { getConnectionState } from "../../src/stores/connectionInstances";
 
 function listener(name: string): () => void {
     return useDialogStore(pinia).activeDialog?.listeners[name] as () => void;

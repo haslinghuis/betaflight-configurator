@@ -20,13 +20,10 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import { computed } from "vue";
-import {
-    ConnectionState,
-    State,
-    getConnectionState,
-    __resetConnectionStateForTests,
-} from "../../src/js/connection_state";
+import { ConnectionState, State } from "../../src/js/connection_state";
+import { getConnectionState } from "../../src/stores/connectionInstances";
 
 // ---------------------------------------------------------------------------
 // Connection-status holder: current phase + linkOpen / intentionalDisconnect /
@@ -34,7 +31,7 @@ import {
 // explicitly, and a reconnect just re-uses the previously-selected port.
 // ---------------------------------------------------------------------------
 
-const make = () => new ConnectionState();
+const make = () => new ConnectionState({ endSession: () => {} });
 
 describe("phase + readiness", () => {
     it("starts IDLE", () => {
@@ -222,12 +219,12 @@ describe("shutdown (pagehide)", () => {
     });
 });
 
-describe("singleton", () => {
-    it("getConnectionState is stable until reset", () => {
-        __resetConnectionStateForTests();
+describe("app instance", () => {
+    it("getConnectionState is stable until a fresh Pinia", () => {
+        setActivePinia(createPinia());
         const a = getConnectionState();
         expect(getConnectionState()).toBe(a);
-        __resetConnectionStateForTests();
+        setActivePinia(createPinia());
         expect(getConnectionState()).not.toBe(a);
     });
 });

@@ -20,11 +20,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import { effectScope, type EffectScope } from "vue";
 import MSP from "../../../../src/js/msp";
 import { reinitializeConnection } from "../../../../src/js/connection_session";
 import { FONT_UPLOAD_OWNER, useOsdFontUpload } from "../../../../src/composables/osd/useOsdFontUpload";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../../../src/js/connection_manager";
+import { getConnectionManager } from "../../../../src/stores/connectionInstances";
 
 vi.mock("../../../../src/js/msp", () => ({ default: { disconnect_cleanup: vi.fn() } }));
 vi.mock("../../../../src/js/connection_session", () => ({ reinitializeConnection: vi.fn() }));
@@ -37,14 +38,13 @@ describe("useOsdFontUpload", () => {
 
     beforeEach(() => {
         vi.resetAllMocks();
-        __resetConnectionManagerForTests();
+        setActivePinia(createPinia());
         scope = effectScope();
         fontUpload = scope.run(() => useOsdFontUpload())!;
     });
 
     afterEach(() => {
         scope.stop();
-        __resetConnectionManagerForTests();
     });
 
     it("holds a child lease of the session during the upload, and ends it after", async () => {

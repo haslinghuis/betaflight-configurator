@@ -37,7 +37,6 @@ import MSPCodes from "../msp/MSPCodes";
 import PortUsage from "../port_usage";
 import { serial } from "../serial";
 import type { ConnectableAddress } from "../device_address";
-import { getConnectionState } from "../connection_state";
 import type { Lease } from "../connection_manager";
 // NOTE: the flashing path must NOT depend on serial_backend (the MSP-connection
 // orchestrator). During flashing the received bytes are always MSP, so we feed
@@ -50,6 +49,7 @@ import { MspBuffer } from "../msp/mspBytes";
 import { addInterval, removeInterval } from "../timers";
 import { useConnectionStore } from "../../stores/connection";
 import { DEFAULT_BAUDS } from "../../stores/devices";
+import { getConnectionState } from "../../stores/connectionInstances";
 
 /** One contiguous block from the Intel HEX parser (`workers/hex_parser.ts`). */
 interface HexBlock {

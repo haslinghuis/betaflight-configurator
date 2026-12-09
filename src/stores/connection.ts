@@ -21,7 +21,7 @@
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { getConnectionManager } from "../js/connection_manager";
+import { getConnectionManager } from "./connectionInstances";
 import type { ResolvedAddress } from "../js/device_address";
 
 /**

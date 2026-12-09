@@ -49,10 +49,10 @@ vi.mock("../../src/js/platform", async (importOriginal) => ({
 }));
 
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";
-import { getConnectionManager, __resetConnectionManagerForTests } from "../../src/js/connection_manager";
 import { useDevicesStore } from "../../src/stores/devices";
 import type { ParsedHex } from "../../src/js/workers/hex_parser";
 import type { DeviceAddress } from "../../src/js/device_address";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 const firmware: ParsedHex = {
     data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }],
@@ -88,7 +88,6 @@ function flash(address: DeviceAddress | null) {
 
 describe("useFirmwareFlashing port routing", () => {
     beforeEach(() => {
-        __resetConnectionManagerForTests();
         setActivePinia(createPinia());
         dfuConnect.mockReset();
         dfuRequestPermission.mockClear();

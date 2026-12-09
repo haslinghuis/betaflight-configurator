@@ -37,9 +37,9 @@ vi.mock("../../src/js/platform", async (importOriginal) => ({
 }));
 
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";
-import { getConnectionManager, __resetConnectionManagerForTests } from "../../src/js/connection_manager";
 import { useDevicesStore } from "../../src/stores/devices";
 import type { ParsedHex } from "../../src/js/workers/hex_parser";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 const POINTER_ADDRESS = 0x08002800;
 const AREA_START = 0x08010000;
@@ -86,7 +86,6 @@ function flasher(firmware: ParsedHex) {
 
 describe("useFirmwareFlashing board config insertion", () => {
     beforeEach(() => {
-        __resetConnectionManagerForTests();
         setActivePinia(createPinia());
         useDevicesStore().select({ type: "usb", id: "usb_1" });
         dfuConnect.mockReset();
@@ -123,7 +122,6 @@ describe("useFirmwareFlashing board config insertion", () => {
 
 describe("useFirmwareFlashing refused start", () => {
     beforeEach(() => {
-        __resetConnectionManagerForTests();
         setActivePinia(createPinia());
         useDevicesStore().select({ type: "usb", id: "usb_1" });
         dfuConnect.mockReset();

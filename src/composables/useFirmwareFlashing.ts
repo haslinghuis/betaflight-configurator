@@ -29,12 +29,12 @@ import STM32 from "../js/protocols/webstm32";
 import ESP32 from "../js/protocols/esp32";
 import DeviceHandler from "../js/device_handler";
 import { getDfuProtocol } from "../js/platform";
-import { getConnectionState } from "../js/connection_state";
-import { getConnectionManager, type Lease } from "../js/connection_manager";
+import type { Lease } from "../js/connection_manager";
 import type { ParsedHex } from "../js/workers/hex_parser";
 import type { STM32FlashOptions } from "../js/protocols/webstm32";
 import { useConnectionStore } from "../stores/connection";
 import { DEFAULT_BAUDS, useDevicesStore } from "../stores/devices";
+import { getConnectionManager, getConnectionState } from "../stores/connectionInstances";
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 type FlashingMessage = (message: string | null, type: string) => unknown;

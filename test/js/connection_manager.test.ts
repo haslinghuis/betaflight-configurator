@@ -20,15 +20,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-    ConnectionManager,
-    __resetConnectionManagerForTests,
-    getConnectionManager,
-    registerLeaseLink,
-    type LeaseLink,
-} from "../../src/js/connection_manager";
+import { createPinia, setActivePinia } from "pinia";
+import { ConnectionManager, registerLeaseLink, type LeaseLink } from "../../src/js/connection_manager";
 import type { ConnectableAddress } from "../../src/js/device_address";
-import { State, __resetConnectionStateForTests, getConnectionState } from "../../src/js/connection_state";
+import { State } from "../../src/js/connection_state";
+import { getConnectionManager, getConnectionState } from "../../src/stores/connectionInstances";
 
 describe("ConnectionManager — who may take a lease", () => {
     let manager: ConnectionManager;
@@ -277,13 +273,7 @@ describe("the link calls of a lease", () => {
 
 describe("the session lease follows the connection state", () => {
     beforeEach(() => {
-        __resetConnectionManagerForTests();
-        __resetConnectionStateForTests();
-    });
-
-    afterEach(() => {
-        __resetConnectionManagerForTests();
-        __resetConnectionStateForTests();
+        setActivePinia(createPinia());
     });
 
     it("ends when the state settles to IDLE", () => {

@@ -86,7 +86,6 @@ import { scheduleReconnect, saveAndReconnect } from "../../src/composables/useMs
 import MSP from "../../src/js/msp";
 import { createPinia, setActivePinia } from "pinia";
 import { useDevicesStore } from "../../src/stores/devices";
-import { __resetConnectionStateForTests } from "../../src/js/connection_state";
 
 describe("useMspCliSession.scheduleReconnect", () => {
     beforeEach(() => {
@@ -94,7 +93,6 @@ describe("useMspCliSession.scheduleReconnect", () => {
         vi.clearAllMocks();
         setActivePinia(createPinia());
         timers._timers.clear();
-        __resetConnectionStateForTests();
         // Auto-Connect on is the reconnect path these cases characterize; the off case is
         // covered explicitly below. A real selected port is needed for the reconnect window.
         useDevicesStore().select({ type: "serial", id: "serial_0" });

@@ -49,8 +49,8 @@ import {
     type ConnectableAddress,
     type ResolvedAddress,
 } from "./device_address";
-import { getConnectionState, State as ConnPhase, type RebootTarget } from "./connection_state";
-import { getConnectionManager, type Lease } from "./connection_manager";
+import { State as ConnPhase, type RebootTarget } from "./connection_state";
+import type { Lease } from "./connection_manager";
 import { EventBus } from "../components/eventBus";
 import { useConnectionStore } from "../stores/connection";
 import { DEFAULT_BAUDS, useDevicesStore } from "../stores/devices";
@@ -70,6 +70,7 @@ import {
     teardownConnectionUi,
     type SessionHooks,
 } from "./serial_backend";
+import { getConnectionManager, getConnectionState } from "../stores/connectionInstances";
 
 const logHead = "[CONNECTION-SESSION]";
 
@@ -123,7 +124,7 @@ let sessionLease: Lease | null = null;
  * @returns the session lease, or null when another owner holds a lease
  */
 function holdSessionLease(): Lease | null {
-    if (sessionLease && !sessionLease.released) {
+    if (sessionLease && sessionLease === getConnectionManager().session) {
         return sessionLease;
     }
     const next = getConnectionManager().acquireSession("connection_session");

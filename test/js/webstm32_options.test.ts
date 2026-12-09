@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import type { LeaseLink } from "../../src/js/connection_manager";
 
 const messages: string[] = [];
@@ -22,11 +23,10 @@ import STM32 from "../../src/js/protocols/webstm32";
 import { serial } from "../../src/js/serial";
 import { gui_log } from "../../src/js/gui_log";
 import { DEFAULT_BAUDS } from "../../src/stores/devices";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 /** A new flash lease: the flash opens and closes the link through it. */
 function flashLease() {
-    __resetConnectionManagerForTests();
     return getConnectionManager().acquireOperation("firmware_flasher")!;
 }
 
@@ -59,6 +59,10 @@ function erase(eraseChip: boolean, extended: boolean) {
 const SERIAL_1 = { type: "serial", id: "serial_1" } as const;
 
 describe("webstm32 honours the flashing options", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+    });
+
     afterEach(() => {
         vi.restoreAllMocks();
         vi.mocked(serial.connect).mockClear();
@@ -123,7 +127,6 @@ describe("webstm32 honours the flashing options", () => {
     });
 
     it("does not open the link without a flash lease", () => {
-        __resetConnectionManagerForTests();
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
         const handleError = vi.spyOn(STM32, "handleError").mockImplementation(() => {});
 

@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 // ---------------------------------------------------------------------------
@@ -40,16 +40,11 @@ vi.mock("../../src/js/device_handler", async () => {
 vi.mock("../../src/js/msp", () => ({ default: { callbacks_cleanup: mspCleanup } }));
 
 import { useConnectionStore } from "../../src/stores/connection";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 beforeEach(() => {
     setActivePinia(createPinia());
-    __resetConnectionManagerForTests();
     mspCleanup.mockClear();
-});
-
-afterEach(() => {
-    __resetConnectionManagerForTests();
 });
 
 describe("store owns connection-target state (folded from GuiControl)", () => {

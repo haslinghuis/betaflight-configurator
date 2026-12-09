@@ -59,11 +59,10 @@ vi.mock("../../src/js/FileSystem", () => ({ default: {} }));
 import { createPinia, setActivePinia } from "pinia";
 import { useDevicesStore } from "../../src/stores/devices";
 import AutoBackup from "../../src/js/utils/AutoBackup";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../src/js/connection_manager";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 /** A new flash lease: the backup runs under it. */
 function flashLease() {
-    __resetConnectionManagerForTests();
     return getConnectionManager().acquireOperation("firmware_flasher")!;
 }
 

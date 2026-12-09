@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import type { LeaseLink } from "../../../src/js/connection_manager";
 
 const { serialMock } = vi.hoisted(() => ({
@@ -42,7 +43,7 @@ vi.mock("../../../src/js/timers", () => ({ addTimeout: vi.fn(), removeTimeout: v
 vi.mock("../../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 
 import MSPConnectorImpl from "../../../src/js/msp/MSPConnector";
-import { __resetConnectionManagerForTests, getConnectionManager } from "../../../src/js/connection_manager";
+import { getConnectionManager } from "../../../src/stores/connectionInstances";
 
 /** The listener registered for an event in the most recent connect(). */
 function added(type: string) {
@@ -51,11 +52,11 @@ function added(type: string) {
 
 describe("MSPConnector listeners", () => {
     beforeEach(() => {
+        setActivePinia(createPinia());
         vi.clearAllMocks();
     });
 
     it("removes the very connect/disconnect handlers it added, so a stale one cannot pile up", () => {
-        __resetConnectionManagerForTests();
         const lease = getConnectionManager().acquireOperation("firmware_flasher")!;
         const connector = new MSPConnectorImpl();
         connector.connect(lease, { type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());

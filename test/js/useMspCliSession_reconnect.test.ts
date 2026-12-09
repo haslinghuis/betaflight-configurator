@@ -91,7 +91,7 @@ vi.mock("../../src/js/msp", () => ({
     default: { send_cli_command: vi.fn() },
 }));
 
-import { scheduleReconnect, saveAndReconnect } from "../../src/composables/useMspCliSession";
+import { exitAndReconnect, scheduleReconnect, saveAndReconnect } from "../../src/composables/useMspCliSession";
 import MSP from "../../src/js/msp";
 import { createPinia, setActivePinia } from "pinia";
 import { useDevicesStore } from "../../src/stores/devices";
@@ -200,6 +200,25 @@ describe("useMspCliSession.scheduleReconnect", () => {
         expect(prepareRebootReconnect).toHaveBeenCalledTimes(1);
         expect(cancelRebootReconnect).toHaveBeenCalledTimes(1);
         expect(scheduleRebootReconnect).not.toHaveBeenCalled();
+        errSpy.mockRestore();
+    });
+
+    // `exit` drops the changes that are not saved and reboots the FC. The reboot window opens
+    // before it, the reconnect starts after it, and the port closing is not an error.
+    it("leaves the CLI through the reboot window", async () => {
+        const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const order: string[] = [];
+        prepareRebootReconnect.mockImplementation(() => order.push("prepare"));
+        scheduleRebootReconnect.mockImplementation(() => order.push("schedule"));
+        vi.mocked(MSP.send_cli_command).mockImplementation((command, cb) => {
+            order.push(command);
+            cb?.([], Object.assign(new Error("Serial connection closed"), { connectionClosed: true }));
+        });
+
+        await exitAndReconnect();
+
+        expect(order).toEqual(["prepare", "exit", "schedule"]);
+        expect(errSpy).not.toHaveBeenCalled();
         errSpy.mockRestore();
     });
 });

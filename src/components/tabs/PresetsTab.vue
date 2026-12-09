@@ -217,11 +217,9 @@ import PresetSourcesDialog from "./presets/PresetSourcesDialog.vue";
 import { usePresetsStore } from "@/stores/presets";
 import {
     MIN_FC_VERSION_FOR_MSP_CLI,
-    isConnectionClosedError,
     isMspCliSupported,
+    exitAndReconnect,
     saveAndReconnect,
-    prepareReconnect,
-    scheduleReconnect,
     useMspCliSession,
 } from "@/composables/useMspCliSession";
 import { useDialog } from "@/composables/useDialog";
@@ -530,17 +528,7 @@ async function handleCliErrorsDialogClose() {
     }
 
     if (!savePressed) {
-        prepareReconnect();
-        try {
-            await cliSession.send("exit");
-        } catch (error) {
-            // `exit` reboots the FC; the port closing before it replies is expected, not a failure.
-            if (!isConnectionClosedError(error)) {
-                console.error("Failed to send exit:", error);
-            }
-        } finally {
-            scheduleReconnect();
-        }
+        await exitAndReconnect();
     }
 }
 </script>

@@ -254,11 +254,9 @@ import { gui_log } from "@/js/gui_log";
 import { useConnectionStore } from "@/stores/connection";
 import {
     MIN_FC_VERSION_FOR_MSP_CLI,
-    isConnectionClosedError,
     isMspCliSupported,
+    exitAndReconnect,
     saveAndReconnect,
-    prepareReconnect,
-    scheduleReconnect,
     useMspCliSession,
 } from "@/composables/useMspCliSession";
 import { useDialog } from "@/composables/useDialog";
@@ -555,17 +553,7 @@ async function handleRestoreErrorsClose() {
         return;
     }
 
-    prepareReconnect();
-    try {
-        await cliSession.send("exit");
-    } catch (error) {
-        // `exit` reboots the FC; the port closing before it replies is expected, not a failure.
-        if (!isConnectionClosedError(error)) {
-            console.error("Failed to send exit:", error);
-        }
-    } finally {
-        scheduleReconnect();
-    }
+    await exitAndReconnect();
 }
 
 async function deleteBackup(backupId: Backup["id"]) {

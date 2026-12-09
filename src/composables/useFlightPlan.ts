@@ -23,7 +23,7 @@ import { reactive, computed } from "vue";
 import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
 import { gui_log } from "../js/gui_log";
 import { i18n } from "../js/localization";
-import { findCliError, saveAndReconnect, send } from "./useMspCliSession";
+import { exitAndReconnect, findCliError, isConnectionClosedError, saveAndReconnect, send } from "./useMspCliSession";
 
 const STORAGE_KEY = "flightPlans";
 const DEFAULT_ALTITUDE = 400;
@@ -486,11 +486,21 @@ export function useFlightPlan() {
         }
     };
 
+    // A waypoint command failed, so the FC RAM can hold a partial plan. Leave the CLI with no
+    // save: the FC drops the changes that are not saved and reboots with the plan in its EEPROM.
+    // When the port closed, `exit` cannot reach the FC. Send no `exit` and start no reconnect.
+    const discardOnFC = async (error: unknown) => {
+        console.error("A flight plan command failed on the FC:", error);
+        gui_log(i18n.getMessage("flightPlanFCSaveError"));
+        if (!isConnectionClosedError(error)) {
+            await exitAndReconnect();
+        }
+    };
+
     // Save waypoints to flight controller via CLI
     const saveToFC = async () => {
+        const sorted = [...state.waypoints].sort((a, b) => a.order - b.order);
         try {
-            const sorted = [...state.waypoints].sort((a, b) => a.order - b.order);
-
             // Clear existing waypoints on FC
             await sendCliCommand("waypoint clear");
 
@@ -498,7 +508,12 @@ export function useFlightPlan() {
             for (let i = 0; i < sorted.length; i++) {
                 await sendCliCommand(waypointToCliCommand(sorted[i], i));
             }
+        } catch (error) {
+            await discardOnFC(error);
+            return;
+        }
 
+        try {
             // Persist to EEPROM
             await saveOnFC();
 
@@ -517,6 +532,12 @@ export function useFlightPlan() {
     const clearOnFC = async () => {
         try {
             await sendCliCommand("waypoint clear");
+        } catch (error) {
+            await discardOnFC(error);
+            return;
+        }
+
+        try {
             await saveOnFC();
             gui_log(i18n.getMessage("flightPlanClearedFC"));
         } catch (error) {

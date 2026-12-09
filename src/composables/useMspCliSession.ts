@@ -259,6 +259,24 @@ export async function saveAndReconnect(): Promise<SaveAndReconnectResult> {
     return { ok: saveError === null, error: saveError };
 }
 
+/**
+ * Leave the CLI with no save. The FC drops the changes that are not saved and reboots. As for
+ * saveAndReconnect(), the reboot window opens before `exit`, and the reconnect starts after it.
+ */
+export async function exitAndReconnect(): Promise<void> {
+    prepareReconnect();
+    try {
+        await send("exit");
+    } catch (error) {
+        // `exit` reboots the FC; the port closing before it replies is expected, not a failure.
+        if (!isConnectionClosedError(error)) {
+            console.error("Failed to send exit:", error);
+        }
+    } finally {
+        scheduleReconnect();
+    }
+}
+
 export function useMspCliSession(): MspCliSession {
     const isBatchRunning = ref(false);
     let cancelRequested = false;

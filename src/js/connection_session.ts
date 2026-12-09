@@ -1025,7 +1025,16 @@ export function reinitializeConnection() {
 export function scheduleRebootReconnect() {
     // A window from prepareRebootReconnect() keeps the target that it recorded before the port
     // closed. Open the window again with that target, to start its clock when the cycle starts.
-    openRebootWindow(getConnectionState().rebootTarget ?? undefined);
+    const target = getConnectionState().rebootTarget;
+    openRebootWindow(target ?? undefined);
+    // A BLE, manual or USB-UART bridge link survives the reboot, so connectionValid stays true
+    // until the flush drops the link. Set it false now, as Save & Reboot does, so that no tab
+    // starts a request on the rebooting FC. The flush drops these links also when the FC did not
+    // reboot. A native USB port closes on the reboot; when a save did not reboot the FC, its
+    // link stays open and valid, so it is not changed.
+    if (isDrivenRebootTarget(target) || linkSurvivesReboot(target)) {
+        useConnectionStore().connectionValid = false;
+    }
     rebootReconnect();
 }
 

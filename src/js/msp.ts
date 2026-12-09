@@ -81,6 +81,12 @@ type MspReadInfo = ArrayBuffer | ArrayLike<number> | { data: ArrayBuffer | Array
 
 type Timer = ReturnType<typeof setTimeout>;
 
+// The virtual FC answers no MSP. Ask the facade: protocol stays set after a disconnect, so check
+// that the link is open too (a request while disconnected must still fail).
+function virtualLinkOpen(): boolean {
+    return serial.connected && serial.protocol === "virtual";
+}
+
 // Only MSP.promise creates errorAware entries, and it always passes a function, so the
 // `false` a legacy send_message caller may pass never reaches the errorAware paths.
 function errorAwareCallback(entry: MspRequest): MspCallback | undefined {
@@ -180,8 +186,7 @@ const MSP = {
     SDCARD_STATE_READY: 4,
 
     read(readInfo: MspReadInfo) {
-        const connectionStore = useConnectionStore();
-        if (connectionStore.virtualMode) {
+        if (virtualLinkOpen()) {
             return;
         }
 
@@ -434,8 +439,7 @@ const MSP = {
         callback_sent?: (() => void) | false,
         callback_msp?: MspCallback | false,
     ): boolean {
-        const connectionStore = useConnectionStore();
-        if (code === undefined || !serial.connected || connectionStore.virtualMode) {
+        if (code === undefined || !serial.connected || virtualLinkOpen()) {
             if (callback_msp) {
                 (callback_msp as () => void)();
             }
@@ -631,8 +635,7 @@ const MSP = {
         data?: MspPayload,
         { notifyTimeout = true }: { notifyTimeout?: boolean } = {},
     ): Promise<MspResponse | undefined> {
-        const connectionStore = useConnectionStore();
-        if (code === undefined || connectionStore.virtualMode) {
+        if (code === undefined || virtualLinkOpen()) {
             return undefined;
         }
 

@@ -675,6 +675,25 @@ describe("connection_session disconnect convergence", () => {
     });
 });
 
+describe("connection_session listener removal", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        resetMocks();
+    });
+
+    it("removes the link listeners when the selection fell back to virtual before the close", () => {
+        establishConnection();
+        // The FC is unplugged: the device list falls back to virtual before the close completes.
+        useDevicesStore().selected = { type: "virtual" };
+        serial.removeEventListener.mockClear();
+
+        serialHandlers.disconnect({ detail: true });
+
+        const removed = serial.removeEventListener.mock.calls.map((c) => c[0]);
+        expect(removed).toEqual(expect.arrayContaining(["connect", "disconnect", "receive"]));
+    });
+});
+
 // A handshake rejected after the open must close the link it opened. A failure before the open
 // has no link to close, and must not disconnect a transport that is still opening.
 describe("connection_session rejected handshake", () => {

@@ -748,10 +748,10 @@ function resetConnection() {
     // exit path missed its endFlashing().
     getConnectionState().endFlashing();
 
-    if (useDevicesStore().selected?.type !== "virtual") {
-        serial.removeEventListener("connect", connectHandler);
-        serial.removeEventListener("disconnect", disconnectHandler);
-    }
+    // Remove them whatever the selection is now: after an unplug the selection can fall back to
+    // virtual before this runs. A virtual connect does not add them.
+    serial.removeEventListener("connect", connectHandler);
+    serial.removeEventListener("disconnect", disconnectHandler);
 
     resetApplication();
 

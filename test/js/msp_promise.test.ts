@@ -57,6 +57,15 @@ function setProtocolConnected(connected: boolean) {
     };
 }
 
+// The virtual transport of the facade, open or closed.
+function useVirtualLink(connected: boolean) {
+    const virtual = serial.selectProtocol({ type: "virtual", apiVersion: "1.47.0" }) as unknown as {
+        connected: boolean;
+    };
+    virtual.connected = connected;
+    (serial as unknown as { _protocol: unknown })._protocol = virtual;
+}
+
 describe("MSP promise semantics", () => {
     const mspHelper = new MspHelper();
     let serialSendSpy: MockInstance<typeof serial.send>;
@@ -204,12 +213,29 @@ describe("MSP promise semantics", () => {
             expect(serialSendSpy).not.toHaveBeenCalled();
         });
 
-        it("resolves undefined without touching serial.send when virtualMode is true", async () => {
-            const connectionStore = useConnectionStore();
-            connectionStore.virtualMode = true;
+        it("resolves undefined without touching serial.send while a virtual link is open", async () => {
+            useVirtualLink(true);
 
             await expect(MSP.promise(EEPROM_WRITE_CODE)).resolves.toBeUndefined();
             expect(serialSendSpy).not.toHaveBeenCalled();
+        });
+
+        it("rejects with MspCancelledError after the virtual link closed", async () => {
+            useConnectionStore().virtualMode = true; // the UI flag stays set after a virtual disconnect
+            useVirtualLink(false);
+
+            const promise = MSP.promise(EEPROM_WRITE_CODE);
+            promise.catch(() => {});
+            await expect(promise).rejects.toMatchObject({ reason: "disconnected" });
+            expect(serialSendSpy).not.toHaveBeenCalled();
+        });
+
+        it("sends on a real link, whatever the UI flag virtualMode says", async () => {
+            useConnectionStore().virtualMode = true;
+
+            const promise = MSP.promise(EEPROM_WRITE_CODE);
+            promise.catch(() => {});
+            expect(serialSendSpy).toHaveBeenCalled();
         });
     });
 

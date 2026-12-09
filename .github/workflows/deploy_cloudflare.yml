@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ''
+      run_id:
+        description: 'Workflow run that built dist-files, when it is not this run (optional)'
+        required: false
+        type: string
+        default: ''
       newest_on_line:
         description: 'Release tag that must still be the newest stable release on its year.month line, or the deploy is skipped (optional)'
         required: false
@@ -71,11 +76,22 @@ jobs:
           fi
 
       - name: Download build artifact
-        if: steps.line.outputs.skip != 'true'
+        if: steps.line.outputs.skip != 'true' && inputs.run_id == ''
         uses: actions/download-artifact@v7
         with:
           name: dist-files
           path: src/dist
+
+      # Built by another run (pr-preview-build.yml). Static files only; nothing
+      # from it is executed here.
+      - name: Download build artifact from the build run
+        if: steps.line.outputs.skip != 'true' && inputs.run_id != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: dist-files
+          path: src/dist
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Resolve source commit
         id: commit

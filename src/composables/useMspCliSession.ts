@@ -168,10 +168,10 @@ export function scheduleReconnect(): void {
     scheduleRebootReconnect();
 }
 
-// A `save`/`exit` reboots the FC, so the port closes before the command can reply and its
-// in-flight promise is drained with a connection-closed error (tagged in MSP.disconnect_cleanup).
-// That is the EXPECTED successful outcome — the config is saved and the board is restarting — not
-// a failure, so callers should not surface it as an error.
+// A `save`/`exit` reboots the FC. The reply ends on the "Rebooting" line (MSP decoder). If the port
+// closes before that line arrives, the command is drained with a connection-closed error (tagged in
+// MSP.disconnect_cleanup). That is also a successful outcome: the config is saved and the board is
+// restarting. Callers must not show it as an error.
 export function isConnectionClosedError(error: unknown): boolean {
     return (
         typeof error === "object" && error !== null && "connectionClosed" in error && error.connectionClosed === true

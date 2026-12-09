@@ -1029,8 +1029,8 @@ export function scheduleRebootReconnect() {
 }
 
 /**
- * Open the reboot window before a CLI command that reboots the FC (`save`, `exit`). The command
- * closes the port before scheduleRebootReconnect() runs. Without the window, the close clears
+ * Open the reboot window before a CLI command that reboots the FC (`save`, `exit`). The port
+ * closes during or after the command. Without the window, the close clears
  * the connected address and a removedDevice event moves the selection to a fallback (another
  * device, or virtual or manual in expert mode), and the reconnect then goes there. Save & Reboot
  * opens its window before MSP_REBOOT for the same reason. Call scheduleRebootReconnect() after

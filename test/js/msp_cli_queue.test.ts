@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import MSP from "../../src/js/msp";
 import { serial } from "../../src/js/serial";
 
@@ -6,25 +6,25 @@ const STX = 0x02;
 const ETX = 0x03;
 const LF = 0x0a;
 
-function toReadInfo(bytes) {
+function toReadInfo(bytes: number[]) {
     return { data: new Uint8Array(bytes).buffer };
 }
 
-function responseBytes(body) {
-    const bytes = [STX];
+function responseBytes(body: string) {
+    const bytes: number[] = [STX];
     for (let i = 0; i < body.length; i++) {
-        bytes.push(body.codePointAt(i));
+        bytes.push(body.codePointAt(i)!);
     }
     bytes.push(LF, ETX);
     return bytes;
 }
 
 describe("MSP CLI queue", () => {
-    let serialSendSpy;
+    let serialSendSpy: MockInstance<typeof serial.send>;
 
     beforeEach(() => {
         vi.useFakeTimers();
-        serialSendSpy = vi.spyOn(serial, "send").mockImplementation(() => {});
+        serialSendSpy = vi.spyOn(serial, "send").mockImplementation(async () => ({ bytesSent: 0 }));
         MSP.cli_queue.length = 0;
         MSP.cli_in_flight = null;
         MSP.cli_callback = null;
@@ -56,7 +56,7 @@ describe("MSP CLI queue", () => {
     });
 
     it("serialises commands in push order", () => {
-        const order = [];
+        const order: [string, string[]][] = [];
 
         MSP.send_cli_command("first", (lines) => order.push(["first", lines]));
         MSP.send_cli_command("second", (lines) => order.push(["second", lines]));
@@ -74,8 +74,22 @@ describe("MSP CLI queue", () => {
         ]);
     });
 
+    it("ends a rebooting command on the Rebooting line, which has no ETX", () => {
+        const results: { cmd?: string; lines?: string[]; error?: Error | null }[] = [];
+        MSP.send_cli_command("save", (lines, error) => results.push({ lines, error }), { timeoutMs: 5000 });
+
+        // The FC prints the line and resets. A BLE link stays open, so no close ends the command.
+        const reply = "\r\n# saving\r\n\r\nRebooting";
+        MSP.read(toReadInfo([STX, ...Array.from(reply, (c) => c.codePointAt(0)!)]));
+
+        expect(results).toEqual([{ lines: ["", "# saving", "", "Rebooting"], error: null }]);
+        expect(MSP.state).toBe(MSP.decoder_states.IDLE);
+        vi.advanceTimersByTime(5000);
+        expect(results).toHaveLength(1);
+    });
+
     it("fires the callback with an error when a command times out", () => {
-        const results = [];
+        const results: { cmd?: string; lines?: string[]; error?: Error | null }[] = [];
         MSP.send_cli_command("slow", (lines, error) => results.push({ cmd: "slow", lines, error }), { timeoutMs: 100 });
 
         vi.advanceTimersByTime(150);
@@ -83,12 +97,12 @@ describe("MSP CLI queue", () => {
         expect(results).toHaveLength(1);
         expect(results[0].cmd).toBe("slow");
         expect(results[0].error).toBeInstanceOf(Error);
-        expect(results[0].error.message).toMatch(/Timed out after 100ms/);
+        expect(results[0].error?.message).toMatch(/Timed out after 100ms/);
         expect(MSP.cli_discarding).toBe(true);
     });
 
     it("drains a late response in full before sending the next command", () => {
-        const results = [];
+        const results: { cmd?: string; lines?: string[]; error?: Error | null }[] = [];
         MSP.send_cli_command("slow", (lines, error) => results.push({ cmd: "slow", error }), { timeoutMs: 100 });
         MSP.send_cli_command("fast", (lines, error) => results.push({ cmd: "fast", lines, error }));
 
@@ -111,7 +125,7 @@ describe("MSP CLI queue", () => {
     });
 
     it("gives up on draining after the grace period so the queue can progress", () => {
-        const results = [];
+        const results: { cmd?: string; lines?: string[]; error?: Error | null }[] = [];
         MSP.send_cli_command("slow", (lines, error) => results.push({ cmd: "slow", error }), { timeoutMs: 100 });
         MSP.send_cli_command("fast", (lines, error) => results.push({ cmd: "fast", error }));
 
@@ -125,7 +139,7 @@ describe("MSP CLI queue", () => {
     });
 
     it("drains the queue on disconnect_cleanup and notifies callers", () => {
-        const results = [];
+        const results: { cmd?: string; lines?: string[]; error?: Error | null }[] = [];
 
         MSP.send_cli_command("a", (lines, error) => results.push({ cmd: "a", error }));
         MSP.send_cli_command("b", (lines, error) => results.push({ cmd: "b", error }));

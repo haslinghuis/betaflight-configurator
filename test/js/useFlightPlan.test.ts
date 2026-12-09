@@ -3,13 +3,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/msp", () => ({ default: { send_cli_command: vi.fn() } }));
+vi.mock("../../src/composables/useMspCliSession", () => ({
+    saveAndReconnect: vi.fn(async () => ({ ok: true, error: null })),
+}));
 
 // The waypoint list is module-scope shared state, so every test gets a fresh module.
 async function loadFlightPlan() {
     vi.resetModules();
     const module = await import("../../src/composables/useFlightPlan");
     const { default: MSP } = await import("../../src/js/msp");
-    return { ...module, MSP: vi.mocked(MSP) };
+    const { saveAndReconnect } = await import("../../src/composables/useMspCliSession");
+    const { gui_log } = await import("../../src/js/gui_log");
+    return {
+        ...module,
+        MSP: vi.mocked(MSP),
+        saveAndReconnect: vi.mocked(saveAndReconnect),
+        guiLog: vi.mocked(gui_log),
+    };
 }
 
 describe("useFlightPlan", () => {
@@ -119,5 +129,49 @@ describe("useFlightPlan", () => {
                 order: 1,
             },
         ]);
+    });
+
+    describe("the save on the FC reboots it, and the app reconnects", () => {
+        async function planWithCli() {
+            const loaded = await loadFlightPlan();
+            const sent: string[] = [];
+            loaded.MSP.send_cli_command.mockImplementation((command, callback) => {
+                sent.push(command);
+                callback?.(["ok"]);
+            });
+            return { ...loaded, sent, plan: loaded.useFlightPlan() };
+        }
+
+        it("saves the waypoints through saveAndReconnect", async () => {
+            const { plan, sent, saveAndReconnect, guiLog } = await planWithCli();
+            plan.addWaypoint({ type: "flyover" });
+
+            await plan.saveToFC();
+
+            expect(saveAndReconnect).toHaveBeenCalledTimes(1);
+            expect(sent).not.toContain("save");
+            expect(guiLog).toHaveBeenCalledWith("flightPlanSavedToFC");
+        });
+
+        it("clears the waypoints through saveAndReconnect", async () => {
+            const { plan, sent, saveAndReconnect, guiLog } = await planWithCli();
+
+            await plan.clearOnFC();
+
+            expect(sent).toEqual(["waypoint clear"]);
+            expect(saveAndReconnect).toHaveBeenCalledTimes(1);
+            expect(guiLog).toHaveBeenCalledWith("flightPlanClearedFC");
+        });
+
+        it("reports a failed save", async () => {
+            const { plan, saveAndReconnect, guiLog } = await planWithCli();
+            saveAndReconnect.mockResolvedValueOnce({ ok: false, error: new Error("Timed out") });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+
+            await plan.saveToFC();
+
+            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
+            expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
+        });
     });
 });

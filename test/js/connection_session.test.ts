@@ -1439,6 +1439,47 @@ describe("connection_session reboot target — recorded when the reboot starts",
         }
     });
 
+    // A BLE link stays open through a CLI save. The tabs must not see a valid connection then.
+    it("marks a BLE link not valid when a CLI save schedules the reconnect", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
+            establishConnection();
+            useConnectionStore().connectionValid = true;
+            prepareRebootReconnect();
+
+            scheduleRebootReconnect();
+
+            expect(useConnectionStore().connectionValid).toBe(false);
+        } finally {
+            vi.advanceTimersByTime(30000);
+            vi.useRealTimers();
+        }
+    });
+
+    // A save that did not reboot the FC leaves a native USB link open. It stays valid, and the
+    // reboot window ends as connected.
+    it("keeps a native USB link valid when a CLI save did not reboot the FC", () => {
+        vi.useFakeTimers();
+        try {
+            useDevicesStore().selected = { type: "serial", id: "/dev/ttyACM0" };
+            useDevicesStore().autoConnect = true;
+            establishConnection();
+            useConnectionStore().connectionValid = true;
+            prepareRebootReconnect();
+
+            scheduleRebootReconnect();
+            expect(useConnectionStore().connectionValid).toBe(true);
+
+            vi.advanceTimersByTime(5000);
+            expect(getConnectionState().isRebootWindowOpen).toBe(false);
+            expect(useConnectionStore().connectionValid).toBe(true);
+        } finally {
+            vi.advanceTimersByTime(30000);
+            vi.useRealTimers();
+        }
+    });
+
     it("keeps the reboot when the user connects to the rebooting device itself", () => {
         vi.useFakeTimers();
         try {

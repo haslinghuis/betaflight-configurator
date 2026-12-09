@@ -140,7 +140,9 @@ const handleClear = () => {
 const confirmClear = async () => {
     clearPlan();
     if (canUseFC.value) {
-        await clearOnFC();
+        // The clear saves and reboots the FC: hold the save guard, so that no second save or
+        // clear starts while the save runs.
+        await runSave(clearOnFC);
     }
     showClearDialog.value = false;
 };

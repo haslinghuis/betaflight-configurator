@@ -39,9 +39,10 @@ jobs:
           HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
         run: |
           NUMBER=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
-            --jq '.[] | select(.head.sha == env.HEAD_SHA) | .number' | head -n1)
+            --jq '[.[] | select(.head.sha == env.HEAD_SHA) | .number] | first // empty')
           echo "PR for $HEAD_OWNER:$HEAD_BRANCH@$HEAD_SHA: ${NUMBER:-none}"
           echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
@@ -51,12 +52,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
         run: |
           ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
-            --jq '.artifacts[] | select(.name == "betaflight-app-apk") | .id' | head -n1)
+            --jq '[.artifacts[] | select(.name == "betaflight-app-apk") | .id] | first // empty')
+          # Without the artifact, link the build run so testers can still find it.
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
           if [ -n "$ID" ]; then
-            echo "url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts/$ID" >> "$GITHUB_OUTPUT"
+            URL="$URL/artifacts/$ID"
           fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy
@@ -86,7 +91,7 @@ jobs:
       # mode: recreate deletes the previous comment with this tag, so older
       # links don't pile up on the PR.
       - name: Add deployment comment
-        uses: thollander/actions-comment-pull-request@v3
+        uses: thollander/actions-comment-pull-request@24bffb9b452ba05a4f3f77933840a6a841d1b32b # v3.0.1
         with:
           pr-number: ${{ needs.find_pr.outputs.pr_number }}
           message: |

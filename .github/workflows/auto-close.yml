@@ -28,6 +28,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
         run: |
-          for PR in $(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD_OWNER:master" --jq '.[].number'); do
+          # Assign first, so a failed lookup fails the step instead of closing nothing.
+          PRS=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD_OWNER:master" --jq '.[].number')
+          for PR in $PRS; do
             gh pr close "$PR" --repo "$GITHUB_REPOSITORY" --comment "Auto-closing pull request because the source branch is named 'master'. Please create a feature branch instead. https://betaflight.com/docs/development#using-git-and-github"
           done

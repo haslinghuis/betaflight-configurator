@@ -68,7 +68,7 @@ jobs:
         with:
           ref: ${{ inputs.commit_ref }}
           persist-credentials: false  # Don't persist GitHub token
-          
+
       - name: Cache node_modules
         uses: actions/cache@v5
         with:

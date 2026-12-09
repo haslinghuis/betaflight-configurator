@@ -5,8 +5,8 @@
             <WikiButton docUrl="presets" />
             <div class="flex items-center gap-2 flex-wrap mb-2 justify-end">
                 <UButton :label="$t('presetSources')" size="xs" @click="openSourcesDialog" />
-                <UButton :label="$t('presetsBackupLoad')" size="xs" @click="loadConfigBackup" />
-                <UButton :label="$t('presetsBackupSave')" size="xs" @click="saveConfigBackup" />
+                <UButton :label="$t('presetsBackupLoad')" size="xs" :disabled="!canUseFC" @click="loadConfigBackup" />
+                <UButton :label="$t('presetsBackupSave')" size="xs" :disabled="!canUseFC" @click="saveConfigBackup" />
             </div>
 
             <div class="flex flex-col gap-2 mb-3">
@@ -112,7 +112,7 @@
             <UButton
                 :label="$t('saveAndReboot')"
                 :loading="isSaving"
-                :disabled="!store.canApply"
+                :disabled="!store.canApply || !canUseFC"
                 @click="applyPickedPresets()"
             />
         </div>
@@ -205,6 +205,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { useSaving } from "@/composables/useSaving";
 import BaseTab from "./BaseTab.vue";
 import UiBox from "@/components/elements/UiBox.vue";
@@ -230,12 +231,16 @@ import { useConnectionStore } from "@/stores/connection";
 import FileSystem from "@/js/FileSystem";
 import { generateFilename } from "@/js/utils/generate_filename";
 import { i18n } from "@/js/localization";
+import { gui_log } from "@/js/gui_log";
 import { update_sensor_status } from "@/js/serial_backend";
 
 const { isSaving, runSave } = useSaving();
 
 const store = usePresetsStore();
 const connectionStore = useConnectionStore();
+// A CLI save sets connectionValid false while the FC reboots. Send no CLI command then, as the
+// Backups and Flight Plan tabs do.
+const canUseFC = computed(() => connectionStore.connectionValid);
 const fcStore = useFlightControllerStore();
 const dialog = useDialog();
 const cliSession = useMspCliSession();
@@ -495,13 +500,21 @@ async function performApplyPickedPresets() {
         return;
     }
 
-    await saveAndReconnect();
+    await saveOnFC();
+}
+
+// The FC did not confirm the save. Tell the user.
+async function saveOnFC() {
+    const { ok } = await saveAndReconnect();
+    if (!ok) {
+        gui_log(i18n.getMessage("configurationSaveFailed"));
+    }
 }
 
 async function saveAnywayAfterCliErrors() {
     await runSave(async () => {
         store.closeCliErrorsDialog(true);
-        await saveAndReconnect();
+        await saveOnFC();
     });
 }
 

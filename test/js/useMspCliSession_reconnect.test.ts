@@ -32,7 +32,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // only BLE/manual reached the cycle.
 // ---------------------------------------------------------------------------
 
-const { timers, connectDisconnect, disconnect, prepareRebootReconnect, scheduleRebootReconnect } = vi.hoisted(() => {
+const {
+    timers,
+    connectDisconnect,
+    disconnect,
+    prepareRebootReconnect,
+    scheduleRebootReconnect,
+    cancelRebootReconnect,
+} = vi.hoisted(() => {
     return {
         timers: {
             // Minimal name-keyed timeout registry mirroring js/timers addTimeout/removeTimeout.
@@ -59,6 +66,7 @@ const { timers, connectDisconnect, disconnect, prepareRebootReconnect, scheduleR
         disconnect: vi.fn(),
         prepareRebootReconnect: vi.fn(),
         scheduleRebootReconnect: vi.fn(),
+        cancelRebootReconnect: vi.fn(),
     };
 });
 
@@ -74,6 +82,7 @@ vi.mock("../../src/js/connection_session", () => ({
     disconnect,
     prepareRebootReconnect,
     scheduleRebootReconnect,
+    cancelRebootReconnect,
 }));
 
 // Keep the rest of the import graph light — useMspCliSession also imports MSP.
@@ -173,6 +182,24 @@ describe("useMspCliSession.scheduleReconnect", () => {
 
         expect(result.ok).toBe(false);
         expect(errSpy).toHaveBeenCalled();
+        errSpy.mockRestore();
+    });
+
+    // The FC refuses the save (a CLI batch with errors). It does not write the EEPROM and does
+    // not reboot: the save is a failure, and the reboot window closes with no reconnect.
+    it("reports a refused save, and closes the reboot window with no reconnect", async () => {
+        const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.mocked(MSP.send_cli_command).mockImplementation((_cmd, cb) => {
+            cb?.(["###ERROR IN save: PLEASE FIX ERRORS THEN 'SAVE'"], null);
+        });
+
+        const result = await saveAndReconnect();
+
+        expect(result.ok).toBe(false);
+        expect(String(result.error)).toContain("PLEASE FIX ERRORS");
+        expect(prepareRebootReconnect).toHaveBeenCalledTimes(1);
+        expect(cancelRebootReconnect).toHaveBeenCalledTimes(1);
+        expect(scheduleRebootReconnect).not.toHaveBeenCalled();
         errSpy.mockRestore();
     });
 });

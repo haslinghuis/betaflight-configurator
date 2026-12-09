@@ -23,7 +23,7 @@ import { ref, type Ref } from "vue";
 import semver from "semver";
 import MSP from "../js/msp";
 import { useFlightControllerStore } from "@/stores/fc";
-import { prepareRebootReconnect, scheduleRebootReconnect } from "../js/connection_session";
+import { cancelRebootReconnect, prepareRebootReconnect, scheduleRebootReconnect } from "../js/connection_session";
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 2000;
 const SAVE_COMMAND_TIMEOUT_MS = 5000;
@@ -231,9 +231,10 @@ export function findCliSettingAllowedValues(lines: string[] | null | undefined):
 
 export async function saveAndReconnect(): Promise<SaveAndReconnectResult> {
     let saveError: unknown = null;
+    let response: string[] = [];
     prepareReconnect();
     try {
-        await sendSave();
+        response = await sendSave();
     } catch (error) {
         if (isConnectionClosedError(error)) {
             // Save accepted; the FC is rebooting (the port closed before it could reply).
@@ -242,9 +243,19 @@ export async function saveAndReconnect(): Promise<SaveAndReconnectResult> {
             saveError = error;
             console.error("sendSave failed:", error);
         }
-    } finally {
-        scheduleReconnect();
     }
+
+    // The FC refused the save (for example, a CLI batch with errors). It did not write the
+    // EEPROM and does not reboot, so close the reboot window and start no reconnect.
+    const refusal = findCliError(response);
+    if (refusal) {
+        cancelRebootReconnect();
+        const error = new Error(refusal);
+        console.error("The FC refused the save:", error);
+        return { ok: false, error };
+    }
+
+    scheduleReconnect();
     return { ok: saveError === null, error: saveError };
 }
 

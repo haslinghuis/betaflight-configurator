@@ -3,7 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/msp", () => ({ default: { send_cli_command: vi.fn() } }));
-vi.mock("../../src/composables/useMspCliSession", () => ({
+// Keep the import graph light: useMspCliSession imports the connection session.
+vi.mock("../../src/js/connection_session", () => ({
+    prepareRebootReconnect: vi.fn(),
+    scheduleRebootReconnect: vi.fn(),
+    cancelRebootReconnect: vi.fn(),
+}));
+// The real send() and findCliError() run on the mocked MSP, so a reply with ###ERROR is checked.
+vi.mock("../../src/composables/useMspCliSession", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/composables/useMspCliSession")>()),
     saveAndReconnect: vi.fn(async () => ({ ok: true, error: null })),
 }));
 
@@ -172,6 +180,38 @@ describe("useFlightPlan", () => {
 
             expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
             expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
+        });
+
+        // The FC refuses a waypoint (for example, an index that is not valid). It must not be
+        // reported as saved, and no save may follow.
+        it("reports a waypoint that the FC refuses, and does not save", async () => {
+            const { plan, MSP, sent, saveAndReconnect, guiLog } = await planWithCli();
+            MSP.send_cli_command.mockImplementation((command, callback) => {
+                sent.push(command);
+                const refused = command.startsWith("waypoint insert");
+                callback?.(refused ? ["###ERROR IN waypoint: INVALID INDEX"] : ["Waypoints cleared"], null);
+            });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            plan.addWaypoint({ type: "flyover" });
+
+            await plan.saveToFC();
+
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
+            expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
+        });
+
+        // The FC does not answer. The command must time out, and not hold the CLI queue.
+        it("sends each CLI command with a timeout", async () => {
+            const { plan, MSP } = await planWithCli();
+
+            await plan.clearOnFC();
+
+            expect(MSP.send_cli_command).toHaveBeenCalledWith(
+                "waypoint clear",
+                expect.any(Function),
+                expect.objectContaining({ timeoutMs: expect.any(Number) }),
+            );
         });
     });
 });

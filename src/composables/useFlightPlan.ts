@@ -24,6 +24,7 @@ import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
 import { gui_log } from "../js/gui_log";
 import { i18n } from "../js/localization";
 import MSP from "../js/msp";
+import { saveAndReconnect } from "./useMspCliSession";
 
 const STORAGE_KEY = "flightPlans";
 const DEFAULT_ALTITUDE = 400;
@@ -394,6 +395,15 @@ export function useFlightPlan() {
         });
     };
 
+    // A CLI `save` reboots the FC. saveAndReconnect() opens the reboot window before it and
+    // reconnects after the reboot, as for a Presets save.
+    const saveOnFC = async () => {
+        const { ok, error } = await saveAndReconnect();
+        if (!ok) {
+            throw error;
+        }
+    };
+
     // Parse a "waypoint insert ..." CLI line into a waypoint object
     const parseWaypointLine = (line: string): Waypoint | null => {
         const trimmed = line.trim();
@@ -490,7 +500,7 @@ export function useFlightPlan() {
             }
 
             // Persist to EEPROM
-            await sendCliCommand("save");
+            await saveOnFC();
 
             gui_log(i18n.getMessage("flightPlanSavedToFC"));
 
@@ -507,7 +517,7 @@ export function useFlightPlan() {
     const clearOnFC = async () => {
         try {
             await sendCliCommand("waypoint clear");
-            await sendCliCommand("save");
+            await saveOnFC();
             gui_log(i18n.getMessage("flightPlanClearedFC"));
         } catch (error) {
             console.error("Failed to clear flight plan on FC:", error);

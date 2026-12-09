@@ -1050,6 +1050,14 @@ export function prepareRebootReconnect() {
     openRebootWindow();
 }
 
+/**
+ * Close the reboot window from prepareRebootReconnect() when the FC refused the command and does
+ * not reboot (a `save` that replies `###ERROR`). The link stays open, so no reconnect starts.
+ */
+export function cancelRebootReconnect() {
+    getConnectionState().concludeReboot(useConnectionStore().connectionValid);
+}
+
 // A reboot window that ends without a reconnect (timed out, Auto-Connect off, board unplugged)
 // drops the tab a save-and-reboot was heading for, so a later, unrelated connect opens the
 // remembered tab or Setup instead of jumping to it.

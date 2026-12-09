@@ -230,6 +230,7 @@ import { useConnectionStore } from "@/stores/connection";
 import FileSystem from "@/js/FileSystem";
 import { generateFilename } from "@/js/utils/generate_filename";
 import { i18n } from "@/js/localization";
+import { gui_log } from "@/js/gui_log";
 import { update_sensor_status } from "@/js/serial_backend";
 
 const { isSaving, runSave } = useSaving();
@@ -495,13 +496,21 @@ async function performApplyPickedPresets() {
         return;
     }
 
-    await saveAndReconnect();
+    await saveOnFC();
+}
+
+// The FC did not confirm the save. Tell the user.
+async function saveOnFC() {
+    const { ok } = await saveAndReconnect();
+    if (!ok) {
+        gui_log(i18n.getMessage("configurationSaveFailed"));
+    }
 }
 
 async function saveAnywayAfterCliErrors() {
     await runSave(async () => {
         store.closeCliErrorsDialog(true);
-        await saveAndReconnect();
+        await saveOnFC();
     });
 }
 

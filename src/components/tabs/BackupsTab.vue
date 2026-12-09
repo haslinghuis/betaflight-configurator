@@ -529,7 +529,15 @@ async function restoreBackup(backup: Backup) {
     }
 
     gui_log(t("userBackupRestoreSuccess"));
-    await saveAndReconnect();
+    await saveOnFC();
+}
+
+// The FC did not confirm the save. Tell the user.
+async function saveOnFC() {
+    const { ok } = await saveAndReconnect();
+    if (!ok) {
+        gui_log(t("configurationSaveFailed"));
+    }
 }
 
 function closeRestoreErrors(saveAnyway: boolean) {
@@ -543,7 +551,7 @@ async function handleRestoreErrorsClose() {
     restoreSavePressed.value = false;
 
     if (savePressed) {
-        await saveAndReconnect();
+        await saveOnFC();
         return;
     }
 

@@ -23,8 +23,7 @@ import { reactive, computed } from "vue";
 import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
 import { gui_log } from "../js/gui_log";
 import { i18n } from "../js/localization";
-import MSP from "../js/msp";
-import { saveAndReconnect } from "./useMspCliSession";
+import { findCliError, saveAndReconnect, send } from "./useMspCliSession";
 
 const STORAGE_KEY = "flightPlans";
 const DEFAULT_ALTITUDE = 400;
@@ -382,17 +381,18 @@ export function useFlightPlan() {
         console.log("Cancelled editing");
     };
 
-    // Send a CLI command and return the response lines as a Promise
-    const sendCliCommand = (cmd: string) => {
-        return new Promise<string[]>((resolve, reject) => {
-            MSP.send_cli_command(cmd, (data) => {
-                if (data && Array.isArray(data) && data.length > 0) {
-                    resolve([...data]);
-                } else {
-                    reject(new Error(`Empty response for: ${cmd}`));
-                }
-            });
-        });
+    // Send a CLI command and return the response lines. send() has a timeout. A reply with
+    // `###ERROR` (for example, a refused `waypoint insert`) is a failure.
+    const sendCliCommand = async (cmd: string) => {
+        const lines = await send(cmd);
+        if (lines.length === 0) {
+            throw new Error(`Empty response for: ${cmd}`);
+        }
+        const error = findCliError(lines);
+        if (error) {
+            throw new Error(error);
+        }
+        return lines;
     };
 
     // A CLI `save` reboots the FC. saveAndReconnect() opens the reboot window before it and

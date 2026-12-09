@@ -231,6 +231,7 @@ import {
     disconnect,
     initializeConnectionSession,
     prepareRebootReconnect,
+    cancelRebootReconnect,
     reinitializeConnection,
     scheduleRebootReconnect,
 } from "../../src/js/connection_session";
@@ -1455,6 +1456,22 @@ describe("connection_session reboot target — recorded when the reboot starts",
             vi.advanceTimersByTime(30000);
             vi.useRealTimers();
         }
+    });
+
+    // The FC refused the save and does not reboot. The window closes at once, and the session
+    // stays connected.
+    it("closes the reboot window and stays connected when the FC refused the save", () => {
+        useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
+        establishConnection();
+        useConnectionStore().connectionValid = true;
+        prepareRebootReconnect();
+        expect(getConnectionState().isRebootWindowOpen).toBe(true);
+
+        cancelRebootReconnect();
+
+        expect(getConnectionState().isRebootWindowOpen).toBe(false);
+        expect(getConnectionState().state).toBe(State.CONNECTED);
+        expect(useConnectionStore().connectionValid).toBe(true);
     });
 
     // A save that did not reboot the FC leaves a native USB link open. It stays valid, and the

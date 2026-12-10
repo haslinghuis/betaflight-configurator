@@ -2942,6 +2942,10 @@
         "message": "This hybrid mode works exactly like the ANGLE mode with centered roll and pitch sticks (thus enabling auto-leveled flight), then gradually behaves more and more like the default RATE mode as the sticks are moved away from the center position",
         "description": "Help text to HORIZON mode"
     },
+    "auxiliaryHelpMode_LAUNCH": {
+        "message": "Fixed-wing hand launch: arm with this mode active and raise the throttle, then throw the aircraft. The throw is detected, the motor spins up and the aircraft climbs out before control is handed back to the pilot; moving the sticks takes over early. Switching the mode off before the throw disarms",
+        "description": "Help text to LAUNCH mode (fixed wing)"
+    },
     "auxiliaryHelpMode_LAUNCHCONTROL": {
         "message": "Race start assistance system",
         "description": "Help text to LAUNCH CONTROL mode"

@@ -35,7 +35,7 @@ dependencies = [
 [[package]]
 name = "android-usb-serial"
 version = "0.1.1"
-source = "git+https://github.com/blckmn/tauri-plugin-serialplugin?rev=68a58a74fb5fa9cbf41b17c419f0136748d56a50#68a58a74fb5fa9cbf41b17c419f0136748d56a50"
+source = "git+https://github.com/blckmn/tauri-plugin-serialplugin?rev=5d9de0dd47b911bb3fa3071afb6693d75a6e49f7#5d9de0dd47b911bb3fa3071afb6693d75a6e49f7"
 dependencies = [
  "libc",
  "log",
@@ -4192,7 +4192,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-serialplugin"
 version = "3.0.2"
-source = "git+https://github.com/blckmn/tauri-plugin-serialplugin?rev=68a58a74fb5fa9cbf41b17c419f0136748d56a50#68a58a74fb5fa9cbf41b17c419f0136748d56a50"
+source = "git+https://github.com/blckmn/tauri-plugin-serialplugin?rev=5d9de0dd47b911bb3fa3071afb6693d75a6e49f7#5d9de0dd47b911bb3fa3071afb6693d75a6e49f7"
 dependencies = [
  "android-usb-serial",
  "jni 0.21.1",

@@ -24,8 +24,9 @@ serde_json = "1.0"
 # routes every chunk through its AT line router, which decodes the bytes with
 # from_utf8_lossy, splits them on newlines and trims each line, so MSP loses its
 # non-UTF-8 bytes and its 0x09/0x0A/0x0D/0x20 payload bytes. Raw streams them
-# verbatim. Revisit once the change is upstream and released.
-tauri-plugin-serialplugin = { git = "https://github.com/blckmn/tauri-plugin-serialplugin", rev = "68a58a74fb5fa9cbf41b17c419f0136748d56a50" }
+# verbatim. Revisit once the change is upstream and released. The fork also
+# applies the Windows CREATE_NO_WINDOW fix to WMIC.
+tauri-plugin-serialplugin = { git = "https://github.com/blckmn/tauri-plugin-serialplugin", rev = "5d9de0dd47b911bb3fa3071afb6693d75a6e49f7" }
 
 # Window size/position/maximized persistence.
 tauri-plugin-window-state = "2"

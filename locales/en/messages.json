@@ -8930,8 +8930,12 @@
     "preflightObstaclesNone": {
         "message": "No obstacles mapped nearby"
     },
-    "preflightObstaclesPrivacyNote": {
-        "message": "Obstacle lookups send your coordinates to the OpenStreetMap Overpass server (overpass-api.de). No other personal data is sent."
+    "preflightServicePrivacyNote": {
+        "message": "Pre-flight lookups send your coordinates to Betaflight's preflight service (preflight.betaflight.com). If you are signed in, the requests also identify your Betaflight account. Requests are logged with your IP address and approximate location for 90 days to monitor for abuse."
+    },
+    "preflightDataAsOf": {
+        "message": "(as of {{date}})",
+        "description": "Date the obstacle data was extracted, shown after its credit"
     },
     "preflightObstaclesNotChecked": {
         "message": "Obstacles not checked: the lookup failed"
@@ -8990,9 +8994,6 @@
     },
     "preflightTerrainVisible": {
         "message": "In line of sight in every direction up to {{distance}}"
-    },
-    "preflightTerrainSource": {
-        "message": "Terrain: Copernicus GLO-90 via Open-Meteo.com"
     },
     "preflightTerrainClear": {
         "message": "Terrain stays below your flight height and in line of sight"
@@ -9250,9 +9251,6 @@
     "preflightNoData": {
         "message": "Set a location to load environment data"
     },
-    "preflightAttribution": {
-        "message": "Weather data: Open-Meteo.com (CC BY 4.0) | Solar data: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Saved locations..."
     },
@@ -9283,8 +9281,8 @@
     "preflightGeolocationFailed": {
         "message": "Could not detect location. Please enter coordinates manually."
     },
-    "preflightIpConsentMessage": {
-        "message": "Browser location failed. Your approximate location can be detected using your IP address via ipapi.co, a third-party service."
+    "preflightIpConsentPrompt": {
+        "message": "Browser location failed. Your approximate location can be detected from your IP address by Betaflight's preflight service (preflight.betaflight.com). If you are signed in, the request also identifies your Betaflight account. Requests are logged with your IP address for 90 days to monitor for abuse."
     },
     "preflightIpConsentAllow": {
         "message": "Allow"

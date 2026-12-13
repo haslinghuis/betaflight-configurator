@@ -26,14 +26,16 @@ import {
     TERRAIN_RADIUS_M,
     TERRAIN_RINGS,
     analyseTerrain,
-    destination,
     fetchTerrain,
-    sampleDistances,
-    samplePoints,
     type TerrainProfile,
 } from "../../src/js/terrain/terrain";
 
 const LAUNCH = 100;
+
+/** Distance of each sample along a ray, in metres, as the service spaces them. */
+function sampleDistances(): number[] {
+    return Array.from({ length: TERRAIN_RINGS }, (_, i) => ((i + 1) * TERRAIN_RADIUS_M) / TERRAIN_RINGS);
+}
 
 /** A profile with every ray flat at the launch elevation, except the given overrides. */
 function profile(overrides: Record<number, number[]> = {}): TerrainProfile {
@@ -49,94 +51,64 @@ function rayWith(index: number, rise: number): number[] {
     return Array.from({ length: TERRAIN_RINGS }, (_, i) => (i === index ? LAUNCH + rise : LAUNCH));
 }
 
-describe("sampling", () => {
-    it("spaces the samples evenly out to the radius", () => {
-        const distances = sampleDistances();
-        expect(distances).toHaveLength(TERRAIN_RINGS);
-        expect(distances.at(-1)).toBe(TERRAIN_RADIUS_M);
-        expect(distances[1] - distances[0]).toBeCloseTo(TERRAIN_RADIUS_M / TERRAIN_RINGS);
-    });
-
-    it("finds the point at a distance and bearing", () => {
-        const [lat, lon] = destination(52, 5, 0, 1_000);
-        expect(lat).toBeCloseTo(52 + 1_000 / 111_195, 5);
-        expect(lon).toBeCloseTo(5, 8);
-        const [, east] = destination(52, 5, 90, 1_000);
-        expect((east - 5) * 111_195 * Math.cos((52 * Math.PI) / 180)).toBeCloseTo(1_000, 0);
-    });
-
-    it("wraps longitudes across the antimeridian", () => {
-        const [, lon] = destination(0, 179.999, 90, 1_000);
-        expect(lon).toBeLessThan(-179);
-    });
-
-    it("starts with the launch point, then each ray in turn", () => {
-        const points = samplePoints(52, 5);
-        expect(points).toHaveLength(1 + TERRAIN_BEARINGS * TERRAIN_RINGS);
-        expect(points[0]).toEqual([52, 5]);
-        // The first ray runs north, so its last sample is the farthest north.
-        expect(points[TERRAIN_RINGS][0]).toBeGreaterThan(points[1][0]);
-    });
-});
-
 describe("fetchTerrain", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
     });
 
-    /** Elevation API stub: each point's elevation is its index in the whole request series. */
-    function stubElevation() {
-        let next = 0;
-        const fetchMock = vi.fn(async (url: string) => {
-            const count = new URL(url).searchParams.get("latitude")!.split(",").length;
-            const elevation = Array.from({ length: count }, () => next++);
-            return { ok: true, status: 200, json: async () => ({ elevation }) };
-        });
+    const rays = () =>
+        Array.from({ length: TERRAIN_BEARINGS }, (_, i) =>
+            Array.from({ length: TERRAIN_RINGS }, (_, j) => i * TERRAIN_RINGS + j),
+        );
+
+    function stubService(body: unknown, status = 200) {
+        const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify(body), { status }));
         vi.stubGlobal("fetch", fetchMock);
         return fetchMock;
     }
 
-    it("sends at most 100 points per request, one request at a time", async () => {
-        const fetchMock = stubElevation();
-        // Hold the first response back: the second request must not start until it arrives.
-        let releaseFirst: () => void = () => {};
-        const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
-        const respond = fetchMock.getMockImplementation()!;
-        fetchMock.mockImplementationOnce(async (url: string) => {
-            await firstHeld;
-            return respond(url);
+    it("asks the preflight service once for the whole profile", async () => {
+        const fetchMock = stubService({
+            launch: 12.5,
+            bearings: [],
+            distances: sampleDistances(),
+            rays: rays(),
+            attribution: "Copernicus DEM GLO-90",
         });
 
-        const pending = fetchTerrain(52, 5);
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        const result = await fetchTerrain(52, 5);
+
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        releaseFirst();
-        const result = await pending;
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-
-        const counts = fetchMock.mock.calls.map(
-            ([url]) => new URL(url).searchParams.get("latitude")!.split(",").length,
+        expect(String(fetchMock.mock.calls[0][0])).toBe(
+            "https://preflight.betaflight.com/v1/terrain?lat=52.00000&lon=5.00000",
         );
-        expect(counts.every((count) => count <= 100)).toBe(true);
-        expect(counts.reduce((a, b) => a + b, 0)).toBe(1 + TERRAIN_BEARINGS * TERRAIN_RINGS);
-
-        expect(result.launch).toBe(0);
-        expect(result.rays).toHaveLength(TERRAIN_BEARINGS);
-        expect(result.rays[0]).toEqual(Array.from({ length: TERRAIN_RINGS }, (_, i) => 1 + i));
-        expect(result.rays.at(-1)!.at(-1)).toBe(TERRAIN_BEARINGS * TERRAIN_RINGS);
+        expect(result).toEqual({
+            launch: 12.5,
+            distances: sampleDistances(),
+            rays: rays(),
+            attribution: "Copernicus DEM GLO-90",
+        });
     });
 
-    it("rejects a response with missing or invalid elevations", async () => {
-        vi.stubGlobal(
-            "fetch",
-            vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ elevation: [1, 2] }) }),
-        );
+    it("rejects a profile of the wrong shape", async () => {
+        stubService({ launch: 1, distances: sampleDistances(), rays: rays().slice(1), attribution: "" });
+        await expect(fetchTerrain(52, 5)).rejects.toThrow("Unexpected response");
+
+        const broken = rays();
+        broken[3][4] = Number.NaN;
+        stubService({ launch: 1, distances: sampleDistances(), rays: broken, attribution: "" });
         await expect(fetchTerrain(52, 5)).rejects.toThrow("Unexpected response");
     });
 
-    it("reports an HTTP error", async () => {
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 429 }));
-        await expect(fetchTerrain(52, 5)).rejects.toThrow("Terrain request failed: 429");
+    it("rejects a profile that stops short of the radius it is judged to", async () => {
+        const short = sampleDistances().map((distance) => distance / 2);
+        stubService({ launch: 1, distances: short, rays: rays(), attribution: "" });
+        await expect(fetchTerrain(52, 5)).rejects.toThrow("Unexpected response");
+    });
+
+    it("reports the service's error", async () => {
+        stubService({ error: "Elevation unavailable." }, 503);
+        await expect(fetchTerrain(52, 5)).rejects.toThrow("Elevation unavailable.");
     });
 });
 

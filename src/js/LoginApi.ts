@@ -60,6 +60,9 @@ export interface AssertionOptions {
     key: string;
 }
 
+/** How long an access token refresh may take, including reading the response. */
+const REFRESH_TIMEOUT_MS = 15_000;
+
 export class TokenFailure extends Error {
     constructor(message = "", options?: ErrorOptions) {
         super(message, options);
@@ -72,20 +75,18 @@ export default class LoginApi {
     _accessToken: string | null = null;
     _accessExpiryMs: number | null = null;
     _userToken: string | null = null;
+    private _checking: Promise<boolean> | null = null;
 
+    /** Whether a login is stored, following any sign-in or sign-out made through another instance. */
     userToken(): boolean {
-        if (!this._userToken) {
-            // ConfigStorage.get() returns a `{ userToken: value }` record, never the bare value.
-            const storedToken = getConfig<string | undefined>("userToken").userToken;
-            if (!storedToken) {
-                return false;
-            }
-
-            this._userToken = storedToken;
-            console.info("Loaded user token from storage.");
-            return true;
+        // ConfigStorage.get() returns a `{ userToken: value }` record, never the bare value.
+        const stored = getConfig<string | undefined>("userToken").userToken ?? null;
+        if (stored !== this._userToken) {
+            this._userToken = stored;
+            this._accessToken = null;
+            this._accessExpiryMs = null;
         }
-        return true;
+        return this._userToken !== null;
     }
 
     async accessToken(): Promise<boolean> {
@@ -105,25 +106,39 @@ export default class LoginApi {
             return true;
         }
 
-        const response = await fetch(`${this._url}/api/token`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${this._userToken}`,
-            },
-        });
+        const userToken = this._userToken;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+        let result: AccessTokenResponse;
+        try {
+            const response = await fetch(`${this._url}/api/token`, {
+                method: "POST",
+                signal: controller.signal,
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${userToken}`,
+                },
+            });
 
-        if (response.status === 401) {
-            console.warn("User login token invalid. Login required.");
-            await this.signOut();
-            throw new TokenFailure("Unable to obtain access token. Login required.");
+            if (response.status === 401) {
+                console.warn("User login token invalid. Login required.");
+                if (this.isCurrentLogin(userToken)) {
+                    void this.signOut();
+                }
+                throw new TokenFailure("Unable to obtain access token. Login required.");
+            }
+
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+
+            result = await response.json();
+        } finally {
+            clearTimeout(timer);
         }
-
-        if (!response.ok) {
-            throw new Error(await response.text());
+        if (!this.isCurrentLogin(userToken)) {
+            throw new Error("Signed in again while the access token was refreshing");
         }
-
-        const result: AccessTokenResponse = await response.json();
         if (!result.token || !result.expiry) {
             throw new Error(`Invalid response: ${JSON.stringify(result)}`);
         }
@@ -146,21 +161,51 @@ export default class LoginApi {
         return true;
     }
 
-    async checkToken(): Promise<boolean> {
-        if (this.userToken()) {
-            try {
-                if (await this.accessToken()) {
-                    return true;
+    /**
+     * Whether there is a usable access token, refreshing it when needed. Concurrent callers share one
+     * refresh. Only a refused login (401) signs the user out; a network or server failure just
+     * means no token for now.
+     */
+    checkToken(): Promise<boolean> {
+        if (!this._checking) {
+            const checking = this.refreshToken().finally(() => {
+                if (this._checking === checking) {
+                    this._checking = null;
                 }
-            } catch (err) {
-                console.error("Failed to obtain access token:", err);
-            }
+            });
+            this._checking = checking;
+        }
+        return this._checking;
+    }
 
-            console.info("Unable to obtain valid access token, signing out user.");
-            await this.signOut();
+    /** Whether `userToken` is still the stored login, which every instance shares. */
+    private isCurrentLogin(userToken: string | null): boolean {
+        return this.userToken() && this._userToken === userToken;
+    }
+
+    /** Switch to the user token a login just issued, dropping any session cached for an earlier one. */
+    private useUserToken(token: string): Promise<boolean> {
+        setConfig({ userToken: token });
+        removeConfig("accessToken");
+        this._userToken = token;
+        this._accessToken = null;
+        this._accessExpiryMs = null;
+        this._checking = null;
+        return this.checkToken();
+    }
+
+    private async refreshToken(): Promise<boolean> {
+        if (!this.userToken()) {
             return false;
         }
-        return false;
+        try {
+            return await this.accessToken();
+        } catch (err) {
+            if (!(err instanceof TokenFailure)) {
+                console.error("Failed to obtain access token:", err);
+            }
+            return false;
+        }
     }
 
     /* PASSKEY Functionality */
@@ -214,8 +259,7 @@ export default class LoginApi {
                 throw new Error("Server did not return a valid token");
             }
 
-            setConfig({ userToken: result.token });
-            await this.checkToken();
+            await this.useUserToken(result.token);
         } catch (err) {
             console.error("Registration failed:", err);
             throw err;
@@ -274,9 +318,8 @@ export default class LoginApi {
                 throw new Error("Server did not return a valid token");
             }
 
-            setConfig({ userToken: result.token });
             console.info("Usertoken received and stored");
-            await this.checkToken();
+            await this.useUserToken(result.token);
         } catch (err) {
             // Not `instanceof Error`: an abort arrives as a DOMException, and not every
             // environment makes that an Error subclass (jsdom does not).
@@ -366,8 +409,7 @@ export default class LoginApi {
             throw new Error("Server did not return a valid token");
         }
 
-        setConfig({ userToken: result.token });
-        await this.checkToken();
+        await this.useUserToken(result.token);
     }
 
     async isSignedIn(): Promise<boolean> {

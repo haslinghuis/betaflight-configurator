@@ -28,13 +28,20 @@ vi.mock("@simplewebauthn/browser", () => ({
 }));
 
 import { startAuthentication } from "@simplewebauthn/browser";
-import { get as getConfig } from "../../src/js/ConfigStorage";
+import { get as getConfig, remove as removeConfig, set as setConfig } from "../../src/js/ConfigStorage";
 import LoginApi from "../../src/js/LoginApi";
+
+let stored: Record<string, unknown>;
+
+beforeEach(() => {
+    stored = {};
+    vi.mocked(getConfig).mockImplementation((key: unknown) => ({ [key as string]: stored[key as string] }));
+    vi.mocked(setConfig).mockImplementation((values: Record<string, unknown>) => Object.assign(stored, values));
+    vi.mocked(removeConfig).mockImplementation((key: unknown) => delete stored[key as string]);
+});
 
 describe("LoginApi stored tokens", () => {
     afterEach(() => {
-        vi.mocked(getConfig).mockReset();
-        vi.mocked(getConfig).mockImplementation(() => ({}));
         vi.unstubAllGlobals();
     });
 
@@ -66,6 +73,184 @@ describe("LoginApi stored tokens", () => {
         expect(api._accessToken).toBe("access");
         expect(api._accessExpiryMs).toBe(expiry);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("LoginApi.checkToken", () => {
+    const tokenRequests = (fetchMock: ReturnType<typeof vi.fn>) =>
+        fetchMock.mock.calls.filter((call) => String(call[0]).endsWith("/api/token"));
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("shares one refresh between concurrent callers", async () => {
+        const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+        const fetchMock = vi.fn(async () => Response.json({ token: "access", expiry }));
+        vi.stubGlobal("fetch", fetchMock);
+        const api = new LoginApi();
+        stored.userToken = "user";
+
+        const results = await Promise.all(Array.from({ length: 5 }, () => api.checkToken()));
+
+        expect(results).toEqual([true, true, true, true, true]);
+        expect(tokenRequests(fetchMock)).toHaveLength(1);
+    });
+
+    it("stays signed in when the login service can't be reached", async () => {
+        const fetchMock = vi.fn(async () => {
+            throw new TypeError("Failed to fetch");
+        });
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const api = new LoginApi();
+        stored.userToken = "user";
+
+        await expect(api.checkToken()).resolves.toBe(false);
+        expect(api._userToken).toBe("user");
+        expect(tokenRequests(fetchMock)).toHaveLength(1);
+    });
+
+    it("stays signed in when the login service fails", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("unavailable", { status: 503 })),
+        );
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const api = new LoginApi();
+        stored.userToken = "user";
+
+        await expect(api.checkToken()).resolves.toBe(false);
+        expect(api._userToken).toBe("user");
+    });
+
+    it("gives up on a stalled refresh, and tries again next time", async () => {
+        vi.useFakeTimers();
+        const fetchMock = vi.fn(
+            (_input: RequestInfo | URL, init?: RequestInit) =>
+                new Promise<Response>((_resolve, reject) => {
+                    init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+                }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const api = new LoginApi();
+        stored.userToken = "user";
+
+        try {
+            const first = api.checkToken();
+            await vi.advanceTimersByTimeAsync(15_000);
+            await expect(first).resolves.toBe(false);
+            expect(api._userToken).toBe("user");
+
+            void api.checkToken();
+            expect(tokenRequests(fetchMock)).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("uses the token a new login issues, and a late refusal of the old one doesn't sign it out", async () => {
+        let refuseOld: (response: Response) => void = () => {};
+        const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+        const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url.includes("/verify/")) {
+                return Response.json({ token: "new" });
+            }
+            const auth = (init?.headers as Record<string, string>).Authorization;
+            if (auth === "Bearer old") {
+                return new Promise<Response>((resolve) => (refuseOld = resolve));
+            }
+            return Response.json({ token: "access-new", expiry });
+        });
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const api = new LoginApi();
+        stored.userToken = "old";
+
+        const oldRefresh = api.checkToken();
+        await api.verifyLogin("pilot@example.com", "123456");
+        refuseOld(new Response("", { status: 401 }));
+        await oldRefresh;
+
+        expect(api._userToken).toBe("new");
+        expect(api._accessToken).toBe("access-new");
+        const lastTokenRequest = tokenRequests(fetchMock).at(-1);
+        expect((lastTokenRequest?.[1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer new" });
+    });
+
+    it("signs out when the login is refused", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("", { status: 401 })),
+        );
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const api = new LoginApi();
+        stored.userToken = "user";
+
+        await expect(api.checkToken()).resolves.toBe(false);
+        expect(api._userToken).toBeNull();
+    });
+
+    it("doesn't sign out a login made through another instance while refreshing", async () => {
+        let refuseOld: (response: Response) => void = () => {};
+        const fetchMock = vi.fn((input: RequestInfo | URL) =>
+            String(input).endsWith("/api/token")
+                ? new Promise<Response>((resolve) => (refuseOld = resolve))
+                : Promise.resolve(new Response("")),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        stored.userToken = "old";
+        const preflight = new LoginApi();
+
+        const refreshing = preflight.checkToken();
+        await vi.waitFor(() => expect(tokenRequests(fetchMock)).toHaveLength(1));
+        stored.userToken = "new";
+        refuseOld(new Response("", { status: 401 }));
+
+        await expect(refreshing).resolves.toBe(false);
+        expect(stored.userToken).toBe("new");
+        expect(preflight.userToken()).toBe(true);
+        expect(preflight._userToken).toBe("new");
+    });
+
+    it("doesn't wait for the token revocation after a refusal", async () => {
+        const fetchMock = vi.fn((input: RequestInfo | URL) =>
+            String(input).endsWith("/api/token")
+                ? Promise.resolve(new Response("", { status: 401 }))
+                : new Promise<Response>(() => {}),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        stored.userToken = "user";
+        const api = new LoginApi();
+
+        await expect(api.checkToken()).resolves.toBe(false);
+        expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/user/tokens/current"), expect.anything());
+        expect(stored.userToken).toBeUndefined();
+    });
+
+    it("follows a sign-out or new login made through another instance", async () => {
+        const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+                const auth = (init?.headers as Record<string, string>).Authorization;
+                return Response.json({ token: `access-for-${auth.slice(7)}`, expiry });
+            }),
+        );
+        stored.userToken = "first";
+        const preflight = new LoginApi();
+        const manager = new LoginApi();
+        await expect(preflight.getAccessToken()).resolves.toBe("access-for-first");
+
+        await manager.signOut();
+        await expect(preflight.getAccessToken()).resolves.toBeNull();
+
+        stored.userToken = "second";
+        await expect(preflight.getAccessToken()).resolves.toBe("access-for-second");
     });
 });
 
@@ -109,23 +294,25 @@ describe("LoginApi.signOut", () => {
     });
 
     it("clears the local session without waiting for the token revocation", async () => {
+        stored.userToken = "old-token";
         const api = new LoginApi();
-        api._userToken = "old-token";
 
         const signingOut = api.signOut();
 
         // A login made while the revocation is in flight must not be wiped when it lands.
-        expect(api._userToken).toBeNull();
-        api._userToken = "new-token";
+        expect(stored.userToken).toBeUndefined();
+        stored.userToken = "new-token";
         finishRevocation();
         await signingOut;
 
+        expect(stored.userToken).toBe("new-token");
+        expect(api.userToken()).toBe(true);
         expect(api._userToken).toBe("new-token");
     });
 
     it("revokes the token the session had, not whatever replaced it", () => {
+        stored.userToken = "old-token";
         const api = new LoginApi();
-        api._userToken = "old-token";
 
         void api.signOut();
 

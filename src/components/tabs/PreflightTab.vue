@@ -151,13 +151,16 @@
                         <span v-if="preflight.location.source" class="location-source"
                             >({{ preflight.location.source }})</span
                         >
+                        <span v-if="preflight.location.attribution" class="location-source">{{
+                            preflight.location.attribution
+                        }}</span>
                     </div>
                     <div class="location-error" v-if="locationError">
                         <UIcon name="i-lucide-triangle-alert" class="size-4" /> {{ locationError }}
                     </div>
                     <div class="ip-consent-prompt" v-if="showIpConsent">
                         <UIcon name="i-lucide-shield" class="size-4" />
-                        <span>{{ $t("preflightIpConsentMessage") }}</span>
+                        <span>{{ $t("preflightIpConsentPrompt") }}</span>
                         <div class="ip-consent-actions">
                             <div class="default_btn">
                                 <a href="#" @click.prevent="allowIpGeolocation">
@@ -171,6 +174,10 @@
                             </div>
                         </div>
                     </div>
+                    <p class="location-privacy">
+                        <em class="fas fa-info-circle" aria-hidden="true"></em>
+                        {{ $t("preflightServicePrivacyNote") }}
+                    </p>
                 </div>
             </UiBox>
 
@@ -237,7 +244,7 @@
                             <div class="weather-main">
                                 <div class="weather-condition">
                                     <span class="weather-icon">{{
-                                        getWeatherEmoji(preflight.weather.current.weatherCode)
+                                        conditionEmoji(preflight.weather.current.condition)
                                     }}</span>
                                     <span class="weather-desc">{{
                                         $t(preflight.weather.current.weatherDescription)
@@ -496,14 +503,18 @@
                             <template #precipitationProbability-cell="{ row }">
                                 <span
                                     :class="
-                                        row.original.precipitationProbability > 50
+                                        (row.original.precipitationProbability ?? 0) > 50
                                             ? 'status-warning'
-                                            : row.original.precipitationProbability > 20
+                                            : (row.original.precipitationProbability ?? 0) > 20
                                               ? 'status-moderate'
                                               : ''
                                     "
                                 >
-                                    {{ row.original.precipitationProbability }}%
+                                    {{
+                                        row.original.precipitationProbability === null
+                                            ? "-"
+                                            : `${row.original.precipitationProbability}%`
+                                    }}
                                 </span>
                             </template>
                         </UTable>
@@ -535,8 +546,8 @@
                             <template #date-cell="{ row }">
                                 {{ formatForecastDay(row.original.date) }}
                             </template>
-                            <template #weatherCode-cell="{ row }">
-                                {{ getWeatherEmoji(row.original.weatherCode) }}
+                            <template #condition-cell="{ row }">
+                                {{ conditionEmoji(row.original.condition) }}
                                 {{ $t(row.original.weatherDescription) }}
                             </template>
                             <template #tempMin-cell="{ row }">
@@ -950,18 +961,19 @@
                                     </span>
                                 </li>
                             </ul>
-                            <p class="obstacles-privacy">
-                                <em class="fas fa-info-circle" aria-hidden="true"></em>
-                                {{ $t("preflightObstaclesPrivacyNote") }}
-                            </p>
-                            <p class="obstacles-attribution">
+                            <p v-if="preflight.obstacles.attribution" class="obstacles-attribution">
                                 {{ $t("preflightObstaclesSource") }}
                                 <a
-                                    href="https://www.openstreetmap.org/copyright"
+                                    v-if="preflight.obstacles.attributionUrl"
+                                    :href="preflight.obstacles.attributionUrl"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    >© OpenStreetMap contributors</a
+                                    >{{ preflight.obstacles.attribution }}</a
                                 >
+                                <template v-else>{{ preflight.obstacles.attribution }}</template>
+                                <span v-if="preflight.obstacles.dataDate" class="ms-1">
+                                    {{ $t("preflightDataAsOf", { date: preflight.obstacles.dataDate.slice(0, 10) }) }}
+                                </span>
                             </p>
                         </div>
                     </UiBox>
@@ -1071,7 +1083,9 @@
                                     </li>
                                 </ul>
                             </div>
-                            <p class="obstacles-attribution">{{ $t("preflightTerrainSource") }}</p>
+                            <p v-if="preflight.terrain.profile?.attribution" class="obstacles-attribution">
+                                {{ $t("preflightObstaclesSource") }} {{ preflight.terrain.profile.attribution }}
+                            </p>
                         </div>
                     </UiBox>
 
@@ -1129,8 +1143,8 @@
             </div>
 
             <!-- Data Attribution -->
-            <div v-if="preflight.location.latitude !== null" class="preflight-attribution">
-                {{ $t("preflightAttribution") }}
+            <div v-if="preflight.location.latitude !== null && dataCredits" class="preflight-attribution">
+                {{ dataCredits }}
             </div>
         </div>
     </BaseTab>
@@ -1165,40 +1179,11 @@ import { useFlightWindow } from "@/composables/useFlightWindow";
 import type { LightWindow } from "@/js/utils/flightWindow";
 import { useMapViewport } from "@/composables/useMapViewport";
 import { getNotamStatus, type NotamItem, type NotamStatus } from "@/js/notam/index";
-import { OBSTACLE_RADIUS_M, formatVoltage, type Obstacle, type ObstacleKind } from "@/js/obstacles/overpass";
+import { OBSTACLE_RADIUS_M, formatVoltage, type Obstacle, type ObstacleKind } from "@/js/obstacles/obstacles";
 import { TERRAIN_BEARINGS, TERRAIN_RADIUS_M } from "@/js/terrain/terrain";
 import { initMap, type MapLayer } from "../../js/utils/map";
 import { fromLonLat } from "ol/proj";
-
-function getWeatherEmoji(weatherCode: number | null): string {
-    if (weatherCode === 0) {
-        return "\u2600";
-    }
-    // A missing forecast code (null) compares as 0 below, as it always has.
-    const code = Number(weatherCode);
-    if (code <= 3) {
-        return "\u26C5";
-    }
-    if (code <= 48) {
-        return "\uD83C\uDF2B";
-    }
-    if (code <= 57) {
-        return "\uD83C\uDF27";
-    }
-    if (code <= 67) {
-        return "\uD83C\uDF27";
-    }
-    if (code <= 77) {
-        return "\u2744";
-    }
-    if (code <= 82) {
-        return "\uD83C\uDF26";
-    }
-    if (code <= 86) {
-        return "\u2744";
-    }
-    return "\u26A1";
-}
+import { conditionEmoji } from "@/js/weatherConditions";
 
 function getStormClass(level: string): string {
     const num = Number.parseInt(level, 10) || 0;
@@ -1442,7 +1427,7 @@ export default defineComponent({
 
         const forecastColumns = computed(() => [
             { accessorKey: "date", header: i18n.getMessage("preflightForecastDay") },
-            { accessorKey: "weatherCode", header: i18n.getMessage("preflightForecastWeather") },
+            { accessorKey: "condition", header: i18n.getMessage("preflightForecastWeather") },
             { accessorKey: "tempMin", header: i18n.getMessage("preflightTempRange") },
             { accessorKey: "windMax", header: i18n.getMessage("preflightWind") },
             { accessorKey: "gustsMax", header: i18n.getMessage("preflightGusts") },
@@ -1524,6 +1509,19 @@ export default defineComponent({
                 },
             ];
         });
+
+        /** The credits the weather and space weather sources require, as the service gives them. */
+        const dataCredits = computed(() =>
+            [
+                ...new Set(
+                    [
+                        preflight.weather.attribution,
+                        preflight.solar.attribution,
+                        preflight.location.elevationAttribution,
+                    ].filter(Boolean),
+                ),
+            ].join(" | "),
+        );
 
         const stormScalesColumns = computed(() => [
             { accessorKey: "label", header: "" },
@@ -2225,7 +2223,8 @@ export default defineComponent({
             zoomIn,
             zoomOut,
             toggleFullscreen,
-            getWeatherEmoji,
+            conditionEmoji,
+            dataCredits,
             getWindStatusClass,
             getVisStatusClass,
             getPrecipStatusClass,
@@ -2373,6 +2372,12 @@ export default defineComponent({
                 font-weight: normal;
                 font-size: 11px;
             }
+        }
+
+        .location-privacy {
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--surface-800);
         }
 
         .location-error {
@@ -3361,12 +3366,6 @@ export default defineComponent({
         }
 
         .obstacle-detail {
-            color: var(--surface-800);
-        }
-
-        .obstacles-privacy {
-            margin-top: 8px;
-            font-size: 11px;
             color: var(--surface-800);
         }
 

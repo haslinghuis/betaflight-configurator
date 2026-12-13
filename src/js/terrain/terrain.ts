@@ -19,13 +19,14 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { preflightApi } from "../PreflightApi";
+
 /**
  * Terrain around the launch point: how high it rises, and where it blocks line of sight.
  *
- * Endpoint:  https://api.open-meteo.com/v1/elevation (already used for the launch elevation)
- * Data:      Copernicus GLO-90 (90 m resolution). It is a surface model, so it partly includes
- *            forest canopy and buildings, but not masts or wires.
- * Limits:    at most 100 coordinates per request.
+ * Source:    the preflight service's /v1/terrain, which samples Copernicus GLO-90 (90 m resolution).
+ *            It is a surface model, so it partly includes forest canopy and buildings, but not
+ *            masts or wires.
  *
  * The terrain is sampled along rays from the launch point. Earth curvature is ignored: it lowers
  * the terrain by about 0.3 m at 2 km.
@@ -45,10 +46,6 @@ export const EYE_HEIGHT_M = 1.7;
  */
 export const TERRAIN_CLEARANCE_M = 30;
 
-const BASE_URL = "https://api.open-meteo.com/v1/elevation";
-const MAX_POINTS_PER_REQUEST = 100;
-const EARTH_RADIUS_M = 6_371_000;
-
 export interface TerrainProfile {
     /** Terrain elevation at the launch point, in metres above mean sea level. */
     launch: number;
@@ -56,6 +53,8 @@ export interface TerrainProfile {
     distances: number[];
     /** Terrain elevation in metres AMSL, per ray (clockwise from north), per distance. */
     rays: number[][];
+    /** Credit for the elevation data. */
+    attribution?: string;
 }
 
 export interface TerrainRay {
@@ -87,84 +86,25 @@ export function rayBearings(): number[] {
     return Array.from({ length: TERRAIN_BEARINGS }, (_, i) => (i * 360) / TERRAIN_BEARINGS);
 }
 
-/** Distance of each sample along a ray, in metres. */
-export function sampleDistances(): number[] {
-    return Array.from({ length: TERRAIN_RINGS }, (_, i) => ((i + 1) * TERRAIN_RADIUS_M) / TERRAIN_RINGS);
-}
-
-/** The point `distance` metres from (lat, lon) on the given bearing, on a sphere. */
-export function destination(lat: number, lon: number, bearing: number, distance: number): [number, number] {
-    const toRad = Math.PI / 180;
-    const φ1 = lat * toRad;
-    const λ1 = lon * toRad;
-    const θ = bearing * toRad;
-    const δ = distance / EARTH_RADIUS_M;
-    const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ));
-    const λ2 = λ1 + Math.atan2(Math.sin(θ) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
-    return [φ2 / toRad, ((λ2 / toRad + 540) % 360) - 180];
-}
-
-/** The launch point followed by every sample, ray by ray. */
-export function samplePoints(lat: number, lon: number): [number, number][] {
-    const points: [number, number][] = [[lat, lon]];
-    for (const bearing of rayBearings()) {
-        for (const distance of sampleDistances()) {
-            points.push(destination(lat, lon, bearing, distance));
-        }
-    }
-    return points;
-}
-
-/** Fetch the elevation of up to 100 points. */
-async function fetchElevations(points: [number, number][]): Promise<number[]> {
-    const params = new URLSearchParams({
-        latitude: points.map(([lat]) => lat.toFixed(5)).join(","),
-        longitude: points.map(([, lon]) => lon.toFixed(5)).join(","),
-    });
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15_000);
-    let data;
-    // The timeout also covers reading the body, which can stall after the headers arrive.
-    try {
-        const response = await fetch(`${BASE_URL}?${params}`, { signal: controller.signal });
-        if (!response.ok) {
-            throw new Error(`Terrain request failed: ${response.status}`);
-        }
-        data = await response.json();
-    } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-            throw new Error("Terrain request timed out");
-        }
-        throw err;
-    } finally {
-        clearTimeout(timeoutId);
-    }
-    const elevations = data?.elevation;
+/**
+ * Fetch the terrain around a location from the preflight service.
+ * @param reload  bypass the HTTP cache, e.g. for a retry.
+ */
+export async function fetchTerrain(lat: number, lon: number, reload = false): Promise<TerrainProfile> {
+    const report = await preflightApi.terrain(lat, lon, reload);
+    const valid = (values: unknown, length: number) =>
+        Array.isArray(values) && values.length === length && values.every((value) => Number.isFinite(value));
     if (
-        !Array.isArray(elevations) ||
-        elevations.length !== points.length ||
-        !elevations.every((value) => Number.isFinite(value))
+        !Number.isFinite(report?.launch) ||
+        !valid(report.distances, TERRAIN_RINGS) ||
+        Math.abs(report.distances[TERRAIN_RINGS - 1] - TERRAIN_RADIUS_M) > 1 ||
+        !Array.isArray(report.rays) ||
+        report.rays.length !== TERRAIN_BEARINGS ||
+        !report.rays.every((ray) => valid(ray, TERRAIN_RINGS))
     ) {
         throw new TypeError("Unexpected response from the terrain server");
     }
-    return elevations;
-}
-
-/**
- * Fetch the terrain around a location. The requests are sent one after another, to stay well
- * within the free API's per-minute limit.
- */
-export async function fetchTerrain(lat: number, lon: number): Promise<TerrainProfile> {
-    const points = samplePoints(lat, lon);
-    const elevations: number[] = [];
-    for (let start = 0; start < points.length; start += MAX_POINTS_PER_REQUEST) {
-        const chunk = points.slice(start, start + MAX_POINTS_PER_REQUEST);
-        elevations.push(...(await fetchElevations(chunk))); // NOSONAR: sequential, for the per-minute limit
-    }
-    const rays = Array.from({ length: TERRAIN_BEARINGS }, (_, i) =>
-        elevations.slice(1 + i * TERRAIN_RINGS, 1 + (i + 1) * TERRAIN_RINGS),
-    );
-    return { launch: elevations[0], distances: sampleDistances(), rays };
+    return { launch: report.launch, distances: report.distances, rays: report.rays, attribution: report.attribution };
 }
 
 /**

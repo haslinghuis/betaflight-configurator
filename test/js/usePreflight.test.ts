@@ -1,13 +1,39 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePreflight, type CurrentWeather } from "../../src/composables/usePreflight";
 import { set as setConfig } from "../../src/js/ConfigStorage";
 import { IP_GEOLOCATION_CONSENT_KEY } from "../../src/js/utils/ipGeolocation";
 import type { NotamItem } from "../../src/js/notam/index";
 import * as faa from "../../src/js/notam/faa";
-import type { Obstacle } from "../../src/js/obstacles/overpass";
-import { TERRAIN_BEARINGS, TERRAIN_RINGS, sampleDistances } from "../../src/js/terrain/terrain";
+import type { Obstacle } from "../../src/js/obstacles/obstacles";
+import { TERRAIN_BEARINGS, TERRAIN_RADIUS_M, TERRAIN_RINGS } from "../../src/js/terrain/terrain";
 
 const preflight = usePreflight();
+
+/** Distance of each sample along a ray, in metres, as the service spaces them. */
+function sampleDistances(): number[] {
+    return Array.from({ length: TERRAIN_RINGS }, (_, i) => ((i + 1) * TERRAIN_RADIUS_M) / TERRAIN_RINGS);
+}
 
 function calmWeather(overrides: Partial<CurrentWeather> = {}): CurrentWeather {
     return {
@@ -22,10 +48,10 @@ function calmWeather(overrides: Partial<CurrentWeather> = {}): CurrentWeather {
         windGusts: 3,
         cloudCover: 10,
         visibility: 20000,
-        weatherCode: 0,
+        condition: "clearSky",
         weatherDescription: "preflightWmoClearSky",
         pressure: 1013.25,
-        isDay: 1,
+        isDay: true,
         ...overrides,
     };
 }
@@ -307,8 +333,19 @@ describe("usePreflight obstacles", () => {
         return { id, kind: "mast", name: null, distance, height: null, voltage: null };
     }
 
-    function stubOverpass(elements: unknown[]) {
-        const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ elements }) });
+    const obstacleReply = (items: unknown[]) =>
+        new Response(
+            JSON.stringify({
+                radius: 500,
+                items,
+                dataDate: "2026-12-07T01:00:02Z",
+                attribution: "© OpenStreetMap contributors (ODbL)",
+                attributionUrl: "https://www.openstreetmap.org/copyright",
+            }),
+        );
+
+    function stubObstacles(items: unknown[]) {
+        const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => obstacleReply(items));
         vi.stubGlobal("fetch", fetchMock);
         return fetchMock;
     }
@@ -414,11 +451,11 @@ describe("usePreflight obstacles", () => {
     });
 
     it("does not wait for the obstacle lookup in refreshAll", async () => {
-        let answerOverpass: (value: unknown) => void = () => {};
-        const fetchMock = vi.fn((url: string) => {
-            if (url.includes("overpass")) {
-                return new Promise((resolve) => {
-                    answerOverpass = resolve;
+        let answerObstacles: (value: Response) => void = () => {};
+        const fetchMock = vi.fn((url: RequestInfo | URL) => {
+            if (String(url).includes("/v1/obstacles")) {
+                return new Promise<Response>((resolve) => {
+                    answerObstacles = resolve;
                 });
             }
             return Promise.reject(new TypeError("offline"));
@@ -433,12 +470,12 @@ describe("usePreflight obstacles", () => {
                 expect.objectContaining({ nameKey: "preflightCheckObstacles", label: "preflightObstaclesPending" }),
             );
 
-            answerOverpass({ ok: true, status: 200, json: async () => ({ elements: [] }) });
+            answerObstacles(obstacleReply([]));
             await vi.waitFor(() => expect(preflight.obstacles.loading).toBe(false));
             expect(preflight.obstacles.items).toEqual([]);
         } finally {
-            // Settle the Overpass request also when an assertion fails, so later lookups do not wait on it.
-            answerOverpass({ ok: false, status: 503, json: async () => ({}) });
+            // Settle the obstacle request also when an assertion fails.
+            answerObstacles(new Response("", { status: 503 }));
             // refreshAll also fetched weather, NOTAMs and terrain, which failed offline. Clear that state.
             await vi.waitFor(() => expect(preflight.terrain.loading).toBe(false));
             await vi.waitFor(() => expect(preflight.obstacles.loading).toBe(false));
@@ -450,101 +487,114 @@ describe("usePreflight obstacles", () => {
         }
     });
 
-    it("fetches each location once and refetches when forced", async () => {
-        const fetchMock = stubOverpass([{ type: "node", id: 7, lat: 10.0001, lon: 20, tags: { man_made: "mast" } }]);
-
-        await preflight.fetchObstacles(10, 20);
-        expect(preflight.obstacles.items.map((o) => o.id)).toEqual(["node/7"]);
-        const fetchedAt = preflight.obstacles.lastFetched;
-        expect(fetchedAt).toBeInstanceOf(Date);
-
-        preflight.obstacles.items = [];
-        preflight.obstacles.lastFetched = null;
-        await preflight.fetchObstacles(10, 20);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(preflight.obstacles.items.map((o) => o.id)).toEqual(["node/7"]);
-        expect(preflight.obstacles.lastFetched).toBe(fetchedAt);
-
-        await preflight.fetchObstacles(10, 20, true);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-    });
-
-    it("measures distances from each launch point, even when they share a lookup", async () => {
-        // Both points round to (14.0000, 24.0000) and are ~9 m apart. One mast 100 m north of the
-        // first point, another 495 m south of the second (~504 m from the first).
-        const mPerDegLat = 111_320;
-        const first = { lat: 14.00004, lon: 24 };
-        const second = { lat: 13.99996, lon: 24 };
-        const fetchMock = stubOverpass([
-            { type: "node", id: 1, lat: first.lat + 100 / mPerDegLat, lon: 24, tags: { man_made: "mast" } },
-            { type: "node", id: 2, lat: second.lat - 495 / mPerDegLat, lon: 24, tags: { man_made: "mast" } },
+    it("asks for the launch point and bypasses the cache when forced", async () => {
+        const fetchMock = stubObstacles([
+            { id: "way/7", kind: "powerLine", distance: 120, voltage: 132000, name: "Feeder" },
+            { id: "node/8", kind: "mast", distance: 300, height: 45 },
         ]);
 
-        await preflight.fetchObstacles(first.lat, first.lon);
-        const query = (fetchMock.mock.calls[0][1].body as URLSearchParams).get("data");
-        expect(query).toContain("(around:515,14.00000,24.00000)");
-        // node/2 is beyond 500 m from this point, so it's left out here but not below.
-        expect(preflight.obstacles.items.map((o) => [o.id, Math.round(o.distance)])).toEqual([["node/1", 100]]);
+        await preflight.fetchObstacles(14.00004, 24);
 
-        await preflight.fetchObstacles(second.lat, second.lon);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(preflight.obstacles.items.map((o) => [o.id, Math.round(o.distance)])).toEqual([
-            ["node/1", 109],
-            ["node/2", 495],
-        ]);
-    });
-
-    /** A fetch whose responses resolve only when released, in call order. */
-    function stubDeferredOverpass() {
-        const releases: (() => void)[] = [];
-        const fetchMock = vi.fn(
-            (_url: string, _init: RequestInit) =>
-                new Promise((resolve) => {
-                    releases.push(() => resolve({ ok: true, status: 200, json: async () => ({ elements: [] }) }));
-                }),
+        expect(String(fetchMock.mock.calls[0][0])).toBe(
+            "https://preflight.betaflight.com/v1/obstacles?lat=14.00004&lon=24.00000",
         );
-        vi.stubGlobal("fetch", fetchMock);
-        return { fetchMock, release: (i: number) => releases[i]() };
-    }
-
-    it("joins a pending lookup for the same location", async () => {
-        const { fetchMock, release } = stubDeferredOverpass();
-        const first = preflight.fetchObstacles(30, 40);
-        const second = preflight.fetchObstacles(30, 40);
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-        release(0);
-        await Promise.all([first, second]);
-        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][1]?.cache).toBe("default");
+        expect(preflight.obstacles.items).toEqual([
+            { id: "way/7", kind: "powerLine", name: "Feeder", distance: 120, height: null, voltage: 132000 },
+            { id: "node/8", kind: "mast", name: null, distance: 300, height: 45, voltage: null },
+        ]);
+        expect(preflight.obstacles.dataDate).toBe("2026-12-07T01:00:02Z");
+        expect(preflight.obstacles.attribution).toBe("© OpenStreetMap contributors (ODbL)");
+        expect(preflight.obstacles.attributionUrl).toBe("https://www.openstreetmap.org/copyright");
         expect(preflight.obstacles.lastFetched).toBeInstanceOf(Date);
+
+        await preflight.fetchObstacles(14.00004, 24, true);
+        expect(fetchMock.mock.calls[1][1]?.cache).toBe("reload");
     });
 
-    it("never runs two Overpass requests at once, and drops a superseded queued lookup", async () => {
-        const { fetchMock, release } = stubDeferredOverpass();
-        const first = preflight.fetchObstacles(31, 41);
-        const superseded = preflight.fetchObstacles(32, 42);
-        const latest = preflight.fetchObstacles(33, 43);
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-
-        release(0);
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-        const query = (fetchMock.mock.calls[1][1].body as URLSearchParams).get("data");
-        expect(query).toContain("33.00000,43.00000");
-
-        release(1);
-        await Promise.all([first, superseded, latest]);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(preflight.obstacles.loading).toBe(false);
-        expect(preflight.obstacles.lastFetched).toBeInstanceOf(Date);
-    });
-
-    it("keeps the error and no items when the request fails", async () => {
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 502 }));
+    it("lists obstacles nearest first, whatever order the service sends", async () => {
+        stubObstacles([
+            { id: "node/far", kind: "mast", distance: 250 },
+            { id: "node/near", kind: "mast", distance: 80 },
+        ]);
 
         await preflight.fetchObstacles(11, 21);
 
-        expect(preflight.obstacles.error).toMatch(/busy/);
-        expect(preflight.obstacles.items).toEqual([]);
+        expect(preflight.obstacles.items.map((o) => o.id)).toEqual(["node/near", "node/far"]);
+    });
+
+    it("ignores a credit link that isn't https and a data date that isn't text", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ items: [], dataDate: 20261207, attributionUrl: "javascript:alert(1)" })),
+        );
+
+        await preflight.fetchObstacles(11, 21);
+
+        expect(preflight.obstacles.error).toBeNull();
+        expect(preflight.obstacles.dataDate).toBeNull();
+        expect(preflight.obstacles.attributionUrl).toBeNull();
+    });
+
+    it("drops a superseded lookup", async () => {
+        const releases: ((value: Response) => void)[] = [];
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                () =>
+                    new Promise<Response>((resolve) => {
+                        releases.push(resolve);
+                    }),
+            ),
+        );
+        const first = preflight.fetchObstacles(31, 41);
+        const latest = preflight.fetchObstacles(33, 43);
+        await vi.waitFor(() => expect(releases).toHaveLength(2));
+
+        releases[1](obstacleReply([{ id: "node/2", kind: "mast", distance: 10 }]));
+        releases[0](obstacleReply([{ id: "node/1", kind: "mast", distance: 10 }]));
+        await Promise.all([first, latest]);
+
+        expect(preflight.obstacles.items.map((o) => o.id)).toEqual(["node/2"]);
         expect(preflight.obstacles.loading).toBe(false);
+    });
+
+    it("keeps the error and drops the previous credit when the request fails", async () => {
+        stubObstacles([]);
+        await preflight.fetchObstacles(11, 21);
+        expect(preflight.obstacles.attribution).not.toBeNull();
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(JSON.stringify({ error: "Obstacles unavailable." }), { status: 503 })),
+        );
+        await preflight.fetchObstacles(11, 21);
+
+        expect(preflight.obstacles.error).toBe("Obstacles unavailable.");
+        expect(preflight.obstacles.items).toEqual([]);
+        expect(preflight.obstacles.attribution).toBeNull();
+        expect(preflight.obstacles.attributionUrl).toBeNull();
+        expect(preflight.obstacles.dataDate).toBeNull();
+        expect(preflight.obstacles.loading).toBe(false);
+    });
+
+    it("rejects a response without items, and skips items it can't show", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ radius: 500, attribution: "OSM" })),
+        );
+        await preflight.fetchObstacles(11, 21);
+        expect(preflight.obstacles.error).toBe("Unexpected response from the preflight service");
+
+        stubObstacles([
+            { id: "node/1", kind: "mast", distance: 40 },
+            { id: "node/2", kind: "crane", distance: 50 },
+            { id: "node/3", kind: "mast" },
+            null,
+        ]);
+        await preflight.fetchObstacles(11, 21);
+        expect(preflight.obstacles.error).toBeNull();
+        expect(preflight.obstacles.items.map((o) => o.id)).toEqual(["node/1"]);
     });
 });
 
@@ -640,7 +690,9 @@ describe("IP geolocation consent", () => {
         preflight.setIpGeolocationConsent(false);
         vi.stubGlobal(
             "fetch",
-            vi.fn().mockResolvedValue({ ok: true, json: async () => ({ latitude: "-27.47", longitude: "153.02" }) }),
+            vi.fn(async () =>
+                Response.json({ lat: -27.47, lon: 153.02, attribution: "IP Geolocation by DB-IP (CC BY 4.0)" }),
+            ),
         );
     });
 
@@ -659,39 +711,217 @@ describe("IP geolocation consent", () => {
 
         expect(preflight.ipGeolocationConsent.value).toBe(true);
         expect(preflight.location.source).toBe("ip");
+        expect(preflight.location.latitude).toBe(-27.47);
+        expect(preflight.location.attribution).toBe("IP Geolocation by DB-IP (CC BY 4.0)");
+
+        preflight.setManualLocation(1, 2);
+        expect(preflight.location.attribution).toBeNull();
+    });
+
+    it("has no location credit for the browser's own location", async () => {
+        setConfig({ [IP_GEOLOCATION_CONSENT_KEY]: true });
+        await preflight.useIpGeolocationFallback();
+        expect(preflight.location.attribution).not.toBeNull();
+
+        vi.stubGlobal("navigator", {
+            geolocation: {
+                getCurrentPosition: (success: PositionCallback) =>
+                    success({ coords: { latitude: 51.5, longitude: -0.1 } } as GeolocationPosition),
+            },
+        });
+        await preflight.useGeolocation();
+
+        expect(preflight.location.source).toBe("geolocation");
+        expect(preflight.location.latitude).toBe(51.5);
+        expect(preflight.location.attribution).toBeNull();
     });
 });
 
-describe("usePreflight flight-window weather", () => {
-    it("keeps zero values and the selected location's timezone", async () => {
-        const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-            ok: true,
-            json: async () => ({
-                timezone: "Pacific/Kiritimati",
-                current: {},
-                daily: {
-                    time: [],
-                    daylight_duration: [0],
-                    uv_index_max: [0],
-                    temperature_2m_max: [0],
-                    temperature_2m_min: [0],
-                },
-                hourly: { time: [] },
+describe("usePreflight elevation", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        preflight.location.elevation = null;
+        preflight.location.elevationAttribution = null;
+    });
+
+    it("keeps a sea-level elevation and its credit, and clears both on failure", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ elevation: 0, attribution: "Copernicus DEM GLO-90" })),
+        );
+        await preflight.fetchElevation(-33.85, 151.27);
+        expect(preflight.location.elevation).toBe(0);
+        expect(preflight.location.elevationAttribution).toBe("Copernicus DEM GLO-90");
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("", { status: 503 })),
+        );
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        await preflight.fetchElevation(-33.85, 151.27);
+        expect(preflight.location.elevation).toBeNull();
+        expect(preflight.location.elevationAttribution).toBeNull();
+    });
+});
+
+function serviceReply(body: unknown): Response {
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+describe("usePreflight weather", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("keeps zero values, the location's timezone and the credit", async () => {
+        const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            serviceReply({
+                location: { lat: 1.86, lon: -157.4, timezone: "Pacific/Kiritimati", utcOffsetSeconds: 50400 },
+                current: { time: "2026-12-12T00:00:00Z", condition: "unknown" },
+                daily: [
+                    {
+                        date: "2026-12-12",
+                        condition: "unknown",
+                        daylightDuration: 0,
+                        uvIndexMax: 0,
+                        temperatureMax: 0,
+                        temperatureMin: 0,
+                    },
+                ],
+                hourly: [],
+                attribution: "Weather data by Open-Meteo.com (CC BY 4.0)",
             }),
-        } as Response);
-        try {
-            await preflight.fetchWeather(1.87, -157.4);
-            expect(preflight.weather.timezone).toBe("Pacific/Kiritimati");
-            expect(preflight.weather.daily).toMatchObject({
-                daylightDuration: 0,
-                uvIndexMax: 0,
-                temperatureMax: 0,
-                temperatureMin: 0,
-            });
-            expect(String(fetch.mock.calls[0][0])).toContain("timezone=auto");
-        } finally {
-            fetch.mockRestore();
-        }
+        );
+
+        await preflight.fetchWeather(1.87, -157.4);
+
+        expect(preflight.weather.timezone).toBe("Pacific/Kiritimati");
+        expect(preflight.weather.daily).toMatchObject({
+            daylightDuration: 0,
+            uvIndexMax: 0,
+            temperatureMax: 0,
+            temperatureMin: 0,
+        });
+        expect(preflight.weather.attribution).toBe("Weather data by Open-Meteo.com (CC BY 4.0)");
+        expect(String(fetch.mock.calls[0][0])).toBe(
+            "https://preflight.betaflight.com/v1/weather?lat=1.87000&lon=-157.40000",
+        );
+    });
+
+    it("describes a condition it doesn't know as unknown, and drops the old credit on failure", async () => {
+        const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            serviceReply({
+                location: { lat: 1, lon: 2 },
+                current: { time: "2026-12-12T00:00:00Z", condition: "volcanicAsh" },
+                daily: [{ date: "2026-12-12", condition: "volcanicAsh" }],
+                attribution: "Weather data by Open-Meteo.com (CC BY 4.0)",
+            }),
+        );
+        await preflight.fetchWeather(1, 2);
+        expect(preflight.weather.current?.weatherDescription).toBe("preflightLevelUnknown");
+        expect(preflight.weather.forecast?.[0].weatherDescription).toBe("preflightLevelUnknown");
+
+        fetch.mockResolvedValue(new Response("", { status: 503 }));
+        await preflight.fetchWeather(1, 2);
+        expect(preflight.weather.attribution).toBeNull();
+    });
+
+    it("shows times local to the location, across a daylight saving change", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            serviceReply({
+                location: { lat: -33.86, lon: 151.2, timezone: "Australia/Sydney", utcOffsetSeconds: 36000 },
+                current: { time: "2026-04-04T08:00:00Z", condition: "partlyCloudy", isDay: true, pressureMsl: 1013 },
+                hourly: [{ time: "2026-04-04T08:00:00Z", windSpeed10m: 4 }],
+                daily: [
+                    { date: "2026-04-04", condition: "slightRainShowers", sunrise: "2026-04-03T20:10:00Z" },
+                    { date: "2026-04-05", condition: "thunderstormHeavyHail", sunrise: "2026-04-04T20:11:00Z" },
+                ],
+                attribution: "Weather",
+            }),
+        );
+
+        await preflight.fetchWeather(-33.86, 151.2);
+
+        expect(preflight.weather.hourly?.[0]).toMatchObject({
+            time: "2026-04-04T19:00",
+            windSpeed10m: 4,
+            windGusts: null,
+        });
+        expect(preflight.weather.daily?.sunrise).toBe("2026-04-04T07:10");
+        expect(preflight.weather.forecast?.[1].sunrise).toBe("2026-04-05T06:11");
+        expect(preflight.weather.current).toMatchObject({
+            condition: "partlyCloudy",
+            weatherDescription: "preflightWmoPartlyCloudy",
+            pressure: 1013,
+            isDay: true,
+            temperature: null,
+        });
+        expect(preflight.weather.forecast?.map((day) => day.weatherDescription)).toEqual([
+            "preflightWmoSlightRainShowers",
+            "preflightWmoThunderstormHeavyHail",
+        ]);
+    });
+
+    it("falls back to the UTC offset without a usable time zone", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            serviceReply({
+                location: { lat: 0, lon: 0, timezone: "Not/AZone", utcOffsetSeconds: -3600 },
+                hourly: [{ time: "2026-12-12T00:30:00Z" }],
+                daily: [],
+                attribution: "Weather",
+            }),
+        );
+
+        await preflight.fetchWeather(0, 0);
+
+        expect(preflight.weather.hourly?.[0].time).toBe("2026-12-11T23:30");
+        expect(preflight.weather.current).toBeNull();
+    });
+
+    it("keeps the service's error", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            new Response(JSON.stringify({ error: "Weather unavailable." }), { status: 503 }),
+        );
+
+        await preflight.fetchWeather(0, 0);
+
+        expect(preflight.weather.error).toBe("Weather unavailable.");
+        expect(preflight.weather.loading).toBe(false);
+    });
+});
+
+describe("usePreflight space weather", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("reads the current Kp and today's storm scales", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            serviceReply({
+                kp: 3.67,
+                kpTime: "2026-12-12T03:00:00Z",
+                scales: { geomagnetic: 1, solarRadiation: 0, radioBlackout: 2 },
+                attribution: "NOAA Space Weather Prediction Center",
+            }),
+        );
+
+        await preflight.fetchSolarActivity();
+
+        expect(preflight.solar.kpIndex).toBe(3.67);
+        expect(preflight.solar.kpTimestamp).toBe("2026-12-12 03:00 UTC");
+        expect(preflight.solar.stormLevel).toEqual({ geoStorm: "1", solarRadiation: "0", radioBlackout: "2" });
+        expect(preflight.solar.attribution).toBe("NOAA Space Weather Prediction Center");
+    });
+
+    it("leaves Kp unknown when the service has none", async () => {
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(serviceReply({ attribution: "NOAA" }));
+
+        await preflight.fetchSolarActivity();
+
+        expect(preflight.solar.kpIndex).toBeNull();
+        expect(preflight.solar.kpTimestamp).toBeNull();
+        expect(preflight.solar.stormLevel).toBeNull();
+        expect(preflight.solar.error).toBeNull();
     });
 });
 
@@ -779,55 +1009,54 @@ describe("usePreflight terrain", () => {
         expect(preflight.launchStatus.value.checks[0]).toMatchObject({ level: "good" });
     });
 
-    it("fetches each location once, refetches when forced, and keeps errors", async () => {
-        const fetchMock = vi.fn(async (url: string) => {
-            const count = new URL(url).searchParams.get("latitude")!.split(",").length;
-            return { ok: true, status: 200, json: async () => ({ elevation: Array.from({ length: count }, () => 5) }) };
-        });
+    const terrainReply = (launch: number) =>
+        new Response(
+            JSON.stringify({
+                launch,
+                distances: sampleDistances(),
+                rays: flatRays(),
+                attribution: "Copernicus DEM GLO-90",
+            }),
+        );
+
+    it("asks for the exact point, bypasses the HTTP cache when forced, and keeps errors", async () => {
+        const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => terrainReply(5));
         vi.stubGlobal("fetch", fetchMock);
 
-        // A function, so the null assignments below don't narrow the type.
-        const launch = () => preflight.terrain.profile?.launch;
-        await preflight.fetchTerrain(12, 22);
-        expect(launch()).toBe(5);
-        const calls = fetchMock.mock.calls.length;
+        await preflight.fetchTerrain(12.34567, 22);
+        expect(preflight.terrain.profile?.launch).toBe(5);
+        expect(preflight.terrain.profile?.attribution).toBe("Copernicus DEM GLO-90");
+        expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("lat")).toBe("12.34567");
+        expect(fetchMock.mock.calls[0][1]?.cache).toBe("default");
 
-        preflight.terrain.profile = null;
-        await preflight.fetchTerrain(12, 22);
-        expect(fetchMock).toHaveBeenCalledTimes(calls);
-        expect(launch()).toBe(5);
+        await preflight.fetchTerrain(12.34567, 22, true);
+        expect(fetchMock.mock.calls[1][1]?.cache).toBe("reload");
 
-        await preflight.fetchTerrain(12, 22, true);
-        expect(fetchMock).toHaveBeenCalledTimes(2 * calls);
-
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(JSON.stringify({ error: "Elevation unavailable." }), { status: 503 })),
+        );
         await preflight.fetchTerrain(13, 23);
-        expect(preflight.terrain.error).toBe("Terrain request failed: 500");
+        expect(preflight.terrain.error).toBe("Elevation unavailable.");
         expect(preflight.terrain.profile).toBeNull();
         expect(preflight.terrain.loading).toBe(false);
     });
 
-    it("joins a lookup in flight for the same location, and retries after a failure", async () => {
-        const fetchMock = vi.fn(async (url: string) => {
-            const count = new URL(url).searchParams.get("latitude")!.split(",").length;
-            return { ok: true, status: 200, json: async () => ({ elevation: Array.from({ length: count }, () => 7) }) };
-        });
+    it("drops a superseded lookup", async () => {
+        let answerFirst: (response: Response) => void = () => {};
+        const fetchMock = vi
+            .fn()
+            .mockImplementationOnce(() => new Promise<Response>((resolve) => (answerFirst = resolve)))
+            .mockImplementationOnce(async () => terrainReply(9));
         vi.stubGlobal("fetch", fetchMock);
 
-        // ~9 m apart, same key: one lookup, sampled around the rounded point.
-        await Promise.all([preflight.fetchTerrain(15.00004, 25), preflight.fetchTerrain(14.99996, 25)]);
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("latitude")!.split(",")[0]).toBe("15.00000");
-        expect(preflight.terrain.profile?.launch).toBe(7);
-
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+        const first = preflight.fetchTerrain(15, 25);
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
         await preflight.fetchTerrain(16, 26);
-        expect(preflight.terrain.error).toBe("Terrain request failed: 503");
+        answerFirst(terrainReply(7));
+        await first;
 
-        vi.stubGlobal("fetch", fetchMock);
-        await preflight.fetchTerrain(16, 26, true);
-        expect(preflight.terrain.error).toBeNull();
-        expect(preflight.terrain.profile?.launch).toBe(7);
+        expect(preflight.terrain.profile?.launch).toBe(9);
     });
 });
 

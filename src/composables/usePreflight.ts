@@ -28,15 +28,11 @@ import { sortNotams, kmToNm, type NotamItem } from "../js/notam/index";
 import { fetchFromFaa } from "../js/notam/faa";
 import { fetchFromOpenAip } from "../js/notam/openaip";
 import { parseCountryCodes } from "../js/notam/countries";
-import {
-    OBSTACLE_RADIUS_M,
-    fetchObstacleElements,
-    parseObstacles,
-    type Obstacle,
-    type OverpassElement,
-} from "../js/obstacles/overpass";
+import { isObstacleKind, type Obstacle } from "../js/obstacles/obstacles";
 import { analyseTerrain, fetchTerrain, type TerrainAnalysis, type TerrainProfile } from "../js/terrain/terrain";
 import { METERS_TO_FEET } from "../js/utils/common";
+import { preflightApi, type WeatherCondition } from "../js/PreflightApi";
+import { conditionMessage } from "../js/weatherConditions";
 
 export type StatusLevel = "unknown" | "good" | "moderate" | "warning" | "danger";
 type KnownLevel = Exclude<StatusLevel, "unknown">;
@@ -62,26 +58,26 @@ export interface SavedLocation extends Coordinates {
 
 export type LocationSource = "" | "geolocation" | "ip" | "manual" | "saved";
 
-/** Open-Meteo `current`, renamed. */
+/** The service's current conditions; a reading the source didn't give is null. */
 export interface CurrentWeather {
-    temperature: number;
-    humidity: number;
-    dewPoint: number;
-    apparentTemperature: number;
+    temperature: number | null;
+    humidity: number | null;
+    dewPoint: number | null;
+    apparentTemperature: number | null;
     precipitation: number | null;
-    rain: number;
-    windSpeed: number;
-    windDirection: number;
-    windGusts: number;
-    cloudCover: number;
+    rain: number | null;
+    windSpeed: number | null;
+    windDirection: number | null;
+    windGusts: number | null;
+    cloudCover: number | null;
     visibility: number | null;
-    weatherCode: number;
+    condition: WeatherCondition;
     weatherDescription: string;
     pressure: number | null;
-    isDay: number;
+    isDay: boolean | null;
 }
 
-/** Today's entry of Open-Meteo `daily`; a missing or zero value is stored as null. */
+/** Today's entry of the daily forecast; a missing value is stored as null. */
 export interface DailyWeather {
     sunrise: string | null;
     sunset: string | null;
@@ -91,22 +87,23 @@ export interface DailyWeather {
     temperatureMin: number | null;
 }
 
+/** One hour of the forecast; `time` is local to the location, as "YYYY-MM-DDTHH:MM". */
 export interface HourlyWeather {
     time: string;
-    windSpeed10m: number;
-    windSpeed80m: number;
-    windSpeed120m: number;
-    windGusts: number;
-    precipitationProbability: number;
-    visibility: number;
-    cloudCover: number;
-    temperature: number;
-    dewPoint: number;
+    windSpeed10m: number | null;
+    windSpeed80m: number | null;
+    windSpeed120m: number | null;
+    windGusts: number | null;
+    precipitationProbability: number | null;
+    visibility: number | null;
+    cloudCover: number | null;
+    temperature: number | null;
+    dewPoint: number | null;
 }
 
 export interface ForecastDay {
     date: string;
-    weatherCode: number | null;
+    condition: WeatherCondition;
     weatherDescription: string;
     tempMax: number | null;
     tempMin: number | null;
@@ -143,36 +140,38 @@ const DEFAULT_MAX_FLIGHT_HEIGHT = 120;
 const MAX_SAVED_LOCATIONS = 5;
 const MAX_LABEL_LENGTH = 20;
 
-const WMO_CODES: Record<number, string | undefined> = {
-    0: "preflightWmoClearSky",
-    1: "preflightWmoMainlyClear",
-    2: "preflightWmoPartlyCloudy",
-    3: "preflightWmoOvercast",
-    45: "preflightWmoFog",
-    48: "preflightWmoRimeFog",
-    51: "preflightWmoLightDrizzle",
-    53: "preflightWmoModerateDrizzle",
-    55: "preflightWmoDenseDrizzle",
-    56: "preflightWmoLightFreezingDrizzle",
-    57: "preflightWmoDenseFreezingDrizzle",
-    61: "preflightWmoSlightRain",
-    63: "preflightWmoModerateRain",
-    65: "preflightWmoHeavyRain",
-    66: "preflightWmoLightFreezingRain",
-    67: "preflightWmoHeavyFreezingRain",
-    71: "preflightWmoSlightSnow",
-    73: "preflightWmoModerateSnow",
-    75: "preflightWmoHeavySnow",
-    77: "preflightWmoSnowGrains",
-    80: "preflightWmoSlightRainShowers",
-    81: "preflightWmoModerateRainShowers",
-    82: "preflightWmoViolentRainShowers",
-    85: "preflightWmoSlightSnowShowers",
-    86: "preflightWmoHeavySnowShowers",
-    95: "preflightWmoThunderstorm",
-    96: "preflightWmoThunderstormSlightHail",
-    99: "preflightWmoThunderstormHeavyHail",
-};
+/**
+ * A UTC time from the service as local wall-clock time at the location, "YYYY-MM-DDTHH:MM", the
+ * form the tab shows. Uses the location's time zone so daylight saving changes within the
+ * forecast are right; falls back to its current UTC offset.
+ */
+function localTime(utc: string | undefined, timeZone: string | null, utcOffsetSeconds: number): string | null {
+    const date = utc ? new Date(utc) : null;
+    if (!date || Number.isNaN(date.getTime())) {
+        return null;
+    }
+    if (timeZone) {
+        try {
+            const parts = Object.fromEntries(
+                new Intl.DateTimeFormat("en-CA", {
+                    timeZone,
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hourCycle: "h23",
+                })
+                    .formatToParts(date)
+                    .map((part) => [part.type, part.value]),
+            );
+            return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+        } catch {
+            // An unknown time zone; use the offset.
+        }
+    }
+    return new Date(date.getTime() + utcOffsetSeconds * 1000).toISOString().slice(0, 16);
+}
 
 const WIND_DIRECTION_LABELS = [
     "N",
@@ -444,21 +443,16 @@ function isValidCoordinate(lat: number, lon: number): boolean {
     return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
 }
 
-async function ipGeolocation(): Promise<Coordinates> {
-    const response = await fetch("https://ipapi.co/json/");
-    if (!response.ok) {
-        throw new Error("IP geolocation request failed");
-    }
-    const data = await response.json();
-    if (data.latitude === undefined || data.longitude === undefined) {
+/** Approximate coordinates from the device's IP address, with the credit its source requires. */
+async function ipGeolocation(): Promise<Coordinates & { attribution: string | null }> {
+    const report = await preflightApi.ipLocation();
+    if (!report) {
         throw new Error("IP geolocation returned no coordinates");
     }
-    const lat = Number.parseFloat(data.latitude);
-    const lon = Number.parseFloat(data.longitude);
-    if (!isValidCoordinate(lat, lon)) {
+    if (!isValidCoordinate(report.lat, report.lon)) {
         throw new Error("IP geolocation returned invalid or out-of-range coordinates");
     }
-    return { latitude: lat, longitude: lon };
+    return { latitude: report.lat, longitude: report.lon, attribution: report.attribution ?? null };
 }
 
 function getDewPointRisk(temp: Reading, dewPoint: Reading): StatusResult {
@@ -510,6 +504,10 @@ const location = reactive({
     elevation: null as number | null,
     name: "",
     source: "" as LocationSource,
+    /** Credit for the location's source, when it requires one (IP geolocation). */
+    attribution: null as string | null,
+    /** Credit for the elevation data. */
+    elevationAttribution: null as string | null,
 });
 
 const weather = reactive({
@@ -520,6 +518,7 @@ const weather = reactive({
     hourly: null as HourlyWeather[] | null,
     daily: null as DailyWeather | null,
     forecast: null as ForecastDay[] | null,
+    attribution: null as string | null,
     lastUpdated: null as Date | null,
 });
 
@@ -534,6 +533,7 @@ const solar = reactive({
     kpIndex: null as number | null,
     kpTimestamp: null as string | null,
     stormLevel: null as StormLevel | null,
+    attribution: null as string | null,
     lastUpdated: null as Date | null,
 });
 
@@ -556,22 +556,18 @@ const obstacles = reactive({
     loading: false,
     error: null as string | null,
     items: [] as Obstacle[],
+    /** When the data behind the items was extracted. */
+    dataDate: null as string | null,
+    attribution: null as string | null,
+    attributionUrl: null as string | null,
     lastFetched: null as Date | null,
 });
-
-// Obstacles rarely change, so each location is fetched once per session, keyed to ~10 m.
-const obstacleCache = new Map<string, CachedObstacles>();
 
 const terrain = reactive({
     loading: false,
     error: null as string | null,
     profile: null as TerrainProfile | null,
 });
-
-// Terrain never changes, so each location is fetched once per session, keyed to ~10 m.
-const terrainCache = new Map<string, TerrainProfile>();
-// Lookups in flight, so a refresh while loading joins them instead of fetching again.
-const pendingTerrain = new Map<string, Promise<TerrainProfile>>();
 
 const notams = reactive({
     loading: false,
@@ -736,126 +732,78 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
     weather.hourly = null;
     weather.daily = null;
     weather.forecast = null;
+    weather.attribution = null;
     try {
-        const params = new URLSearchParams({
-            latitude: String(lat),
-            longitude: String(lon),
-            current: [
-                "temperature_2m",
-                "relative_humidity_2m",
-                "dew_point_2m",
-                "apparent_temperature",
-                "precipitation",
-                "rain",
-                "wind_speed_10m",
-                "wind_direction_10m",
-                "wind_gusts_10m",
-                "cloud_cover",
-                "visibility",
-                "weather_code",
-                "pressure_msl",
-                "is_day",
-            ].join(","),
-            hourly: [
-                "wind_speed_10m",
-                "wind_speed_80m",
-                "wind_speed_120m",
-                "wind_gusts_10m",
-                "precipitation_probability",
-                "visibility",
-                "cloud_cover",
-                "temperature_2m",
-                "dew_point_2m",
-            ].join(","),
-            daily: [
-                "sunrise",
-                "sunset",
-                "daylight_duration",
-                "uv_index_max",
-                "temperature_2m_max",
-                "temperature_2m_min",
-                "weather_code",
-                "wind_speed_10m_max",
-                "wind_gusts_10m_max",
-                "precipitation_probability_max",
-            ].join(","),
-            wind_speed_unit: "ms",
-            forecast_hours: "12",
-            forecast_days: "5",
-            timezone: "auto",
-        });
-
-        const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
-        if (!response.ok) {
-            throw new Error(`Weather API error: ${response.status}`);
-        }
-        const data = await response.json();
-
+        const data = await preflightApi.weather(lat, lon);
         if (requestId !== weatherRequestId) {
             return;
         }
 
-        weather.current = {
-            temperature: data.current.temperature_2m,
-            humidity: data.current.relative_humidity_2m,
-            dewPoint: data.current.dew_point_2m,
-            apparentTemperature: data.current.apparent_temperature,
-            precipitation: data.current.precipitation ?? null,
-            rain: data.current.rain,
-            windSpeed: data.current.wind_speed_10m,
-            windDirection: data.current.wind_direction_10m,
-            windGusts: data.current.wind_gusts_10m,
-            cloudCover: data.current.cloud_cover,
-            visibility: data.current.visibility ?? null,
-            weatherCode: data.current.weather_code,
-            weatherDescription: WMO_CODES[data.current.weather_code] || "preflightLevelUnknown",
-            pressure: data.current.pressure_msl ?? null,
-            isDay: data.current.is_day,
-        };
-        weather.timezone = typeof data.timezone === "string" ? data.timezone : null;
+        const timeZone = data.location?.timezone ?? null;
+        const offset = data.location?.utcOffsetSeconds ?? 0;
+        const local = (utc: string | undefined) => localTime(utc, timeZone, offset);
+        weather.timezone = timeZone;
+        weather.attribution = data.attribution ?? null;
 
-        weather.daily = {
-            sunrise: data.daily.sunrise?.[0] || null,
-            sunset: data.daily.sunset?.[0] || null,
-            daylightDuration: data.daily.daylight_duration?.[0] ?? null,
-            uvIndexMax: data.daily.uv_index_max?.[0] ?? null,
-            temperatureMax: data.daily.temperature_2m_max?.[0] ?? null,
-            temperatureMin: data.daily.temperature_2m_min?.[0] ?? null,
-        };
-
-        weather.hourly = [];
-        const hourlyLen = data.hourly.time?.length || 0;
-        for (let i = 0; i < hourlyLen; i++) {
-            weather.hourly.push({
-                time: data.hourly.time[i],
-                windSpeed10m: data.hourly.wind_speed_10m[i],
-                windSpeed80m: data.hourly.wind_speed_80m[i],
-                windSpeed120m: data.hourly.wind_speed_120m[i],
-                windGusts: data.hourly.wind_gusts_10m[i],
-                precipitationProbability: data.hourly.precipitation_probability[i],
-                visibility: data.hourly.visibility[i],
-                cloudCover: data.hourly.cloud_cover[i],
-                temperature: data.hourly.temperature_2m[i],
-                dewPoint: data.hourly.dew_point_2m[i],
-            });
+        const c = data.current;
+        if (c) {
+            weather.current = {
+                temperature: c.temperature ?? null,
+                humidity: c.humidity ?? null,
+                dewPoint: c.dewPoint ?? null,
+                apparentTemperature: c.apparentTemperature ?? null,
+                precipitation: c.precipitation ?? null,
+                rain: c.rain ?? null,
+                windSpeed: c.windSpeed ?? null,
+                windDirection: c.windDirection ?? null,
+                windGusts: c.windGusts ?? null,
+                cloudCover: c.cloudCover ?? null,
+                visibility: c.visibility ?? null,
+                condition: c.condition ?? "unknown",
+                weatherDescription: conditionMessage(c.condition),
+                pressure: c.pressureMsl ?? null,
+                isDay: c.isDay ?? null,
+            };
         }
 
-        weather.forecast = [];
-        const forecastLen = data.daily.time?.length || 0;
-        for (let i = 0; i < forecastLen; i++) {
-            weather.forecast.push({
-                date: data.daily.time[i],
-                weatherCode: data.daily.weather_code?.[i] ?? null,
-                weatherDescription: WMO_CODES[data.daily.weather_code?.[i]] || "preflightLevelUnknown",
-                tempMax: data.daily.temperature_2m_max?.[i] ?? null,
-                tempMin: data.daily.temperature_2m_min?.[i] ?? null,
-                windMax: data.daily.wind_speed_10m_max?.[i] ?? null,
-                gustsMax: data.daily.wind_gusts_10m_max?.[i] ?? null,
-                precipProbability: data.daily.precipitation_probability_max?.[i] ?? null,
-                sunrise: data.daily.sunrise?.[i] ?? null,
-                sunset: data.daily.sunset?.[i] ?? null,
-            });
-        }
+        const days = data.daily ?? [];
+        const today = days[0];
+        weather.daily = today
+            ? {
+                  sunrise: local(today.sunrise),
+                  sunset: local(today.sunset),
+                  daylightDuration: today.daylightDuration ?? null,
+                  uvIndexMax: today.uvIndexMax ?? null,
+                  temperatureMax: today.temperatureMax ?? null,
+                  temperatureMin: today.temperatureMin ?? null,
+              }
+            : null;
+
+        weather.hourly = (data.hourly ?? []).map((hour) => ({
+            time: local(hour.time) ?? "",
+            windSpeed10m: hour.windSpeed10m ?? null,
+            windSpeed80m: hour.windSpeed80m ?? null,
+            windSpeed120m: hour.windSpeed120m ?? null,
+            windGusts: hour.windGusts ?? null,
+            precipitationProbability: hour.precipitationProbability ?? null,
+            visibility: hour.visibility ?? null,
+            cloudCover: hour.cloudCover ?? null,
+            temperature: hour.temperature ?? null,
+            dewPoint: hour.dewPoint ?? null,
+        }));
+
+        weather.forecast = days.map((day) => ({
+            date: day.date,
+            condition: day.condition ?? "unknown",
+            weatherDescription: conditionMessage(day.condition),
+            tempMax: day.temperatureMax ?? null,
+            tempMin: day.temperatureMin ?? null,
+            windMax: day.windSpeedMax ?? null,
+            gustsMax: day.windGustsMax ?? null,
+            precipProbability: day.precipitationProbabilityMax ?? null,
+            sunrise: local(day.sunrise),
+            sunset: local(day.sunset),
+        }));
 
         weather.lastUpdated = new Date();
     } catch (err) {
@@ -876,45 +824,23 @@ async function fetchSolarActivity() {
     solar.kpIndex = null;
     solar.kpTimestamp = null;
     solar.stormLevel = null;
+    solar.attribution = null;
     try {
-        const response = await fetch("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json");
-        if (!response.ok) {
-            throw new Error(`Solar API error: ${response.status}`);
-        }
-        const data = await response.json();
-
+        const data = await preflightApi.spaceWeather();
         if (requestId !== solarRequestId) {
             return;
         }
-
-        if (data.length > 1) {
-            const latest = data[data.length - 1];
-            const parsedKp = Number.parseFloat(latest[1]);
-            if (Number.isFinite(parsedKp)) {
-                solar.kpIndex = parsedKp;
-            }
-            solar.kpTimestamp = latest[0];
-        }
-
-        try {
-            const scaleResponse = await fetch("https://services.swpc.noaa.gov/products/noaa-scales.json");
-            if (scaleResponse.ok && requestId === solarRequestId) {
-                const scaleData = await scaleResponse.json();
-                if (scaleData["-1"]) {
-                    solar.stormLevel = {
-                        geoStorm: scaleData["-1"].G?.Scale || "0",
-                        solarRadiation: scaleData["-1"].S?.Scale || "0",
-                        radioBlackout: scaleData["-1"].R?.Scale || "0",
-                    };
-                }
-            }
-        } catch (e) {
-            console.warn("Storm scale fetch failed:", messageOf(e));
-        }
-
-        if (requestId === solarRequestId) {
-            solar.lastUpdated = new Date();
-        }
+        solar.kpIndex = typeof data.kp === "number" && Number.isFinite(data.kp) ? data.kp : null;
+        solar.kpTimestamp = data.kpTime ? `${data.kpTime.slice(0, 16).replace("T", " ")} UTC` : null;
+        solar.stormLevel = data.scales
+            ? {
+                  geoStorm: String(data.scales.geomagnetic ?? 0),
+                  solarRadiation: String(data.scales.solarRadiation ?? 0),
+                  radioBlackout: String(data.scales.radioBlackout ?? 0),
+              }
+            : null;
+        solar.attribution = data.attribution ?? null;
+        solar.lastUpdated = new Date();
     } catch (err) {
         if (requestId === solarRequestId) {
             solar.error = messageOf(err);
@@ -1084,7 +1010,7 @@ function refreshIpGeolocationConsent(): boolean {
 }
 
 async function useGeolocation() {
-    let coords;
+    let coords: Coordinates & { attribution?: string | null };
     let source: LocationSource = "geolocation";
     try {
         coords = await browserGeolocation();
@@ -1102,7 +1028,9 @@ async function useGeolocation() {
     location.latitude = coords.latitude;
     location.longitude = coords.longitude;
     location.elevation = null;
+    location.elevationAttribution = null;
     location.source = source;
+    location.attribution = coords.attribution ?? null;
     location.name = `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
 }
 
@@ -1117,7 +1045,9 @@ async function useIpGeolocationFallback() {
     location.latitude = coords.latitude;
     location.longitude = coords.longitude;
     location.elevation = null;
+    location.elevationAttribution = null;
     location.source = "ip";
+    location.attribution = coords.attribution;
     location.name = `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
 }
 
@@ -1127,7 +1057,9 @@ function setManualLocation(lat: number, lon: number): void {
     location.latitude = parsedLat;
     location.longitude = parsedLon;
     location.elevation = null;
+    location.elevationAttribution = null;
     location.source = "manual";
+    location.attribution = null;
     location.name = `${parsedLat.toFixed(4)}, ${parsedLon.toFixed(4)}`;
 }
 
@@ -1149,15 +1081,12 @@ function updateMagneticDeclination() {
 
 async function fetchElevation(lat: number, lon: number): Promise<void> {
     const requestId = ++elevationRequestId;
+    location.elevationAttribution = null;
     try {
-        const params = new URLSearchParams({ latitude: String(lat), longitude: String(lon) });
-        const response = await fetch(`https://api.open-meteo.com/v1/elevation?${params}`);
-        if (!response.ok) {
-            throw new Error(`Elevation API error: ${response.status}`);
-        }
-        const data = await response.json();
-        if (requestId === elevationRequestId && data.elevation && data.elevation.length > 0) {
-            location.elevation = data.elevation[0];
+        const data = await preflightApi.elevation(lat, lon);
+        if (requestId === elevationRequestId) {
+            location.elevation = Number.isFinite(data.elevation) ? data.elevation : null;
+            location.elevationAttribution = location.elevation === null ? null : (data.attribution ?? null);
         }
     } catch (e) {
         if (requestId === elevationRequestId) {
@@ -1237,83 +1166,41 @@ async function fetchNotams(lat: number, lon: number): Promise<void> {
     }
 }
 
-/** Raw OpenStreetMap elements, so distances are measured from each caller's own launch point. */
-type CachedObstacles = { elements: OverpassElement[]; fetchedAt: Date };
-
 /**
- * Lookups are keyed, and queried, at the launch point rounded to 4 decimals, so any point with the
- * same key is at most ~8 m from where the query was centred. The query reaches this much further,
- * so it covers the full radius around every such point.
- */
-const OBSTACLE_LOOKUP_MARGIN_M = 15;
-
-/** The Overpass request in flight, if any. */
-let pendingObstacleLookup: { key: string; promise: Promise<CachedObstacles> } | null = null;
-
-/**
- * Run at most one Overpass request at a time, as its usage policy asks. A lookup for the location
- * already being fetched joins that request; one for another location waits for it to finish, and
- * is dropped if a newer lookup started meanwhile.
- * @returns null when the lookup was superseded.
- */
-async function lookupObstacles(
-    keyLat: number,
-    keyLon: number,
-    key: string,
-    requestId: number,
-): Promise<CachedObstacles | null> {
-    while (pendingObstacleLookup) {
-        if (pendingObstacleLookup.key === key) {
-            return pendingObstacleLookup.promise;
-        }
-        await pendingObstacleLookup.promise.catch(() => undefined);
-        if (requestId !== obstacleRequestId) {
-            return null;
-        }
-    }
-    const pending = {
-        key,
-        promise: fetchObstacleElements(keyLat, keyLon, OBSTACLE_RADIUS_M + OBSTACLE_LOOKUP_MARGIN_M)
-            .then((elements) => {
-                const entry = { elements, fetchedAt: new Date() };
-                obstacleCache.set(key, entry);
-                return entry;
-            })
-            .finally(() => {
-                if (pendingObstacleLookup === pending) {
-                    pendingObstacleLookup = null;
-                }
-            }),
-    };
-    pendingObstacleLookup = pending;
-    return pending.promise;
-}
-
-/**
- * Fetch ground obstacles around a location from OpenStreetMap.
- * @param force  query again even when the location is cached, e.g. for a retry.
+ * Fetch ground obstacles around a location. Repeat lookups come from the HTTP cache.
+ * @param force  bypass the cache, e.g. for a retry.
  */
 async function fetchObstacles(lat: number, lon: number, force = false): Promise<void> {
     const requestId = ++obstacleRequestId;
-    const keyLat = Number(lat.toFixed(4));
-    const keyLon = Number(lon.toFixed(4));
-    const key = `${keyLat},${keyLon}`;
     obstacles.error = null;
-    const cached = force ? undefined : obstacleCache.get(key);
-    if (cached) {
-        obstacles.items = parseObstacles(cached.elements, lat, lon, OBSTACLE_RADIUS_M);
-        obstacles.lastFetched = cached.fetchedAt;
-        obstacles.loading = false;
-        return;
-    }
     obstacles.items = [];
     obstacles.lastFetched = null;
+    obstacles.dataDate = null;
+    obstacles.attribution = null;
+    obstacles.attributionUrl = null;
     obstacles.loading = true;
     try {
-        const result = await lookupObstacles(keyLat, keyLon, key, requestId);
-        if (result && requestId === obstacleRequestId) {
-            obstacles.items = parseObstacles(result.elements, lat, lon, OBSTACLE_RADIUS_M);
-            obstacles.lastFetched = result.fetchedAt;
+        const report = await preflightApi.obstacles(lat, lon, force);
+        if (!Array.isArray(report?.items)) {
+            throw new TypeError("Unexpected response from the preflight service");
+        }
+        if (requestId === obstacleRequestId) {
+            obstacles.items = report.items
+                .filter((item) => Number.isFinite(item?.distance) && isObstacleKind(item.kind))
+                .map((item) => ({
+                    id: item.id,
+                    kind: item.kind,
+                    name: item.name ?? null,
+                    distance: item.distance,
+                    height: item.height ?? null,
+                    voltage: item.voltage ?? null,
+                }))
+                .sort((a, b) => a.distance - b.distance);
+            obstacles.dataDate = typeof report.dataDate === "string" ? report.dataDate : null;
+            obstacles.attribution = report.attribution ?? null;
+            const url = report.attributionUrl;
+            obstacles.attributionUrl = typeof url === "string" && url.startsWith("https://") ? url : null;
+            obstacles.lastFetched = new Date();
         }
     } catch (err) {
         if (requestId === obstacleRequestId) {
@@ -1327,32 +1214,16 @@ async function fetchObstacles(lat: number, lon: number, force = false): Promise<
 }
 
 /**
- * Fetch the terrain around a location. A lookup already in flight for the same location is joined.
- * @param force  query again even when the location is cached, e.g. for a retry.
+ * Fetch the terrain around a location. Repeat lookups come from the HTTP cache.
+ * @param force  bypass the cache, e.g. for a retry.
  */
 async function fetchTerrainAround(lat: number, lon: number, force = false): Promise<void> {
     const requestId = ++terrainRequestId;
-    // Sampled around the rounded point, so the cached profile is the same whichever point asked first.
-    const keyLat = Number(lat.toFixed(4));
-    const keyLon = Number(lon.toFixed(4));
-    const key = `${keyLat},${keyLon}`;
     terrain.error = null;
-    const cached = force ? undefined : terrainCache.get(key);
-    if (cached) {
-        terrain.profile = cached;
-        terrain.loading = false;
-        return;
-    }
     terrain.profile = null;
     terrain.loading = true;
     try {
-        let pending = pendingTerrain.get(key);
-        if (!pending) {
-            pending = fetchTerrain(keyLat, keyLon).finally(() => pendingTerrain.delete(key));
-            pendingTerrain.set(key, pending);
-        }
-        const profile = await pending;
-        terrainCache.set(key, profile);
+        const profile = await fetchTerrain(lat, lon, force);
         if (requestId === terrainRequestId) {
             terrain.profile = profile;
         }
@@ -1417,6 +1288,7 @@ export function usePreflight() {
         isLoading,
         launchStatus,
         fetchWeather,
+        fetchElevation,
         fetchSolarActivity,
         fetchNotams,
         fetchObstacles,
@@ -1449,7 +1321,6 @@ export function usePreflight() {
         getDensityAltitudeStatus,
         getFogRisk,
         getWindDirectionLabel,
-        WMO_CODES,
         MAX_SAVED_LOCATIONS,
         MAX_LABEL_LENGTH,
     };

@@ -813,9 +813,15 @@ const zeroThrottleValue = computed(() =>
     ),
 );
 
+// Unsaved edits of any kind, the ESC sensor port pick included. The motor test refuses to start
+// (and stops) while any are pending, so it cannot run into or during a port-only save; the motor
+// tools (output reordering, ESC direction) stay disabled too, since they spin motors and the
+// reordering save reboots without writing a pending port pick.
+const hasUnsavedChanges = computed(() => configHasChanged.value || escSensorPortChanged.value);
+
 // Initialize motor testing with safety features
 const { motorsTestingEnabled, motorValues, masterValue, slidersDisabled, sendMotorCommand, stopAllMotors } =
-    useMotorTesting(configHasChanged, showWarningDialog, digitalProtocolConfigured, zeroThrottleValue);
+    useMotorTesting(hasUnsavedChanges, showWarningDialog, digitalProtocolConfigured, zeroThrottleValue);
 
 // Initialize configuration tracking
 const { setupConfigWatchers } = useMotorConfiguration(motorsState, motorsTestingEnabled, () => {
@@ -838,8 +844,8 @@ const { saveMotors, isSaving } = useMotorsSave({
 
 // Button states (central controller like original setContentButtons)
 const buttonStates = computed(() => ({
-    toolsDisabled: !appliedStateReady.value || configHasChanged.value || motorsTestingEnabled.value,
-    saveDisabled: !configHasChanged.value && !escSensorPortChanged.value,
+    toolsDisabled: !appliedStateReady.value || hasUnsavedChanges.value || motorsTestingEnabled.value,
+    saveDisabled: !hasUnsavedChanges.value,
     stopDisabled: !motorsTestingEnabled.value,
 }));
 

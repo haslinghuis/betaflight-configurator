@@ -36,7 +36,8 @@ import { bit_check } from "@/js/bit";
 import { MspBuffer } from "@/js/msp/mspBytes";
 
 export function useMotorTesting(
-    configHasChanged: Readonly<Ref<boolean>>,
+    /** Any unsaved edit on the tab; the motor test refuses to start, and stops, while true. */
+    hasUnsavedChanges: Readonly<Ref<boolean>>,
     showWarningDialog: (message: string) => void,
     digitalProtocolConfigured?: MaybeRef<boolean>,
     zeroThrottleValue?: MaybeRef<number>,
@@ -136,8 +137,8 @@ export function useMotorTesting(
      * Watch motor testing enable/disable
      */
     watch(motorsTestingEnabled, (enabled) => {
-        // CRITICAL SAFETY: Prevent testing if configuration has changed
-        if (enabled && configHasChanged.value) {
+        // CRITICAL SAFETY: Prevent testing while there are unsaved changes
+        if (enabled && hasUnsavedChanges.value) {
             const message = i18n.getMessage("motorsDialogSettingsChanged");
             showWarningDialog(message);
             // Force disable
@@ -155,7 +156,7 @@ export function useMotorTesting(
     /**
      * Watch for configuration changes and stop motor testing if active
      */
-    watch(configHasChanged, (changed) => {
+    watch(hasUnsavedChanges, (changed) => {
         if (changed && motorsTestingEnabled.value) {
             motorsTestingEnabled.value = false;
         }

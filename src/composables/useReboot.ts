@@ -67,13 +67,15 @@ export function useReboot() {
 
     /**
      * Persist the current configuration to EEPROM and then reboot the board,
-     * settling the connection state via the shared reboot flow.
+     * settling the connection state via the shared reboot flow. The persist goes through the
+     * error-aware saveToEeprom, so a timeout or MSP queue cancellation rejects (letting runSave
+     * clear isSaving) instead of leaving the promise pending, and the reboot starts only once
+     * the EEPROM write has been acknowledged.
      * @returns {Promise<void>} resolves once the reboot sequence has started
      */
-    function saveAndReboot(): Promise<void> {
-        return new Promise<void>((resolve) => {
-            mspHelper.writeConfiguration(false, () => cleanupAndReboot(resolve));
-        });
+    async function saveAndReboot(): Promise<void> {
+        await saveToEeprom();
+        await new Promise<void>((resolve) => cleanupAndReboot(resolve));
     }
 
     return {

@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { flushPromises } from "@vue/test-utils";
 import MSP from "../../../../src/js/msp";
 import MSPCodes from "../../../../src/js/msp/MSPCodes";
 import { mspHelper } from "../../../../src/js/msp/MSPHelper";
 import { useFlightControllerStore } from "../../../../src/stores/fc";
 import { useMotorOutputReordering } from "../../../../src/composables/motors/useMotorOutputReordering";
+import { MspCancelledError, MspTimeoutError } from "../../../../src/js/msp/mspErrors";
+import { gui_log } from "../../../../src/js/gui_log";
 
 const saveAndReboot = vi.fn();
 
-vi.mock("../../../../src/js/msp", () => ({ default: { send_message: vi.fn() } }));
+vi.mock("../../../../src/js/msp", () => ({ default: { send_message: vi.fn(), promise: vi.fn() } }));
+vi.mock("../../../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
+vi.mock("../../../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../../../src/js/msp/MSPHelper", () => ({ mspHelper: { crunch: vi.fn() } }));
 vi.mock("../../../../src/composables/useReboot", () => ({ useReboot: () => ({ saveAndReboot }) }));
 
@@ -39,34 +44,62 @@ describe("useMotorOutputReordering", () => {
     });
 
     describe("saveMotorOutputOrder", () => {
-        it("puts a copy of the order in the store before crunching the payload", () => {
+        beforeEach(() => {
+            vi.mocked(MSP.promise).mockResolvedValue(undefined as never);
+            saveAndReboot.mockResolvedValue(undefined);
+        });
+
+        it("puts a copy of the order in the store before crunching the payload", async () => {
             const order = [2, 0, 1, 3];
             vi.mocked(mspHelper.crunch).mockImplementation(() => {
                 expect(fcStore.motorOutputOrder).toEqual([2, 0, 1, 3]);
                 return [4, 2, 0, 1, 3];
             });
 
-            useMotorOutputReordering().saveMotorOutputOrder(order);
+            const done = useMotorOutputReordering().saveMotorOutputOrder(order);
             order[0] = 9;
+            await done;
 
             expect(mspHelper.crunch).toHaveBeenCalledExactlyOnceWith(MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING);
-            expect(MSP.send_message).toHaveBeenCalledExactlyOnceWith(
+            expect(MSP.promise).toHaveBeenCalledExactlyOnceWith(
                 MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING,
                 [4, 2, 0, 1, 3],
-                false,
-                expect.any(Function),
             );
             expect(fcStore.motorOutputOrder).toEqual([2, 0, 1, 3]);
         });
 
-        it("saves and reboots only once the FC acknowledges, with no arguments", () => {
-            useMotorOutputReordering().saveMotorOutputOrder([0, 1]);
+        it("saves and reboots only once the FC acknowledges, with no arguments", async () => {
+            let acknowledge!: () => void;
+            vi.mocked(MSP.promise).mockReturnValue(
+                new Promise((resolve) => (acknowledge = () => resolve(undefined as never))),
+            );
+
+            const done = useMotorOutputReordering().saveMotorOutputOrder([0, 1]);
+            await flushPromises();
             expect(saveAndReboot).not.toHaveBeenCalled();
 
-            const onReply = vi.mocked(MSP.send_message).mock.calls[0][3] as (...args: unknown[]) => void;
-            onReply("reply-data");
-
+            acknowledge();
+            expect(await done).toBe(true);
             expect(saveAndReboot).toHaveBeenCalledExactlyOnceWith();
+        });
+
+        it.each([
+            ["the reorder write times out", () => vi.mocked(MSP.promise).mockRejectedValueOnce(new MspTimeoutError())],
+            ["the persist fails", () => saveAndReboot.mockRejectedValueOnce(new MspTimeoutError())],
+        ])("settles and reports the failure when %s", async (_, fail) => {
+            fail();
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+            expect(await useMotorOutputReordering().saveMotorOutputOrder([0, 1])).toBe(false);
+            expect(gui_log).toHaveBeenCalledExactlyOnceWith("configurationSaveFailed");
+            consoleError.mockRestore();
+        });
+
+        it("settles quietly when the persist is cancelled", async () => {
+            saveAndReboot.mockRejectedValueOnce(new MspCancelledError());
+
+            expect(await useMotorOutputReordering().saveMotorOutputOrder([0, 1])).toBe(false);
+            expect(gui_log).not.toHaveBeenCalled();
         });
     });
 });

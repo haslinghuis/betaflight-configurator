@@ -24,6 +24,7 @@ import MSPCodes from "@/js/msp/MSPCodes";
 import { mspHelper } from "@/js/msp/MSPHelper";
 import { useFlightControllerStore } from "@/stores/fc";
 import { useReboot } from "@/composables/useReboot";
+import { useSaving } from "@/composables/useSaving";
 
 /**
  * MSP traffic for the motor output reordering dialog: spinning one motor at a time while the
@@ -32,6 +33,7 @@ import { useReboot } from "@/composables/useReboot";
 export function useMotorOutputReordering() {
     const fcStore = useFlightControllerStore();
     const { saveAndReboot } = useReboot();
+    const { runSave } = useSaving();
 
     /**
      * Send MSP_SET_MOTOR with `motorIndex` at `spinValue` and every other motor at `stopValue`.
@@ -50,17 +52,19 @@ export function useMotorOutputReordering() {
 
     /**
      * Put the new order in the store, send it, and save + reboot once the FC acknowledges.
-     * Returns straight after the send: the caller does not wait for the reply.
+     * The dialog closes straight away without awaiting; runSave reports a failed write or
+     * persist and swallows a cancellation, so nothing is left pending or unhandled.
      */
     const saveMotorOutputOrder = (order: readonly number[]) => {
         fcStore.motorOutputOrder = Array.from(order);
 
-        MSP.send_message(
-            MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING,
-            mspHelper.crunch(MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING),
-            false,
-            () => saveAndReboot(),
-        );
+        return runSave(async () => {
+            await MSP.promise(
+                MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING,
+                mspHelper.crunch(MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING),
+            );
+            await saveAndReboot();
+        });
     };
 
     return { spinOnlyMotor, saveMotorOutputOrder };

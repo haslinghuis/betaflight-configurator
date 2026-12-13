@@ -65,16 +65,22 @@ vi.mock("@/composables/useDialog", () => ({
     useDialog: () => ({ open: dialogOpen, close: vi.fn() }),
 }));
 
+// The unsaved-changes signal the tab hands the motor test, which refuses to start while it is true.
+const motorTestingInput = vi.hoisted(() => ({ hasUnsavedChanges: null as { value: boolean } | null }));
+
 vi.mock("@/composables/motors/useMotorTesting", () => ({
-    useMotorTesting: () => ({
-        motorsTestingEnabled,
-        motorValues: ref(new Array(8).fill(1000)),
-        masterValue: ref(1000),
-        isArmed: ref(false),
-        slidersDisabled: ref(false),
-        sendMotorCommand,
-        stopAllMotors,
-    }),
+    useMotorTesting: (hasUnsavedChanges: { value: boolean }) => {
+        motorTestingInput.hasUnsavedChanges = hasUnsavedChanges;
+        return {
+            motorsTestingEnabled,
+            motorValues: ref(new Array(8).fill(1000)),
+            masterValue: ref(1000),
+            isArmed: ref(false),
+            slidersDisabled: ref(false),
+            sendMotorCommand,
+            stopAllMotors,
+        };
+    },
 }));
 
 vi.mock("@/composables/motors/useMotorConfiguration", () => ({
@@ -423,6 +429,36 @@ describe("MotorsTab 3D motor-stop-value wiring", () => {
         expect(port.confirmPortConflicts).toHaveBeenCalledOnce();
         expect(port.write).toHaveBeenCalledOnce();
         expect(saveAndReboot).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ["nothing is edited", false, false, false],
+        ["the motor configuration is edited", true, false, true],
+        ["only the ESC sensor port is changed", false, true, true],
+    ])("blocks the motor test on unsaved changes when %s", async (_, configChanged, portChanged, blocked) => {
+        configHasChanged.value = configChanged;
+        port.changed.value = portChanged;
+
+        await mountReady({ enable3d: false, neutral: 1500 });
+
+        // A port-only save leaves configHasChanged false; the port change alone must still keep
+        // the motor test off, so it can neither start nor be running during that save.
+        expect(motorTestingInput.hasUnsavedChanges?.value).toBe(blocked);
+    });
+
+    it.each([
+        ["nothing is edited", false, false, false],
+        ["the motor configuration is edited", true, false, true],
+        ["only the ESC sensor port is changed", false, true, true],
+    ])("disables the motor tools on unsaved changes when %s", async (_, configChanged, portChanged, disabled) => {
+        configHasChanged.value = configChanged;
+        port.changed.value = portChanged;
+
+        const container = await mountReady({ enable3d: false, neutral: 1500 });
+
+        // Both tools spin motors, and the reordering save reboots without writing a pending port pick.
+        expect(findButton(container, "motorOutputReorderDialogOpen").disabled).toBe(disabled);
+        expect(findButton(container, "escDshotDirectionDialog-Open").disabled).toBe(disabled);
     });
 
     it("adopts the saved configuration as the applied one, so the next save stops under it", async () => {

@@ -36,7 +36,8 @@ import {
     ALIGNMENT_MATRICES,
     type Mat3,
 } from "../../src/js/utils/magAlignment";
-import { boardMatrixOf, characterizeTumble, type TumbleSample } from "../../src/js/utils/magCharacterizationCompute";
+import { boardMatrixOf } from "../../src/js/utils/boardAlignment";
+import { characterizeTumble, type TumbleSample } from "../../src/js/utils/magCharacterizationCompute";
 
 function mulberry32(seed: number): () => number {
     let s = seed >>> 0;

@@ -268,6 +268,7 @@ export function createInitialState(): FcState {
             pitch: 0,
             yaw: 0,
         },
+        alignmentNeedsReboot: false,
         ledStrip: [],
         ledStripAdvanced: null,
         ledStripProfile: null,

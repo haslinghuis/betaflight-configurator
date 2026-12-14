@@ -34,6 +34,10 @@ import { fitEllipsoid, type EllipsoidFit } from "./ellipsoidFit";
 import { check3DCoverage, fitSphere } from "./sphereFit";
 import { solveTiltAlignment, type TiltAlignmentResult } from "./magTiltAlign";
 
+// The firmware applies the board alignment AFTER the mag alignment, so the reading
+// MSP_RAW_IMU streams is B · R_mag · s − magZero, with B = boardMatrixOf(board_align_*)
+// (boardAlignment.ts).
+
 /** ZYX Euler angles in degrees. */
 export interface EulerAngles {
     roll: number;
@@ -124,17 +128,6 @@ export function currentMatrixOf(currentAlignment: number, customAngles: EulerAng
     }
     const al = currentAlignment >= 1 && currentAlignment <= 8 ? currentAlignment : 1;
     return ALIGNMENT_MATRICES[al];
-}
-
-/**
- * The 3x3 matrix the firmware applies for the board alignment (board_align_roll/pitch/yaw,
- * degrees). alignBoard() applies buildRotationMatrix(angles) transposed, which is
- * Rz(-yaw)·Ry(-pitch)·Rx(-roll) — every angle negated, unlike CUSTOM mag angles, which the
- * firmware negates first (compass.c). The firmware applies it AFTER the mag alignment, so the
- * reading MSP_RAW_IMU streams is B · R_mag · s − magZero.
- */
-export function boardMatrixOf(boardAlignment: EulerAngles | null | undefined): Mat3 {
-    return eulerToMatrix(-(boardAlignment?.roll || 0), -(boardAlignment?.pitch || 0), -(boardAlignment?.yaw || 0));
 }
 
 /**

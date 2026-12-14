@@ -119,6 +119,18 @@ function cross(a: number[], b: number[]): Vec3 {
 // --- Public utilities ---
 
 /**
+ * The 3x3 matrix the firmware applies for the board alignment (board_align_roll/pitch/yaw,
+ * degrees), mapping the sensor-aligned frame to the body frame. alignBoard() applies
+ * buildRotationMatrix(angles) transposed, which is Rz(-yaw)·Ry(-pitch)·Rx(-roll): every
+ * angle negated, unlike CUSTOM mag angles, which the firmware negates first (compass.c).
+ * The firmware builds it once at boot (initBoardAlignment), so a changed board alignment
+ * takes effect only after a reboot.
+ */
+export function boardMatrixOf(boardAlignment: EulerAngles | null | undefined): Mat3 {
+    return eulerToMatrix(-(boardAlignment?.roll || 0), -(boardAlignment?.pitch || 0), -(boardAlignment?.yaw || 0));
+}
+
+/**
  * Decode a rotation matrix into roll/pitch/yaw (degrees) using Betaflight's
  * ZYX (yaw, pitch, roll) Tait-Bryan convention — inverse of `eulerToMatrix`.
  */

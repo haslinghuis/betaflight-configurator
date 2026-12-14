@@ -5,6 +5,7 @@
             <UInputNumber
                 :model-value="props[axis]"
                 :step="step"
+                :disabled="disabled"
                 :min="-180"
                 :max="360"
                 :aria-label="$t(`${labelPrefix}${SUFFIXES[axis]}`)"
@@ -29,6 +30,7 @@ const props = defineProps({
     yaw: { type: Number, default: 0 },
     labelPrefix: { type: String, required: true },
     step: { type: Number, default: 0.1 },
+    disabled: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["update:roll", "update:pitch", "update:yaw"]);

@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { ref } from "vue";
 import UButton from "@nuxt/ui/components/Button.vue";
 import SensorsTab from "../../src/components/tabs/SensorsTab.vue";
+import AlignmentAngles from "../../src/components/elements/AlignmentAngles.vue";
 import * as timers from "../../src/js/timers";
 import { useFlightControllerStore } from "../../src/stores/fc";
 import { ipCoordinates } from "../../src/js/utils/ipGeolocation";
@@ -25,6 +26,8 @@ const gates = vi.hoisted(() => [] as { value: unknown }[][]);
 const writeFeaturePort = vi.hoisted(() => vi.fn());
 const saveToEeprom = vi.hoisted(() => vi.fn());
 const reboot = vi.hoisted(() => vi.fn());
+const cliSend = vi.hoisted(() => vi.fn());
+const confirmPortConflicts = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/js/timers", () => ({
     addInterval: vi.fn(),
@@ -75,6 +78,14 @@ vi.mock("../../src/composables/useDronecanDevice", () => ({
     }),
 }));
 vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom, reboot }) }));
+vi.mock("../../src/composables/useMspCliSession", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/composables/useMspCliSession")>()),
+    send: cliSend,
+    isMspCliSupported: () => true,
+}));
+vi.mock("../../src/composables/ports/usePortConflicts", () => ({
+    usePortConflicts: () => ({ confirmPortConflicts, collectConflicts: () => [] }),
+}));
 vi.mock("../../src/js/tab_adapters", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/tab_adapters")>()),
     tabSwitchCleanup: (callback: () => void) => callback(),
@@ -131,6 +142,7 @@ describe("SensorsTab MSP wiring", () => {
         data.loadGpsData.mockResolvedValue(undefined);
         saveToEeprom.mockResolvedValue(undefined);
         writeFeaturePort.mockResolvedValue(undefined);
+        confirmPortConflicts.mockResolvedValue(true);
 
         const fcStore = useFlightControllerStore();
         fcStore.config.apiVersion = "1.48.0";
@@ -245,6 +257,31 @@ describe("SensorsTab MSP wiring", () => {
         expect(saveToEeprom).toHaveBeenCalledOnce();
         expect(reboot).toHaveBeenCalledOnce();
     });
+
+    it("restores the store and the FC's settings when the save fails", async () => {
+        const fcStore = useFlightControllerStore();
+        const wrapper = mountTab();
+        await flushPromises();
+        const sentYaw: number[] = [];
+        data.sendSensorsConfig.mockImplementation(async () => {
+            sentYaw.push(fcStore.boardAlignment.yaw);
+        });
+        const boardAngles = wrapper
+            .findAllComponents(AlignmentAngles)
+            .find((c) => c.props("labelPrefix") === "configurationBoardAlignment");
+        boardAngles!.vm.$emit("update:yaw", 90);
+        writeFeaturePort.mockRejectedValue(new Error("port refused"));
+
+        clickButton(wrapper, "saveAndReboot");
+        await flushPromises();
+
+        // the edit went out, then the booted value went back
+        expect(sentYaw).toEqual([90, 0]);
+        expect(saveToEeprom).not.toHaveBeenCalled();
+        expect(reboot).not.toHaveBeenCalled();
+        expect(fcStore.boardAlignment).toMatchObject({ roll: 0, pitch: 0, yaw: 0 });
+        expect(fcStore.alignmentNeedsReboot).toBe(false);
+    });
 });
 
 describe("SensorsTab legacy magnetometer calibration", () => {
@@ -346,5 +383,235 @@ describe("SensorsTab legacy magnetometer calibration", () => {
         const alert = statusRegion(wrapper).find('[role="alert"]');
         expect(alert.exists()).toBe(true);
         expect(alert.text()).toContain("magCalibrationNotSent");
+    });
+});
+
+describe("SensorsTab full mag calibration Apply", () => {
+    // What acceptFullCal() leaves behind: a CW180FLIP proposal solved under board yaw 90.
+    const RESULT = {
+        ok: true,
+        preset: 7,
+        label: "CW 180° flip",
+        euler_zyx_deg: { roll: 180, pitch: 0, yaw: 0 },
+        offsets: { x: 10, y: -20, z: 30 },
+        ellipsoid: null,
+        quality: { cost: 0, meanResidualDeg: 1, sampleCount: 400, frobNorm: 0 },
+        capturedUnder: { alignment: 1, customAngles: null, boardAlignment: { roll: 0, pitch: 0, yaw: 90 } },
+    };
+
+    interface ApplyVm {
+        fullCalResult: typeof RESULT | null;
+        applyFullCal: () => Promise<void>;
+    }
+
+    let order: string[];
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        gates.length = 0;
+        setActivePinia(createPinia());
+        localStorage.clear();
+        order = [];
+        data.loadSensorsConfig.mockResolvedValue(undefined);
+        data.loadGpsData.mockResolvedValue(undefined);
+        data.sendSensorsConfig.mockImplementation(async () => {
+            order.push("send");
+        });
+        writeFeaturePort.mockResolvedValue(undefined);
+        cliSend.mockImplementation(async (command: string) => {
+            if (command.startsWith("set ")) {
+                order.push(command);
+                return [];
+            }
+            return ["mag_calibration = 1,2,3"]; // the offsets on the FC when the tab loads
+        });
+        saveToEeprom.mockImplementation(async () => {
+            order.push("eeprom");
+        });
+        confirmPortConflicts.mockResolvedValue(true);
+
+        const fcStore = useFlightControllerStore();
+        fcStore.config.apiVersion = "1.47.0";
+        fcStore.config.activeSensors = 0b111; // acc + baro + mag
+        fcStore.boardAlignment.yaw = 90;
+        fcStore.sensorAlignment.align_mag = 1;
+    });
+
+    async function mountWithResult() {
+        const wrapper = mountTab();
+        await flushPromises();
+        const vm = wrapper.vm as unknown as ApplyVm;
+        vm.fullCalResult = structuredClone(RESULT);
+        return { wrapper, vm };
+    }
+
+    it("writes the offsets inside the save, after the config and before the persist", async () => {
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        expect(order).toEqual(["send", "set mag_calibration = 10,-20,30", "eeprom"]);
+        expect(useFlightControllerStore().sensorAlignment.align_mag).toBe(7);
+        expect(reboot).toHaveBeenCalledOnce();
+        expect(gui_log).toHaveBeenCalledWith("magCalibrationFullApplied");
+    });
+
+    it("writes nothing when the port-conflict prompt is cancelled, and restores the mag alignment form", async () => {
+        confirmPortConflicts.mockResolvedValue(false);
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        expect(order).toEqual([]);
+        expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullApplied");
+        // The proposed alignment is not left behind for a later Save to persist without offsets.
+        expect((vm as unknown as { sensorAlignment: { align_mag: number } }).sensorAlignment.align_mag).toBe(1);
+    });
+
+    it("fails the save without persisting when the offset write fails", async () => {
+        const { vm } = await mountWithResult();
+        cliSend.mockImplementation(async (command: string) => {
+            order.push(command);
+            throw new Error("cli timeout");
+        });
+        await vm.applyFullCal();
+        await flushPromises();
+
+        // the write may still have reached the FC, so the old offsets are written back too
+        expect(order).toEqual(["send", "set mag_calibration = 10,-20,30", "send", "set mag_calibration = 1,2,3"]);
+        expect(saveToEeprom).not.toHaveBeenCalled();
+        expect(reboot).not.toHaveBeenCalled();
+        const fcStore = useFlightControllerStore();
+        expect(fcStore.sensorAlignment.align_mag).toBe(1);
+        expect(fcStore.boardAlignment.yaw).toBe(90);
+        const logs = vi.mocked(gui_log).mock.calls.map(([message]) => message);
+        expect(logs.filter((message) => message === "magCalibrationSaveError")).toHaveLength(1);
+        expect(logs).not.toContain("magCalibrationFullApplied");
+        // the CLI is down, so the old offsets could not go back either
+        expect(logs).toContain("magCalibrationFullNotUndone");
+    });
+
+    it("puts the FC's RAM back when the persist fails after writing the offsets", async () => {
+        saveToEeprom.mockRejectedValue(new Error("eeprom timeout"));
+        const fcStore = useFlightControllerStore();
+        const sentAlignMag: number[] = [];
+        data.sendSensorsConfig.mockImplementation(async () => {
+            order.push("send");
+            sentAlignMag.push(fcStore.sensorAlignment.align_mag);
+        });
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        // the proposed config and offsets went out, then the saved config and offsets went back
+        expect(order).toEqual(["send", "set mag_calibration = 10,-20,30", "send", "set mag_calibration = 1,2,3"]);
+        expect(sentAlignMag).toEqual([7, 1]);
+        expect(reboot).not.toHaveBeenCalled();
+        expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
+    });
+
+    it("re-sends the saved config when the save fails before the offsets are written", async () => {
+        writeFeaturePort.mockRejectedValue(new Error("port refused"));
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        expect(order).toEqual(["send", "send"]);
+        expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
+    });
+
+    it("blocks calibration and the wizard until a reboot when the settings cannot be put back", async () => {
+        saveToEeprom.mockRejectedValue(new Error("eeprom timeout"));
+        const { vm } = await mountWithResult();
+        data.sendSensorsConfig
+            .mockImplementationOnce(async () => {
+                order.push("send");
+            })
+            .mockRejectedValueOnce(new Error("link lost"));
+        await vm.applyFullCal();
+        await flushPromises();
+
+        const fcStore = useFlightControllerStore();
+        expect(fcStore.alignmentNeedsReboot).toBe(true);
+        expect(gui_log).toHaveBeenCalledWith("sensorsAlignmentNeedsReboot");
+
+        vi.mocked(gui_log).mockClear();
+        const blocked = vm as unknown as { startFullCal: () => Promise<void>; openBoardAlignmentWizard: () => void };
+        await blocked.startFullCal();
+        blocked.openBoardAlignmentWizard();
+        expect(vi.mocked(gui_log).mock.calls).toEqual([
+            ["sensorsAlignmentNeedsReboot"],
+            ["sensorsAlignmentNeedsReboot"],
+        ]);
+
+        // a reconnect, which follows every reboot, clears it
+        fcStore.resetState();
+        expect(fcStore.alignmentNeedsReboot).toBe(false);
+    });
+
+    it("does not start a save while a failed one is being taken back", async () => {
+        saveToEeprom.mockRejectedValue(new Error("eeprom timeout"));
+        const { wrapper, vm } = await mountWithResult();
+        let resend!: () => void;
+        data.sendSensorsConfig
+            .mockImplementationOnce(async () => {
+                order.push("send");
+            })
+            .mockImplementationOnce(
+                () =>
+                    new Promise<void>((resolve) => {
+                        order.push("resend");
+                        resend = resolve;
+                    }),
+            );
+        const applying = vm.applyFullCal();
+        await flushPromises();
+        expect(order).toContain("resend");
+
+        // e.g. "Save changes" in the unsaved-changes prompt
+        clickButton(wrapper, "saveAndReboot");
+        await flushPromises();
+        expect(data.sendSensorsConfig).toHaveBeenCalledTimes(2);
+
+        resend();
+        await applying;
+    });
+
+    it("locks the board alignment while Apply runs", async () => {
+        let persist!: () => void;
+        saveToEeprom.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    persist = resolve;
+                }),
+        );
+        const { wrapper, vm } = await mountWithResult();
+        const boardAngles = () =>
+            wrapper
+                .findAllComponents(AlignmentAngles)
+                .find((c) => c.props("labelPrefix") === "configurationBoardAlignment")!;
+        expect(boardAngles().props("disabled")).toBe(false);
+
+        const applying = vm.applyFullCal();
+        await flushPromises();
+        expect(boardAngles().props("disabled")).toBe(true);
+
+        persist();
+        await applying;
+        await flushPromises();
+        expect(boardAngles().props("disabled")).toBe(false);
+    });
+
+    it("refuses when the board alignment differs from the one the result was solved under", async () => {
+        const { wrapper, vm } = await mountWithResult();
+        const boardAngles = wrapper
+            .findAllComponents(AlignmentAngles)
+            .find((c) => c.props("labelPrefix") === "configurationBoardAlignment");
+        boardAngles!.vm.$emit("update:yaw", 0);
+        await vm.applyFullCal();
+        await flushPromises();
+
+        expect(order).toEqual([]);
+        expect(gui_log).toHaveBeenCalledWith('magCalibrationFullBoardAlignmentChanged:{"roll":0,"pitch":0,"yaw":90}');
     });
 });

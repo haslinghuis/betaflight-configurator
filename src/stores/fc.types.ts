@@ -802,6 +802,13 @@ export interface FcState {
     bfConfig: BfConfig;
     blackbox: BlackboxConfig;
     boardAlignment: BoardAlignmentConfig;
+    /**
+     * A failed save may have left board or sensor alignment settings on the FC that it has not
+     * booted with, and they could not be put back. The configurator then cannot tell which
+     * alignment the readings are under. Cleared with the rest of the state on reconnect, which
+     * follows every reboot.
+     */
+    alignmentNeedsReboot: boolean;
     config: FcConfig;
     copyProfile: CopyProfile;
     currentMeters: CurrentMeter[];

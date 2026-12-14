@@ -162,11 +162,12 @@
                             v-model:yaw="boardAlignment.yaw"
                             label-prefix="configurationBoardAlignment"
                             :step="1"
+                            :disabled="fcWriteBusy"
                         />
                         <UButton
                             v-if="isApi146"
                             :label="$t('boardAlignmentWizard-Launch')"
-                            :disabled="!hasAccSensor || accNeedsCalibration || !mixerMotorConfigReady"
+                            :disabled="!hasAccSensor || accNeedsCalibration || !mixerMotorConfigReady || fcWriteBusy"
                             size="xs"
                             class="w-fit"
                             @click="openBoardAlignmentWizard"
@@ -797,7 +798,12 @@
             </UiBox>
 
             <div class="content_toolbar toolbar_fixed_bottom">
-                <UButton :label="$t('saveAndReboot')" :disabled="!canSave" :loading="isSaving" @click="saveConfig" />
+                <UButton
+                    :label="$t('saveAndReboot')"
+                    :disabled="!canSave || isSavingCal || isRestoringFc"
+                    :loading="isSaving"
+                    @click="saveConfig"
+                />
             </div>
 
             <!-- MANUAL LOCATION FALLBACK DIALOG -->
@@ -880,8 +886,8 @@ import {
 import { isMspCliSupported } from "../../composables/useMspCliSession";
 import { degToRad } from "../../js/utils/common";
 import { useDialog } from "@/composables/useDialog";
+import { boardMatrixOf } from "../../js/utils/boardAlignment";
 import {
-    boardMatrixOf,
     characterizeTumble,
     currentMatrixOf,
     isFirmwareCustomMagAlignCapable,
@@ -940,6 +946,8 @@ const { confirmPortConflicts } = usePortConflicts(
 );
 
 const { isSaving, runSave } = useSaving();
+// Taking a failed save back: further FC writes and saves wait for it.
+const isRestoringFc = ref(false);
 const isMounted = useIsMounted();
 
 // --- Constants ---
@@ -1107,6 +1115,10 @@ const boardAlignment = reactive({
 const dialog = useDialog();
 
 function openBoardAlignmentWizard() {
+    if (fcStore.alignmentNeedsReboot) {
+        gui_log(i18n.getMessage("sensorsAlignmentNeedsReboot"));
+        return;
+    }
     dialog.open(
         "BoardAlignmentWizardDialog",
         {
@@ -1560,8 +1572,8 @@ async function autoSetDeclination() {
 
 const cal = reactive(useMagCalibration());
 const calIsFull = ref(false);
-// The FC configuration the solve un-applied, kept with the result: fcStore can change
-// before Apply/export (saveConfig() writes it before persisting, and keeps it on failure).
+// The FC configuration the solve un-applied, kept with the result: the store changes once a
+// save starts, so Apply and export must not re-read it.
 interface FullCalCapture {
     alignment: number;
     customAngles: { roll: number; pitch: number; yaw: number } | null;
@@ -1719,6 +1731,11 @@ async function startFullCal() {
     if (!calGuidedAvailable.value) {
         return;
     }
+    // The solve needs the board alignment the readings are under.
+    if (fcStore.alignmentNeedsReboot) {
+        gui_log(i18n.getMessage("sensorsAlignmentNeedsReboot"));
+        return;
+    }
     lastCalStarter = startFullCal;
     calIsFull.value = true;
     fullCalResult.value = null;
@@ -1804,6 +1821,8 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
 }
 
 const isSavingCal = ref(false);
+// Anything writing to the FC: the board alignment must not change under it.
+const fcWriteBusy = computed(() => isSaving.value || isSavingCal.value || isRestoringFc.value);
 
 async function saveCalValues({ x, y, z }: Vec3) {
     isSavingCal.value = true;
@@ -1868,7 +1887,7 @@ function copyFullCalCli() {
 
 async function applyFullCal() {
     const r = fullCalResult.value;
-    // A save already in flight would refuse saveConfig() below after the offsets were written.
+    // A save already in flight would refuse the save below.
     if (!r || isSaving.value) {
         return;
     }
@@ -1881,18 +1900,32 @@ async function applyFullCal() {
         );
         return;
     }
-    // saveConfig() below also persists the board-alignment form. Any other value than the one
-    // the solve used would pair this result with a different B.
+    // The save below also persists the board-alignment form. Any other value than the one the
+    // solve used would pair this result with a different B. The inputs are locked from here on.
     const solvedBoard = r.capturedUnder.boardAlignment;
     if (
         boardAlignment.roll !== solvedBoard.roll ||
         boardAlignment.pitch !== solvedBoard.pitch ||
         boardAlignment.yaw !== solvedBoard.yaw
     ) {
-        gui_log(i18n.getMessage("magCalibrationFullBoardAlignmentUnsaved"));
+        gui_log(i18n.getMessage("magCalibrationFullBoardAlignmentChanged", { ...solvedBoard }));
         return;
     }
     isSavingCal.value = true;
+    // Put back if the save does not go through, so no later save — from this tab or another, which
+    // persists the FC's RAM — can store the proposed alignment without its offsets or the other
+    // way round.
+    const offsetsBefore = cal.firmwareOffsets ? { ...cal.firmwareOffsets } : null;
+    let offsetsWritten = false;
+    let outcome: Awaited<ReturnType<typeof persistConfig>> = "not-started";
+    const formBefore = {
+        align_mag: sensorAlignment.align_mag,
+        mag_align_roll: sensorAlignment.mag_align_roll,
+        mag_align_pitch: sensorAlignment.mag_align_pitch,
+        mag_align_yaw: sensorAlignment.mag_align_yaw,
+        magDeclination: magDeclination.value,
+    };
+    let saved = false;
     try {
         // Reflect the proposed alignment into the form. This makes it visible in the
         // alignment dropdown and persists it through the standard sensor-config save
@@ -1908,25 +1941,61 @@ async function applyFullCal() {
             magDeclination.value = roundOneDp(geoRef.declination);
         }
 
-        // Write the new hard-iron offsets via the same path the offset editor uses.
-        const offsetResult = await cal.writeCalValues(r.offsets.x, r.offsets.y, r.offsets.z);
-        if (!offsetResult?.ok) {
-            gui_log(i18n.getMessage("magCalibrationSaveError"));
+        // Persist alignment + declination + offsets to EEPROM and reboot (standard save flow).
+        // The offsets go in via the offset editor's path, inside the save: after the port
+        // confirmation, and before the persist, so a cancel writes nothing.
+        outcome = await persistConfig({
+            beforePersist: async () => {
+                // Counted as written once tried: a timed-out write may still have reached the FC.
+                offsetsWritten = true;
+                const offsetResult = await cal.writeCalValues(r.offsets.x, r.offsets.y, r.offsets.z);
+                if (!offsetResult?.ok) {
+                    throw withSaveFailureMessage(
+                        offsetResult?.error ?? new Error("mag_calibration write failed"),
+                        i18n.getMessage("magCalibrationSaveError"),
+                    );
+                }
+            },
+        });
+        saved = outcome === "saved";
+        // Not saved: failed (runSave logs it) or never started; either way it was not applied.
+        if (!saved) {
             return;
         }
         magNeedsCalibration.value = false;
-
-        // Persist alignment + declination to EEPROM and reboot (standard save flow).
-        // false: failed (runSave logs it) or cancelled; either way it was not applied.
-        if (!(await saveConfig())) {
-            return;
-        }
         gui_log(i18n.getMessage("magCalibrationFullApplied"));
     } catch (e) {
         gui_log(i18n.getMessage("magCalibrationSaveError"));
         console.error(e);
     } finally {
+        if (!saved) {
+            const { magDeclination: declination, ...alignment } = formBefore;
+            Object.assign(sensorAlignment, alignment);
+            magDeclination.value = declination;
+            // persistConfig() already put the sent config back; the offsets are this flow's own.
+            if (outcome === "failed" && offsetsWritten && !(await restoreOffsets(offsetsBefore))) {
+                gui_log(i18n.getMessage("magCalibrationFullNotUndone"));
+            }
+        }
         isSavingCal.value = false;
+    }
+}
+
+/**
+ * Write the offsets the FC had before a failed Apply back, so no later save (which persists the
+ * FC's RAM) stores the new offsets with the old alignment.
+ * @param offsets the previous offsets; null when they were never read
+ * @returns true when they are back
+ */
+async function restoreOffsets(offsets: Vec3 | null): Promise<boolean> {
+    if (!offsets) {
+        return false;
+    }
+    isRestoringFc.value = true;
+    try {
+        return !!(await cal.writeCalValues(offsets.x, offsets.y, offsets.z))?.ok;
+    } finally {
+        isRestoringFc.value = false;
     }
 }
 
@@ -2443,14 +2512,46 @@ const loadConfig = async () => {
 
 // --- Save ---
 
-const saveConfig = async () => {
+/**
+ * Write the form into the store, send it, persist and reboot.
+ * @param beforePersist extra FC writes that must land in the same EEPROM save; throwing fails it
+ */
+const persistConfig = async ({ beforePersist }: { beforePersist?: () => Promise<void> } = {}): Promise<
+    "saved" | "not-started" | "failed"
+> => {
+    // runSave refuses a second save; checked first so the snapshot below is not taken mid-save.
+    // Nor while a failed save is being taken back: this save would persist its half-way state.
+    if (isSaving.value || isRestoringFc.value) {
+        return "not-started";
+    }
+
     // Warn before a pick that would take a port from another feature; a cancel here leaves the
     // save untouched, before anything has been written to the FC, and counts as not saved.
     if (!(await confirmPortConflicts())) {
-        return false;
+        return "not-started";
     }
 
-    return runSave(async () => {
+    // The form is written into the store before the send. When the save fails, put back the
+    // settings the FC applies only at boot (board and sensor alignment, sensor
+    // hardware) or on config activation (declination): it did not reboot, so it still runs the
+    // old ones, and the mag calibration solves under the store's board alignment. Accelerometer
+    // trims are left as sent: MSP_SET_ACC_TRIM takes effect at once. This holds for this visit
+    // to the tab; on reload the store reads the FC's stored settings, which a partly sent save
+    // may already have changed.
+    const storeBefore = {
+        sensorConfig: { ...fcStore.sensorConfig },
+        boardAlignment: { ...fcStore.boardAlignment },
+        sensorAlignment: { ...fcStore.sensorAlignment },
+        magDeclination: fcStore.compassConfig.mag_declination,
+    };
+    const restoreStore = () => {
+        Object.assign(fcStore.sensorConfig, storeBefore.sensorConfig);
+        Object.assign(fcStore.boardAlignment, storeBefore.boardAlignment);
+        Object.assign(fcStore.sensorAlignment, storeBefore.sensorAlignment);
+        fcStore.compassConfig.mag_declination = storeBefore.magDeclination;
+    };
+
+    const saved = await runSave(async () => {
         const savedSnapshot = takeSnapshot();
 
         // Push sensor hardware to store
@@ -2521,6 +2622,8 @@ const saveConfig = async () => {
             throw withSaveFailureMessage(error, i18n.getMessage("dronecanSaveFailed"));
         }
 
+        await beforePersist?.();
+
         gui_log(i18n.getMessage("sensorConfigSaved"));
 
         // Error-aware persist: a timeout rejects here instead of leaving the save pending.
@@ -2531,7 +2634,32 @@ const saveConfig = async () => {
 
         markClean(savedSnapshot);
     });
+    if (!saved) {
+        restoreStore();
+        await resendRestoredConfig();
+    }
+    return saved ? "saved" : "failed";
 };
+
+/**
+ * After a failed save the FC holds whatever part of the form was sent. Send the restored store, so
+ * its configured settings are the ones it booted with again and a later save from any tab, which
+ * persists the FC's RAM, cannot store them. When that fails too, the alignment the FC runs is
+ * unknown until it reboots.
+ */
+async function resendRestoredConfig() {
+    isRestoringFc.value = true;
+    try {
+        await sendSensorsConfig();
+    } catch (e) {
+        console.error(e);
+        fcStore.alignmentNeedsReboot = true;
+        gui_log(i18n.getMessage("sensorsAlignmentNeedsReboot"));
+    } finally {
+        isRestoringFc.value = false;
+    }
+}
+const saveConfig = async () => (await persistConfig()) === "saved";
 registerTabSave(() => saveConfig());
 
 // --- Lifecycle ---

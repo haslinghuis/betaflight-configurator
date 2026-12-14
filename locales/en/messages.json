@@ -7611,8 +7611,14 @@
     "magCalibrationFullCustomUnsupported": {
         "message": "Firmware {{version}} is too old for CUSTOM mag alignment (needs {{min}}+). Update firmware, then apply."
     },
-    "magCalibrationFullBoardAlignmentUnsaved": {
-        "message": "Board alignment differs from the one this calibration was captured with. Applying it now would save a mismatched setup. Revert the board alignment, or save it and run the calibration again."
+    "magCalibrationFullBoardAlignmentChanged": {
+        "message": "Board alignment differs from the one this calibration was captured with ({{roll}}° / {{pitch}}° / {{yaw}}°). Applying it now would save a mismatched setup. Set the board alignment back to those values, or save it and run the calibration again."
+    },
+    "sensorsAlignmentNeedsReboot": {
+        "message": "A failed save may have left alignment settings on the flight controller that it is not running yet. Reboot the flight controller before calibrating the magnetometer or running the board alignment wizard, and before saving any other settings."
+    },
+    "magCalibrationFullNotUndone": {
+        "message": "Part of the new calibration could not be taken back and stays active on the flight controller until it reboots. Reboot it before saving any other settings."
     },
     "magCalibrationFullApplied": {
         "message": "Calibration applied and saved"

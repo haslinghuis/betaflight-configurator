@@ -807,7 +807,7 @@ export interface FcState {
      * booted with, and they could not be put back. The store still holds the booted values, but
      * a later read of the FC's settings (the tab loading again) would not. Cleared with the rest
      * of the state on reconnect. A reconnect without a reboot clears it too: the FC does not
-     * report that these settings wait for a reboot.
+     * report that these settings wait for a reboot, before betaflight#16215 (configStateFlag).
      */
     alignmentNeedsReboot: boolean;
     config: FcConfig;

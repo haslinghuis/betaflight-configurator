@@ -555,6 +555,24 @@ describe("SensorsTab full mag calibration Apply", () => {
         expect(fcStore.alignmentNeedsReboot).toBe(false);
     });
 
+    it("blocks calibration and the wizard while the FC reports that it waits for a reboot", async () => {
+        const { vm } = await mountWithResult();
+        const fcStore = useFlightControllerStore();
+        fcStore.config.configStateFlag = 1;
+        vi.mocked(gui_log).mockClear();
+
+        const blocked = vm as unknown as {
+            startFullCal: () => Promise<void>;
+            openBoardAlignmentWizard: () => void;
+            calIsFull: boolean;
+        };
+        await blocked.startFullCal();
+        blocked.openBoardAlignmentWizard();
+
+        expect(blocked.calIsFull).toBe(false);
+        expect(vi.mocked(gui_log).mock.calls).toEqual([["sensorsRebootRequired"], ["sensorsRebootRequired"]]);
+    });
+
     it("does not start a save while a failed one is being taken back", async () => {
         saveToEeprom.mockRejectedValue(new Error("eeprom timeout"));
         const { wrapper, vm } = await mountWithResult();

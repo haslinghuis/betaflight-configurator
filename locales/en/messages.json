@@ -7614,6 +7614,9 @@
     "magCalibrationFullBoardAlignmentChanged": {
         "message": "Board alignment differs from the one this calibration was captured with ({{roll}}° / {{pitch}}° / {{yaw}}°). Applying it now would save a mismatched setup. Set the board alignment back to those values, or save it and run the calibration again."
     },
+    "sensorsRebootRequired": {
+        "message": "The flight controller has changed settings that it applies only after a reboot. Reboot it before calibrating the magnetometer or running the board alignment wizard."
+    },
     "sensorsAlignmentNeedsReboot": {
         "message": "A failed save may have left alignment settings on the flight controller that it is not running yet. Reboot the flight controller before calibrating the magnetometer or running the board alignment wizard, and before saving any other settings."
     },

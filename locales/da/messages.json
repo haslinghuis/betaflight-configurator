@@ -8987,9 +8987,6 @@
     "preflightNoData": {
         "message": "Indstil en lokation hvor miljødata hentes"
     },
-    "preflightAttribution": {
-        "message": "Vejrdata: Se Meteo.com (CC BY 4.0) eller Soldata: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Gemte lokationer ..."
     },
@@ -9019,9 +9016,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Kan ikke bestemme placering. Angiv koordinater manuelt."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Browser kan ikke bestemme lokation. Din omtrentlige lokation kan findes ved hjælp af din IP-adresse via tredjepartstjeneste ipapi.co."
     },
     "preflightIpConsentAllow": {
         "message": "Tillad"

@@ -9000,9 +9000,6 @@
     "preflightRainProb": {
         "message": "Lluvia %"
     },
-    "displayUnitsHelp": {
-        "message": "Controla las unidades mostradas en la aplicación y en el Plan de vuelo. Los ajustes del controlador de vuelo y las unidades del OSD se configuran por separado."
-    },
     "displayUnits": {
         "message": "Unidades de visualización"
     },
@@ -9090,9 +9087,6 @@
     "preflightNoData": {
         "message": "Establece una ubicación para cargar datos del entorno"
     },
-    "preflightAttribution": {
-        "message": "Datos meteorológicos: Open-Meteo.com (CC BY 4.0) | Datos solares: Centro de predicción del tiempo espacial NOAA"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Ubicaciones guardadas..."
     },
@@ -9122,9 +9116,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "No se pudo detectar la ubicación. Por favor, introduce las coordenadas manualmente."
-    },
-    "preflightIpConsentMessage": {
-        "message": "La ubicación del navegador falló. Tu ubicación aproximada puede ser detectada usando tu dirección IP a través de ipapi.co, un servicio de terceros."
     },
     "preflightIpConsentAllow": {
         "message": "Permitir"

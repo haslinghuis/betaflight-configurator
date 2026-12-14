@@ -8844,9 +8844,6 @@
     "preflightNoData": {
         "message": "Введіть місце для завантаження даних про середовище"
     },
-    "preflightAttribution": {
-        "message": "Метеодані: Open-Meteo (CC BY 4.0) | Сонячна активність: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Збережені розташування..."
     },
@@ -8876,9 +8873,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Не вдалося визначити місце. Будь ласка, введіть координати вручну."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Не вдалося визначити географічне місце з браузера. Ваше приблизне місце може бути визначене за IP-адресою через ipapi.co, сторонній сервіс."
     },
     "preflightIpConsentAllow": {
         "message": "Дозволити"

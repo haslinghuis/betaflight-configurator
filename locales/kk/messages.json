@@ -8462,9 +8462,6 @@
     "preflightNoData": {
         "message": "Қоршаған орта туралы деректерді жүктеп алу үшін орынды көрсетіңіз"
     },
-    "preflightAttribution": {
-        "message": "Ауа райы деректері: Open-Meteo.com (CC BY 4.0) | Күн деректері: NOAA ғарыштық ауа райы орталығы"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Сақталған орындар..."
     },
@@ -8494,9 +8491,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Орынды анықтау мүмкін болмады. Координаттарды қолмен енгізіңіз."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Орынды анықтау мүмкін болмады. Шамамен IP (ipapi.co) пайдаланылады."
     },
     "preflightIpConsentAllow": {
         "message": "Рұқсат етіңіз"

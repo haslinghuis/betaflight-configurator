@@ -8675,6 +8675,14 @@
     "preflightStatusNoData": {
         "message": "Nessun dato"
     },
+    "preflightStatusUnknown": {
+        "message": "Sconosciuto",
+        "description": "Launch status when no check could reach a result, or when airspace, obstacles or terrain are not checked and nothing else is worse than go"
+    },
+    "preflightLaunchCheckDetails": {
+        "message": "Controllo risultati del lancio",
+        "description": "Expandable list under the launch checks, showing each check's result as text"
+    },
     "preflightCheckWind": {
         "message": "Vento"
     },
@@ -8873,6 +8881,135 @@
     "preflightCheckDensityAlt": {
         "message": "Alta Densità"
     },
+    "preflightCheckAirspace": {
+        "message": "Spazio Aereo"
+    },
+    "preflightAirspaceClear": {
+        "message": "Nessuno spazio aereo elencato raggiunge l'altezza di volo prevista"
+    },
+    "preflightAirspaceOverlap": {
+        "message": "L'altitudine di volo pianificata raggiunge questo spazio aereo"
+    },
+    "preflightAirspaceMayOverlap": {
+        "message": "L'altitudine di volo pianificata potrebbe raggiungere questo spazio aereo (l'altitudine inferiore non è certa)"
+    },
+    "preflightAirspaceAbove": {
+        "message": "Ti trovi al di sotto di questo spazio aereo; il suo limite inferiore è al di sopra dell'altitudine massima di volo consentita"
+    },
+    "preflightAirspaceNotChecked": {
+        "message": "Impossibile verificare se la tua posizione è all'interno di questo spazio aereo"
+    },
+    "preflightAirspaceNoKey": {
+        "message": "Spazio aereo non selezionato: aggiungi una chiave API OpenAIP"
+    },
+    "preflightAirspacePending": {
+        "message": "Spazio aereo non ancora controllato"
+    },
+    "preflightAirspaceIncomplete": {
+        "message": "Non è stato possibile controllare alcuni spazi aerei nelle vicinanze"
+    },
+    "preflightCheckObstacles": {
+        "message": "Ostacoli"
+    },
+    "preflightObstacles": {
+        "message": "Ostacoli nelle vicinanze"
+    },
+    "preflightObstaclesHelp": {
+        "message": "Linee elettriche, alberi e torri, turbine eoliche e impianti di risalita mappati in OpenStreetMap vicino alla tua posizione. La mappa può essere incompleta, quindi controllare sempre la zona da soli."
+    },
+    "preflightObstaclesLoading": {
+        "message": "Ricerca degli ostacoli..."
+    },
+    "preflightObstaclesEmpty": {
+        "message": "Nessun ostacolo mappato in {{distance}}",
+        "description": "{{distance}} is the search radius, e.g. 500 m"
+    },
+    "preflightObstaclesRetry": {
+        "message": "Riprova"
+    },
+    "preflightObstaclesSource": {
+        "message": "Dati:"
+    },
+    "preflightObstaclesNone": {
+        "message": "Nessun ostacolo mappato nelle vicinanze"
+    },
+    "preflightObstaclesNotChecked": {
+        "message": "Ostacoli non verificati: la ricerca non è riuscita"
+    },
+    "preflightObstaclesPending": {
+        "message": "Ostacoli non ancora controllati"
+    },
+    "preflightObstaclesNearby": {
+        "message": "Ostacoli mappati nelle vicinanze"
+    },
+    "preflightObstaclesClose": {
+        "message": "Ostacoli mappati molto vicini al lancio"
+    },
+    "preflightObstaclePowerLine": {
+        "message": "Linea elettrica"
+    },
+    "preflightObstacleWindTurbine": {
+        "message": "Turbina eolica"
+    },
+    "preflightObstacleMast": {
+        "message": "Albero o torre"
+    },
+    "preflightObstacleAerialway": {
+        "message": "Funivia o impianto di risalita"
+    },
+    "preflightCheckTerrain": {
+        "message": "Terreno"
+    },
+    "preflightTerrain": {
+        "message": "Terreno e linea di vista"
+    },
+    "preflightTerrainHelp": {
+        "message": "Terreno entro un raggio di {{distance}} dalla tua posizione, basato sul modello altimetrico Copernicus GLO-90 (griglia di 90 m). Il modello include parzialmente foreste ed edifici, ma non considera tralicci o cavi. Il grafico mostra, per ogni direzione, fino a quale distanza un velivolo alla massima altitudine di volo consentita mantiene la linea di vista dal punto di decollo (verde) e dove le colline la ostacolano (arancione). Il triangolo indica il punto con l'altitudine del terreno più elevata.",
+        "description": "{{distance}} is the radius checked, e.g. 2000 m"
+    },
+    "preflightTerrainLoading": {
+        "message": "Caricamento del terreno..."
+    },
+    "preflightTerrainChart": {
+        "message": "Linea di vista intorno al punto di lancio, a nord"
+    },
+    "preflightTerrainHighest": {
+        "message": "Terreno più alto: {{rise}} sopra il lancio, {{distance}} {{direction}}",
+        "description": "e.g. Highest terrain: 85 m above launch, 1333 m NE"
+    },
+    "preflightTerrainNoRise": {
+        "message": "Nessun terreno entro {{distance}} è più alto del punto di lancio"
+    },
+    "preflightTerrainReturnAltitude": {
+        "message": "Altitudine di ritorno del GPS Rescue: almeno {{altitude}}",
+        "description": "Highest terrain above launch plus a 30 m margin, rounded up"
+    },
+    "preflightTerrainBlockedIn": {
+        "message": "Linea di vista persa per {{directions}}",
+        "description": "{{directions}} lists compass directions with the distance where sight is lost, e.g. NE (700 m), E (1000 m)"
+    },
+    "preflightTerrainVisible": {
+        "message": "In linea di vista in ogni direzione fino a {{distance}}"
+    },
+    "preflightTerrainClear": {
+        "message": "Terreno rimane al di sotto dell'altezza del volo e in linea di vista"
+    },
+    "preflightTerrainNotChecked": {
+        "message": "Terreno non controllato: la ricerca non è riuscita"
+    },
+    "preflightTerrainPending": {
+        "message": "Terreno non ancora controllato"
+    },
+    "preflightTerrainBlocked": {
+        "message": "Le colline bloccano la linea di vista in alcune direzioni"
+    },
+    "preflightTerrainAboveFlight": {
+        "message": "Terreno nelle vicinanze aumenta al di sopra della tua altezza massima di volo"
+    },
+    "preflightMaxFlightHeight": {
+        "message": "Altezza massima di volo sopra il lancio",
+        "description": "Planned maximum height above the launch point, compared with nearby airspace and terrain"
+    },
     "preflightFeelsLike": {
         "message": "Percepita"
     },
@@ -9021,7 +9158,7 @@
         "message": "Pioggia %"
     },
     "displayUnitsHelp": {
-        "message": "Controlla i display delle app e il piano di volo. Le impostazioni del controllore di volo e le unità OSD sono configurate separatamente."
+        "message": "Controlla la visualizzazione dell'app, il Piano di Volo e il visualizzatore Blackbox. Le impostazioni del controllore di volo e le unità di misura dell'OSD vengono configurate separatamente."
     },
     "displayUnits": {
         "message": "Visualizza unità"
@@ -9110,9 +9247,6 @@
     "preflightNoData": {
         "message": "Imposta una posizione per caricare i dati ambiente"
     },
-    "preflightAttribution": {
-        "message": "Dati meteo: Open-Meteo.com (CC BY 4.0) | Dati solari: NOAA Space Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Posizioni salvate..."
     },
@@ -9142,9 +9276,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Impossibile rilevare la posizione. Inserisci le coordinate manualmente."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Posizione del browser non riuscita. La tua posizione approssimativa può essere rilevata utilizzando il tuo indirizzo IP tramite ipapi.co, un servizio di terze parti."
     },
     "preflightIpConsentAllow": {
         "message": "Consenti"
@@ -9220,6 +9351,20 @@
     },
     "preflightNotamOpenAipApiKeyLabel": {
         "message": "Chiave API OpenAIP"
+    },
+    "preflightOpenAipCountries": {
+        "message": "Altri paesi"
+    },
+    "preflightOpenAipCountriesPlaceholder": {
+        "message": "es. CH, AT",
+        "description": "Placeholder of the OpenAIP extra countries field; two-letter country codes"
+    },
+    "preflightOpenAipCountriesHelp": {
+        "message": "Lo spazio aereo viene caricato per tutti i paesi che si trovano entro il raggio di ricerca. Aggiungi qui i codici nazionali di due lettere per caricare altri Paesi, ad esempio un paese confinante il cui spazio aereo si estende oltre il confine.",
+        "description": "Tooltip of the OpenAIP extra countries field"
+    },
+    "preflightNotamPrivacyNoteOpenAip": {
+        "message": "OpenAIP riceve solo codici di paese: quelli intorno alla tua posizione e quelli che aggiungi. Lo spazio aereo è abbinato alla tua posizione su questo dispositivo."
     },
     "preflightNotamRadius": {
         "message": "Raggio di ricerca"
@@ -9508,5 +9653,515 @@
     },
     "speedCurvesCurveMaxHelp": {
         "message": "Il limite di valore massimo delle curve iperboliche, *0.01"
+    },
+    "tabMavlink": {
+        "message": "MAVLink"
+    },
+    "mavlinkIntro": {
+        "message": "Una connessione MAVLink dedicata, affiancata alla connessione MSP: controlla la telemetria da una porta MAVLink o da una radio e modifica le impostazioni MAVLink e della stazione di controllo a terra."
+    },
+    "mavlinkLinkTitle": {
+        "message": "Collegamento"
+    },
+    "mavlinkLinkHelp": {
+        "message": "Connettiti a una porta che trasmette la telemetria MAVLink (configurala nella scheda Porte), a una radio telemetrica oppure alla UART2 di SITL. La connessione MSP rimane invariata."
+    },
+    "mavlinkTarget": {
+        "message": "Porta o indirizzo"
+    },
+    "mavlinkTargetHelp": {
+        "message": "Una porta seriale, tcp://host:port (solo app desktop e Android), o ws://host:port."
+    },
+    "mavlinkTargetPlaceholder": {
+        "message": "tcp://127.0.0.1:5762"
+    },
+    "mavlinkAddPort": {
+        "message": "Aggiungi una porta seriale"
+    },
+    "mavlinkBaudRate": {
+        "message": "Baud rate"
+    },
+    "mavlinkConnect": {
+        "message": "Connetti"
+    },
+    "mavlinkConnecting": {
+        "message": "Connessione…"
+    },
+    "mavlinkDisconnect": {
+        "message": "Disconnetti"
+    },
+    "mavlinkTcpUnsupported": {
+        "message": "Un browser non può aprire una connessione TCP diretta. Utilizza un bridge ws:// oppure l'app desktop o Android."
+    },
+    "mavlinkConnectFailed": {
+        "message": "Impossibile aprire {{target}}."
+    },
+    "mavlinkGcsFailsafeWarning": {
+        "message": "Il failsafe per la connessione GCS è attivo. Se il collegamento si interrompe o si disconnette durante il volo, il controllore di volo eseguirà l'azione prevista per la perdita della connessione GCS."
+    },
+    "mavlinkDisconnectArmedTitle": {
+        "message": "Disconnetti mentre armato?"
+    },
+    "mavlinkDisconnectArmedBody": {
+        "message": "Il controllore di volo è armato e tratta questo collegamento come la sua stazione di terra. La disconnessione può avviare la sua GCS-loss failsafe."
+    },
+    "mavlinkStatusTitle": {
+        "message": "Veicolo"
+    },
+    "mavlinkNotConnected": {
+        "message": "Non connesso."
+    },
+    "mavlinkNoVehicle": {
+        "message": "Connesso. In attesa di un segnale da parte del controllore di volo..."
+    },
+    "mavlinkVehicleLost": {
+        "message": "Nessun segnale per più di 3 secondi."
+    },
+    "mavlinkAutopilot": {
+        "message": "Autopilota"
+    },
+    "mavlinkAutopilotBetaflight": {
+        "message": "Betaflight"
+    },
+    "mavlinkAutopilotOther": {
+        "message": "Altro ({{id}})"
+    },
+    "mavlinkFirmwareVersion": {
+        "message": "Versione firmware"
+    },
+    "mavlinkSystemId": {
+        "message": "Id di sistema / componente"
+    },
+    "mavlinkSystemStatus": {
+        "message": "Stato"
+    },
+    "mavlinkArmState": {
+        "message": "Armando"
+    },
+    "mavlinkArmed": {
+        "message": "Armato"
+    },
+    "mavlinkDisarmed": {
+        "message": "Disarmato"
+    },
+    "mavlinkParamsProtocol": {
+        "message": "Parametro del protocollo"
+    },
+    "mavlinkYes": {
+        "message": "Si"
+    },
+    "mavlinkNo": {
+        "message": "No"
+    },
+    "mavlinkLinkStats": {
+        "message": "{{frames}} frames, {{crcErrors}} errori di checksum, {{bytesReceived}} bytes ricevuti"
+    },
+    "mavlinkNoData": {
+        "message": "—"
+    },
+    "mavlinkTelemetryTitle": {
+        "message": "Telemetria"
+    },
+    "mavlinkAttitude": {
+        "message": "Roll / pitch / yaw"
+    },
+    "mavlinkBattery": {
+        "message": "Batteria"
+    },
+    "mavlinkBatteryValues": {
+        "message": "{{voltage}} V, {{current}} A, {{remaining}}%"
+    },
+    "mavlinkGps": {
+        "message": "GPS"
+    },
+    "mavlinkGpsFix": {
+        "message": "{{fix}}, {{sats}} satelliti"
+    },
+    "mavlinkHud": {
+        "message": "Altitudine / velocità / direzione / acceleratore"
+    },
+    "mavlinkHudValues": {
+        "message": "{{alt}} m, {{speed}} m/s, {{heading}}°, {{throttle}}%"
+    },
+    "mavlinkRatesTitle": {
+        "message": "Frequenza del messaggio"
+    },
+    "mavlinkRatesHelp": {
+        "message": "Frequenza con cui ogni messaggio viene ricevuto dal controllore di volo, calcolata nell'ultimo secondo."
+    },
+    "mavlinkRateHz": {
+        "message": "{{rate}} Hz"
+    },
+    "mavlinkRatesMessage": {
+        "message": "Messaggio"
+    },
+    "mavlinkRatesRate": {
+        "message": "Frequenza"
+    },
+    "mavlinkStatusTextTitle": {
+        "message": "Messaggi dal controllore di volo"
+    },
+    "mavlinkParamsTitle": {
+        "message": "Impostazioni"
+    },
+    "mavlinkParamsHelp": {
+        "message": "Le impostazioni del controller di volo MAVLink e della stazione di terra. Un cambiamento si applica in una sola volta, e viene perso al riavvio fino a quando non si salva."
+    },
+    "mavlinkParamsViaMavlink": {
+        "message": "su MAVLink"
+    },
+    "mavlinkParamsViaCli": {
+        "message": "su MSP"
+    },
+    "mavlinkParamsUnavailable": {
+        "message": "Collega la connessione MAVLink a un controllore di volo che offre i parametri del protocollo, o connettersi tramite MSP, per leggere le impostazioni."
+    },
+    "mavlinkParamsBackendChanged": {
+        "message": "La connessione è cambiata da quando le impostazioni sono state lette. Ricarica."
+    },
+    "mavlinkParamsIncomplete": {
+        "message": "Alcune impostazioni non sono arrivate. Ricarica per riprovare."
+    },
+    "mavlinkParamsNone": {
+        "message": "Questo firmware non ha nessuna di queste impostazioni."
+    },
+    "mavlinkParamsLoad": {
+        "message": "Leggi"
+    },
+    "mavlinkParamsReload": {
+        "message": "Ricarica"
+    },
+    "mavlinkParamsUnsaved": {
+        "message": "Modifiche non salvate"
+    },
+    "mavlinkParamsSaved": {
+        "message": "Impostazioni MAVLink salvate."
+    },
+    "mavlinkParamsSaveFailed": {
+        "message": "Il controllore di volo non ha salvato le impostazioni di MAVLink. Si rifiuta di essere armato."
+    },
+    "mavlinkParamRejected": {
+        "message": "Il controllore di volo ha rifiutato questo valore per {{id}}."
+    },
+    "mavlinkParamTimeout": {
+        "message": "Nessuna risposta per {{id}}."
+    },
+    "mavlinkParamCliName": {
+        "message": "Impostazioni CLI: {{name}}"
+    },
+    "mavlinkParamGroupGcs": {
+        "message": "Stazione di terra"
+    },
+    "mavlinkParamGroupAutopilot": {
+        "message": "Autopilota"
+    },
+    "mavlinkParamGroupWaypoint": {
+        "message": "Waypoint"
+    },
+    "mavlinkParamGroupStreamRate": {
+        "message": "Frequenze dei flussi di telemetria (Hz)"
+    },
+    "mavlinkParamGroupOther": {
+        "message": "Altro"
+    },
+    "mavlinkParam_GCS_SYSID": {
+        "message": "ID del sistema di stazione di terra (0: il primo visto)"
+    },
+    "mavlinkParam_GCS_FS_TIMEOUT": {
+        "message": "Timeout per perdita della connessione GCS (s)"
+    },
+    "mavlinkParam_GCS_FS_ACTION": {
+        "message": "Azione per la perdita connessione GCS"
+    },
+    "mavlinkParam_AP_MAX_VEL": {
+        "message": "Velocità massima (cm/s)"
+    },
+    "mavlinkParam_AP_MAX_ANGLE": {
+        "message": "Angolo massimo (°)"
+    },
+    "mavlinkParam_AP_HOVER_THR": {
+        "message": "Acceleratore per hover"
+    },
+    "mavlinkParam_AP_LAND_ALT": {
+        "message": "Altitudine di atterraggio (m)"
+    },
+    "mavlinkParam_AP_LAND_RATE": {
+        "message": "Velocità di discesa di atterraggio (cm/s)"
+    },
+    "mavlinkParam_AP_MIN_NAV_ALT": {
+        "message": "Altitudine minima di navigazione (m)"
+    },
+    "mavlinkParam_AP_YAW_MODE": {
+        "message": "Modalità imbardata"
+    },
+    "mavlinkParam_AP_RX_LOSS": {
+        "message": "Comportamento per perdita segnale del ricevitore"
+    },
+    "mavlinkParam_AP_MAX_DIST": {
+        "message": "Distanza massima dalla posizione di partenza (m)"
+    },
+    "mavlinkParam_AP_FENCE_ACTION": {
+        "message": "Azione di geofence"
+    },
+    "mavlinkParam_WP_RADIUS": {
+        "message": "Raggio d'arrivo del Waypoint (cm)"
+    },
+    "mavlinkParam_WP_HOLD_RADIUS": {
+        "message": "Raggio mantenuto dal Waypoint (cm)"
+    },
+    "mavlinkParam_WP_ORBIT_RADIUS": {
+        "message": "Tenuta del raggio d'orbita (cm)"
+    },
+    "mavlinkParam_SR_EXT_STAT": {
+        "message": "Stato esteso"
+    },
+    "mavlinkParam_SR_RC_CHAN": {
+        "message": "Canali RC"
+    },
+    "mavlinkParam_SR_POS": {
+        "message": "Posizione"
+    },
+    "mavlinkParam_SR_EXTRA1": {
+        "message": "Attitudine"
+    },
+    "mavlinkParam_SR_EXTRA2": {
+        "message": "HUD"
+    },
+    "mavlinkParam_SR_EXTRA3": {
+        "message": "Batteria e sistema"
+    },
+    "mavlinkControlTitle": {
+        "message": "Controllo"
+    },
+    "mavlinkControlHelp": {
+        "message": "Comandi inviati tramite il link MAVLink. Il controllore di volo decide se agire su di essi e rifiuta ciò che i suoi controlli di armamento e sicurezza non consentono."
+    },
+    "mavlinkFlightMode": {
+        "message": "Modalità volo"
+    },
+    "mavlinkModeUnknown": {
+        "message": "Sconosciuto"
+    },
+    "mavlinkArm": {
+        "message": "Arma"
+    },
+    "mavlinkDisarm": {
+        "message": "Disarma"
+    },
+    "mavlinkReturnToLaunch": {
+        "message": "Ritorna al lancio"
+    },
+    "mavlinkArmConfirm": {
+        "message": "Arma il controllore di volo da qui? Rimuovere le eliche sul banco. I motori possono girare una volta che è armato."
+    },
+    "mavlinkDisarmConfirm": {
+        "message": "Disarmare ora? I motori si fermeranno immediatamente. Se il drone è in volo, precipiterà."
+    },
+    "mavlinkReturnToLaunchConfirm": {
+        "message": "Avviare il GPS Rescue e tornare al punto di partenza?"
+    },
+    "mavlinkResultAccepted": {
+        "message": "Fatto."
+    },
+    "mavlinkResultTemporarilyRejected": {
+        "message": "Il controllore di volo ha rifiutato questo per ora. Controlla se armato e la modalità di volo."
+    },
+    "mavlinkResultRefused": {
+        "message": "Il controllore di volo ha rifiutato questo."
+    },
+    "mavlinkResultUnsupported": {
+        "message": "Questo firmware non supporta questo comando."
+    },
+    "mavlinkArmUnsupported": {
+        "message": "Questo firmware è stato compilato senza armamento remoto."
+    },
+    "mavlinkResultNoAnswer": {
+        "message": "Nessuna risposta dal controllore di volo."
+    },
+    "mavlinkGuidedTitle": {
+        "message": "Volo guidato"
+    },
+    "mavlinkGuidedHelp": {
+        "message": "Clicca sulla mappa per selezionare un punto di destinazione, quindi invia il veicolo verso quel punto.\nLe altitudini sono riferite al punto di partenza, quindi il controllore di volo deve aver acquisito prima la posizione di partenza. Il controllore di volo rifiuterà i comandi non consentiti dai controlli di armamento e navigazione."
+    },
+    "mavlinkGuidedPickTarget": {
+        "message": "Clicca sulla mappa, o inserire latitudine e longitudine, per scegliere una destinazione."
+    },
+    "mavlinkGuidedLatitude": {
+        "message": "Latitudine destinazione (°)"
+    },
+    "mavlinkGuidedLongitude": {
+        "message": "Longitudine destinazione (°)"
+    },
+    "mavlinkGuidedTarget": {
+        "message": "Destinazione: {{lat}}, {{lon}}"
+    },
+    "mavlinkGuidedAltitude": {
+        "message": "Altitudine (m sopra punto di partenza)"
+    },
+    "mavlinkGuidedAltitudeHelp": {
+        "message": "Per il decollo l'altitudine da raggiungere. Per Go to e Orbit, lascia il campo vuoto per mantenere l'altitudine attuale."
+    },
+    "mavlinkGuidedSpeed": {
+        "message": "Velocità (m/s)"
+    },
+    "mavlinkGuidedSpeedHelp": {
+        "message": "Lasciare vuoto per la velocità predefinita del controllore di volo."
+    },
+    "mavlinkGuidedOrbitRadius": {
+        "message": "Raggio orbita (m)"
+    },
+    "mavlinkGuidedCurrentAltitude": {
+        "message": "l'altitudine corrente"
+    },
+    "mavlinkGuidedTakeoff": {
+        "message": "Decollo"
+    },
+    "mavlinkGuidedLand": {
+        "message": "Atterra"
+    },
+    "mavlinkGuidedGoTo": {
+        "message": "Vai all'obiettivo"
+    },
+    "mavlinkGuidedOrbit": {
+        "message": "Obiettivo Orbita"
+    },
+    "mavlinkGuidedPause": {
+        "message": "Pausa"
+    },
+    "mavlinkGuidedResume": {
+        "message": "Continua missione"
+    },
+    "mavlinkGuidedStartMission": {
+        "message": "Inizia missione"
+    },
+    "mavlinkGuidedSetSpeed": {
+        "message": "Imposta velocità"
+    },
+    "mavlinkGuidedResetSpeed": {
+        "message": "Velocità predefinita"
+    },
+    "mavlinkGuidedTakeoffConfirm": {
+        "message": "Armare, decollare e mantenere la posizione di {{altitude}} m sopra il punto di partenza? I motori si avvieranno."
+    },
+    "mavlinkGuidedLandConfirm": {
+        "message": "Atterra dove il veicolo si trova ora?"
+    },
+    "mavlinkGuidedGoToConfirm": {
+        "message": "Vola alla destinazione a {{altitude}} m sopra il punto di partenza e rimanere lì?"
+    },
+    "mavlinkGuidedOrbitConfirm": {
+        "message": "Vola alla destinazione e gira a {{altitude}} m sopra il punto di partenza?"
+    },
+    "mavlinkGuidedResumeConfirm": {
+        "message": "Continuare la missione da dove è stata interrotta?"
+    },
+    "mavlinkGuidedStartMissionConfirm": {
+        "message": "Avviare la missione memorizzata sul controllore di volo dal suo primo waypoint?"
+    },
+    "mavlinkTakeoffUnsupported": {
+        "message": "Questo firmware è stato compilato senza l'armamento remoto, quindi non può decollare al comando."
+    },
+    "mavlinkMissionTitle": {
+        "message": "Missione"
+    },
+    "mavlinkMissionHelp": {
+        "message": "La missione memorizzata sul controllore di volo, tramite il protocollo MAVLink della missione. È la stessa missione che la scheda Piano di Volo legge e scrive tramite MSP. Pianifica la missione nella scheda Piano di Volo, quindi caricala qui per inviarla tramite questa connessione."
+    },
+    "mavlinkMissionNotRead": {
+        "message": "Non pronto."
+    },
+    "mavlinkMissionEmpty": {
+        "message": "Il controllore di volo non ha una missione."
+    },
+    "mavlinkMissionStale": {
+        "message": "La missione sul controllore di volo è cambiata da quando è stata letta. Leggi di nuovo."
+    },
+    "mavlinkMissionItem": {
+        "message": "Oggetto"
+    },
+    "mavlinkMissionValue": {
+        "message": "Valore"
+    },
+    "mavlinkMissionWaypoint": {
+        "message": "Punto di Riferimento"
+    },
+    "mavlinkMissionOrbit": {
+        "message": "Orbita"
+    },
+    "mavlinkMissionSpeed": {
+        "message": "Velocità"
+    },
+    "mavlinkMissionSpeedValue": {
+        "message": "{{speed}} m/s"
+    },
+    "mavlinkMissionSeconds": {
+        "message": "{{seconds}} s"
+    },
+    "mavlinkMissionAltitude": {
+        "message": "{{altitude}} m AMSL"
+    },
+    "mavlinkMissionRead": {
+        "message": "Leggi missione"
+    },
+    "mavlinkMissionUpload": {
+        "message": "Carica Piano Di Volo ({{count}})"
+    },
+    "mavlinkMissionClear": {
+        "message": "Cancella missione"
+    },
+    "mavlinkMissionUploadConfirm": {
+        "message": "Sostituire la missione sul controllore di volo con il piano del volo? Viene salvato sul controllore di volo."
+    },
+    "mavlinkMissionClearConfirm": {
+        "message": "Cancellare la missione memorizzata sul controllore di volo?"
+    },
+    "mavlinkMissionUploaded": {
+        "message": "Missione caricata."
+    },
+    "mavlinkMissionDenied": {
+        "message": "Il controllore di volo ha rifiutato: non cambia la missione durante il volo."
+    },
+    "mavlinkMissionNoSpace": {
+        "message": "Il controllore di volo non ha spazio per tutti questi waypoint."
+    },
+    "mavlinkMissionRefused": {
+        "message": "Il controllore di volo ha rifiutato la missione ({{reason}})."
+    },
+    "mavlinkGuidedNoMission": {
+        "message": "Non iniziato: il controllore di volo non segnala più una missione."
+    },
+    "mavlinkMissionNothingToSend": {
+        "message": "Non caricato: MAVLink non può trasmettere nessuno dei waypoint del piano di volo. La missione presente sul controllore di volo è rimasta invariata."
+    },
+    "mavlinkMissionUnverified": {
+        "message": "La missione non può essere riletta, quindi ciò che il controllore di volo ha mantenuto è sconosciuto."
+    },
+    "mavlinkMissionLossFigure8": {
+        "message": "Waypoint {{waypoint}}: MAVLink non ha una figura 8; è invece in posizione."
+    },
+    "mavlinkMissionLossYawRate": {
+        "message": "Waypoint {{waypoint}}: MAVLink non prevede un limite alla velocità di rotazione, quindi non è stato trasmesso."
+    },
+    "mavlinkMissionLossFlyover": {
+        "message": "Waypoint {{waypoint}}: questo firmware esegue ogni waypoint con modalità di sorvolo."
+    },
+    "mavlinkMissionDiffSpeed": {
+        "message": "Waypoint {{waypoint}}: la sua velocità non è stata mantenuta; vola alla velocità predefinita."
+    },
+    "mavlinkMissionDiffDuration": {
+        "message": "Waypoint {{waypoint}}: la sua durata non è stata mantenuta correttamente."
+    },
+    "mavlinkMissionDiffMissing": {
+        "message": "Waypoint {{waypoint}}: il controllore di volo non lo ha tenuto come inviato."
+    },
+    "mavlinkMissionDiffPosition": {
+        "message": "Waypoint {{waypoint}}: la sua posizione non è stata mantenuta."
+    },
+    "mavlinkMissionDiffAltitude": {
+        "message": "Waypoint {{waypoint}}: la sua altitudine non è stata mantenuta."
+    },
+    "mavlinkMissionDiffExtra": {
+        "message": "Oggetto {{waypoint}}: il controllore di volo ha un elemento che non è stato inviato."
     }
 }

@@ -8986,9 +8986,6 @@
     "preflightNoData": {
         "message": "Muhit ma'lumotlarini yuklaş uçun joylaşuvni örnating"
     },
-    "preflightAttribution": {
-        "message": "Ob-havo ma'lumotlari: Open-Meteo.com (CC BY 4.0) | Quyoş ma'lumotlari: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Saqlangan joylaşuvlar..."
     },
@@ -9018,9 +9015,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Joylaşuvni aniqlab bölmadi. Iltimos, koordinatalarni qölda kiriting."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Brauzer joylaşuvi amalga oşmadi. Sizning taxminiy joylaşuvingizni uçinçi tomon xizmati ipapi.co orqali IP manzilingiz yordamida aniqlaş mumkin."
     },
     "preflightIpConsentAllow": {
         "message": "Ruxsat beriş"

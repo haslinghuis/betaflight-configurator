@@ -8957,9 +8957,6 @@
     "preflightNoData": {
         "message": "환경 데이터를 로드할 위치를 선택하세요"
     },
-    "preflightAttribution": {
-        "message": "기상 데이터: Open-Meteo.com (CC BY 4.0) | 태양 데이터: NOAA 우주 기상 예측 센터"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "위치 저장됨..."
     },
@@ -8989,9 +8986,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "위치를 감지할 수 없습니다. 좌표를 수동으로 입력하세요."
-    },
-    "preflightIpConsentMessage": {
-        "message": "브라우저 위치 확인에 실패했습니다. 귀하의 대략적인 위치는 타사 서비스인 ipapi.co 을 통해 IP 주소를 사용하여 감지할 수 있습니다."
     },
     "preflightIpConsentAllow": {
         "message": "허용"

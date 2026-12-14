@@ -1,4 +1,7 @@
 {
+    "ledStripLoadFailed": {
+        "message": "A configuração do LED não pôde ser carregada. Reconecte e recarregue esta aba antes de salvar."
+    },
     "yes": {
         "message": "Sim",
         "description": "General Yes message to be used across the application"
@@ -30,6 +33,18 @@
     },
     "search": {
         "message": "Pesquisa"
+    },
+    "settingsSearchTitle": {
+        "message": "Pesquisar nas definições",
+        "description": "Title and accessible label for the global settings search"
+    },
+    "settingsSearchPlaceholder": {
+        "message": "Pesquisar nas definições...",
+        "description": "Placeholder text for the global settings search input"
+    },
+    "settingsSearchNoResults": {
+        "message": "Nenhumas definições encontradas",
+        "description": "Message shown when the global settings search has no matching results"
     },
     "dontShowAgain": {
         "message": "Não mostrar novamente"
@@ -84,6 +99,23 @@
     },
     "portsSelectManual": {
         "message": "Seleção manual"
+    },
+    "networkOnlyBrowserTitle": {
+        "message": "Apenas conexões de rede",
+        "description": "Title of the notice shown once on a browser without Web Serial, Web Bluetooth or WebUSB."
+    },
+    "networkOnlyBrowserText": {
+        "message": "Este navegador só pode chegar a uma controladora de voo na rede, como uma ponte Wi-Fi, um módulo ELRS ou SITL. Para usar USB ou Bluetooth, use o Chrome ou Edge, ou instale o aplicativo Betaflight na sua área de trabalho. Falta aqui:",
+        "description": "Body of the network-only browser notice, followed by the list of unavailable APIs."
+    },
+    "networkOnlyBrowserNoSerial": {
+        "message": "Web Serial não está disponível."
+    },
+    "networkOnlyBrowserNoBluetooth": {
+        "message": "Web Bluetooth não está disponível."
+    },
+    "networkOnlyBrowserNoUsb": {
+        "message": "WebUSB não está disponível, por isso a instalação de firmware pelo DFU está desativada."
     },
     "portsSelectNone": {
         "message": "Nenhuma ligação disponível"
@@ -192,6 +224,24 @@
     "save": {
         "message": "Gravar"
     },
+    "saveAndReboot": {
+        "message": "Gravar e Reiniciar"
+    },
+    "refresh": {
+        "message": "Atualizar"
+    },
+    "saveToFile": {
+        "message": "Gravar para Ficheiro"
+    },
+    "loadFromFile": {
+        "message": "Carregar do Ficheiro"
+    },
+    "loadFromClipboard": {
+        "message": "Carregar da Área de Transferência"
+    },
+    "copyToClipboard": {
+        "message": "Copia para a Área de Transferência"
+    },
     "autoConnectEnabled": {
         "message": "Auto-Conectar: Ativado - App tenta se conectar automaticamente quando uma nova porta é detectada"
     },
@@ -258,6 +308,10 @@
     },
     "userLanguageSelect": {
         "message": "Selecione idioma predefinido"
+    },
+    "language_DEFAULT": {
+        "message": "Padrão do sistema ({{systemLanguage}})",
+        "description": "In the selection of languages, this is the default language of the system or English as fallback."
     },
     "language_ka": {
         "message": "ქართული",
@@ -332,6 +386,10 @@
     "tabOptions": {
         "message": "Opções"
     },
+    "sidebarSettingsMenu": {
+        "message": "Definições",
+        "description": "Accessible label for the gear button in the sidebar footer that opens the settings menu (Options, Log, dark mode, expert mode)."
+    },
     "sidebarToggleDarkMode": {
         "message": "Alternar modo escuro / claro",
         "description": "Item in the sidebar footer settings menu that toggles dark mode."
@@ -348,6 +406,9 @@
     },
     "sensorConfigHardware": {
         "message": "Hardware do Sensor"
+    },
+    "sensorConfigActiveGyros": {
+        "message": "Gyros ativos"
     },
     "sensorConfigGyroLabel": {
         "message": "Gyro $1"
@@ -443,6 +504,18 @@
     "autotuneMarginConservative": {
         "message": "Conservador"
     },
+    "autotuneTargetUnreachable": {
+        "message": "$1: esta aeronave não pode atingir $2° de margem de fase (o seu limite é aproximadamente $3) por isso o ganho é mantido em vez de ser adivinhado. Escolha um alvo mais baixo ou adicione D para aumentar o limite."
+    },
+    "autotuneGainClamped": {
+        "message": "$1: a medida pede uma variação $2× de mudança de ganho, mas um único passe é limitado a $3×. O limite de cruzamento mostrado não foi atingido — aplique, voe outro chirp, e repita."
+    },
+    "autotuneSensitivityBinds": {
+        "message": "$1: maior sensibilidade, não de margem de fase, defina o ganho aqui. O loop passa perto de -1 acima do crossover, por isso a recomendação pára perto do objetivo da margem."
+    },
+    "autotuneSensitivityUnreachable": {
+        "message": "$1: nenhum ganho dentro de um passe mantém o pico de sensibilidade dentro do limite de robustez. O valor proposto é o melhor disponível, em vez de um valor seguro — trate-o como um ponto de partida e meça de novo."
+    },
     "autotuneResonantPeak": {
         "message": "Pico Resonante"
     },
@@ -457,6 +530,12 @@
     },
     "autotuneApplied": {
         "message": "Ganhos aplicados e gravados."
+    },
+    "autotuneApplyConfirmText": {
+        "message": "Aplicar escreve os controles deslizantes de ajuste para a controladora de voo e salva-os no EEPROM. Ganhos recomendados podem desestabilizar a criação no primeiro armar, por isso esteja pronto para desarmar no primeiro teste."
+    },
+    "autotuneApplyConfirmTitle": {
+        "message": "Aplicar ganhos recomendados?"
     },
     "autotuneApplyFailed": {
         "message": "Falha ao aplicar ganhos"
@@ -587,6 +666,10 @@
     "tabAuxiliary": {
         "message": "Modos"
     },
+    "logActionOpenWindow": {
+        "message": "Abrir numa nova janela",
+        "description": "Opens the activity log in a separate window that can be moved independently of the app."
+    },
     "tabLog": {
         "message": "Log"
     },
@@ -645,6 +728,15 @@
     },
     "stm32UsbDfuNotFound": {
         "message": "USB DFU não encontrado"
+    },
+    "dfuDeviceOpenFailed": {
+        "message": "Falha ao abrir o dispositivo DFU. Reconecte a controladora de voo e tente novamente"
+    },
+    "dfuDeviceAccessDeniedLinux": {
+        "message": "O acesso ao dispositivo DFU foi negado. Verifique se as regras do udev estão instaladas, consulte a documentação para obter instruções"
+    },
+    "dfuDeviceAccessDeniedWindows": {
+        "message": "Acesso ao dispositivo DFU foi negado. Instale o driver WinUSB (ImpulseRC Driver Fixer ou Zadig) e feche qualquer outro programa que utilize a controladora de voo"
     },
     "stm32DfuPermissionRequired": {
         "message": "O dispositivo reiniciou para o modo DFU.<br><br>O seu navegador requer permissão USB para aceder ao dispositivo DFU. Carregue no botão abaixo para selecioná-lo no seletor de dispositivo."
@@ -748,6 +840,9 @@
     "reportProblemsDialogAPI_VERSION_MAX_SUPPORTED": {
         "message": "<span class=\"message-negative\"><strong>A versão utilizada da App ($1) não suporta o firmware $2</strong></span>.<br>$t(configuratorUpdateHelp.message)"
     },
+    "reportProblemsDialogMOTOR_PROTOCOL_DISABLED": {
+        "message": "<strong>Não há nenhum protocolo de saída do motor selecionado</strong>.<br>Por favor, selecione um protocolo de saída de motor apropriado para os seus ESCs em '$t(configurationEscFeatures.message)' na aba '$t(tabMotorTesting.message)'.<br>$t(escProtocolDisabledMessage.message)"
+    },
     "infoVersionOs": {
         "message": "SO: <strong>{{operatingSystem}}</strong>",
         "description": "Message that appears in the GUI log panel indicating operating system"
@@ -848,6 +943,10 @@
         "message": "Ligação:",
         "description": "Connection time text shown in the status bar"
     },
+    "statusbar_expand": {
+        "message": "Mostrar detalhes do status",
+        "description": "Accessible label for the status bar expand button on the compact phone layout"
+    },
     "dfu_erased_kilobytes": {
         "message": "$1 kB de memória flash foram eliminados <span class=\"message-positive\"> com sucesso</span>"
     },
@@ -868,6 +967,9 @@
     },
     "defaultSoftwareHead": {
         "message": "Software"
+    },
+    "defaultSoftwareText": {
+        "message": "O nosso visualizador de registos da caixa negra está embutido nesta aplicação. Abra a aba <strong>Blackbox Viewer</strong> para analisar os registos de voo.<br /><br />A nossa coleção de <a href=\"https://github.com/betaflight/betaflight-tx-lua-scripts/releases\" target=\"_blank\" rel=\"noopener noreferrer\">TX Lua Scripts</a> está disponível no GitHub.<br /><br />O nosso <a href=\"https://github.com/betaflight\" target=\"_blank\" rel=\"noopener noreferrer\">código-fonte</a> para o firmware e esta aplicação pode ser baixado do GitHub."
     },
     "defaultContributingHead": {
         "message": "Contribuir"
@@ -891,7 +993,7 @@
         "message": "A sua Privacidade"
     },
     "statisticsDisclaimer": {
-        "message": "Este aplicativo Betaflight coleta estatísticas anónimas de uso. Estes dados de uso podem incluir o número de lançamentos, região geográfica dos utilizadores, tipos de controladoras de voo, versões de firmware, uso de elementos e guias de interface do utilizador, etc. Recolhemos estes dados para entender melhor como o aplicativo está a ser usado e as tendências da comunidade. Fazemos isso para nos ajudar a desenvolver uma interface de utilizador e uma experiência geral melhoradas. Os utilizadores podem optar pela não recolha de dados na guia Opções. Para obter informações sobre como recolhemos e usamos os seus dados, consulte a nossa <a href=\"https://www.betaflight.com/privacy\" rel=\"noopener noreferrer\" target=\"_blank\">política de privacidade</a>."
+        "message": "A aplicação Betaflight recolhe estatísticas anónimas de uso. Estes dados de uso podem incluir o número de lançamentos, região geográfica dos utilizadores, tipos de controladoras de voo, versões de firmware, uso de elementos e guias de interface do utilizador, etc. Recolhemos estes dados para entender melhor como a aplicação está a ser usada e as tendências da comunidade. Fazemos isto para nos ajudar a desenvolver uma interface de utilizador e uma experiência geral melhoradas. Os utilizadores podem optar pela não recolha de dados na guia Opções. Para obter informações sobre como recolhemos e usamos os seus dados, consulte a nossa <a href=\"https://www.betaflight.com/privacy\" rel=\"noopener noreferrer\" target=\"_blank\">política de privacidade</a>."
     },
     "defaultDonateHead": {
         "message": "Doações Open Source"
@@ -927,6 +1029,9 @@
     "defaultSupportSubline2": {
         "message": "Desenvolvedor"
     },
+    "defaultSupport": {
+        "message": "A equipa do Betaflight corrige o Betaflight: reporte bugs no GitHub. Para ajuda com o seu hardware, entre em contato com o fabricante. Para ajuda com a sua compilação e configuração, pergunte à comunidade no Discord ou pesquise a wiki.<br /><br />"
+    },
     "defaultSupport2": {
         "message": "<a href=\"https://betaflight.com/docs/wiki\" target=\"_blank\" rel=\"noopener noreferrer\">Wiki do Betaflight</a>"
     },
@@ -935,6 +1040,9 @@
     },
     "defaultSupport4": {
         "message": "<a href=\"https://github.com/Betaflight\" target=\"_blank\" rel=\"noopener noreferrer\">GitHub</a>"
+    },
+    "defaultSupport5": {
+        "message": "<a href=\"https://discord.betaflight.com/invite\" target=\"_blank\" rel=\"noopener noreferrer\">Comunidade Betaflight no Discord</a>"
     },
     "initialSetupButtonCalibrateAccel": {
         "message": "Calibrar Acelerómetro"
@@ -3662,6 +3770,9 @@
     },
     "firmwareFlasherManualBaudDescription": {
         "message": "A seleção manual do baud rate é para placas que não suportam a velocidade padrão ou para flash via Bluetooth.<br /><span class=\"message-negative\">Nota:</span> Esta opção não é utilizada quando estiver a atualizar via USB DFU"
+    },
+    "firmwareFlasherShowReleaseOptions": {
+        "message": "Mostrar opções de versão"
     },
     "firmwareFlasherOptionLabelSelectFirmwareVersion": {
         "message": "Escolha uma versão do Firmware"
@@ -8377,9 +8488,6 @@
     "preflightNoData": {
         "message": "Definir um local para carregar os dados do ambiente"
     },
-    "preflightAttribution": {
-        "message": "Dados meteorológicos: Open-Meteo.com (CC BY 4.0) ct, Dados solares: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Locais gravados..."
     },
@@ -8409,9 +8517,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Não foi possível detectar a localização. Insira as coordenadas manualmente."
-    },
-    "preflightIpConsentMessage": {
-        "message": "A localização do navegador falhou. A sua localização aproximada pode ser detetada usando o seu endereço IP via ipapi.co, um serviço de terceiros."
     },
     "preflightIpConsentAllow": {
         "message": "Permitir"
@@ -8553,5 +8658,116 @@
     },
     "preflightNotamLastFetched": {
         "message": "Última recolha"
+    },
+    "tabMavlink": {
+        "message": "MAVLink"
+    },
+    "mavlinkIntro": {
+        "message": "Uma conexão MAVLink própria, ao lado da conexão MS: verifique a telemetria a partir de uma porta ou rádio MAVLink, e altere as configurações de MAVLink e da estação terrestre."
+    },
+    "mavlinkLinkTitle": {
+        "message": "Ligação"
+    },
+    "mavlinkTarget": {
+        "message": "Porta ou endereço"
+    },
+    "mavlinkTargetPlaceholder": {
+        "message": "tcp://127.0.0.1:5762"
+    },
+    "mavlinkAddPort": {
+        "message": "Adicionar uma porta serial"
+    },
+    "mavlinkConnect": {
+        "message": "Conectar"
+    },
+    "mavlinkStatusTitle": {
+        "message": "Veículo"
+    },
+    "mavlinkNotConnected": {
+        "message": "Não conectado."
+    },
+    "mavlinkNoData": {
+        "message": "—"
+    },
+    "mavlinkTelemetryTitle": {
+        "message": "Telemetria"
+    },
+    "mavlinkAttitude": {
+        "message": "Roll / pitch / yaw"
+    },
+    "mavlinkBattery": {
+        "message": "Bateria"
+    },
+    "mavlinkGps": {
+        "message": "GPS"
+    },
+    "mavlinkHud": {
+        "message": "Altitude / velocidade / direção / acelerador"
+    },
+    "mavlinkRatesTitle": {
+        "message": "Taxa de mensagens"
+    },
+    "mavlinkStatusTextTitle": {
+        "message": "Mensagens da controladora de voo"
+    },
+    "mavlinkParamsTitle": {
+        "message": "Definições"
+    },
+    "mavlinkParamsUnavailable": {
+        "message": "Conecte o link MAVLink a uma controladora de voo que ofereça o protocolo de parâmetro, ou conecte-se ao MSP, para ler as definições."
+    },
+    "mavlinkParamsLoad": {
+        "message": "Lido"
+    },
+    "mavlinkControlTitle": {
+        "message": "Controlo"
+    },
+    "mavlinkGuidedTitle": {
+        "message": "Voo guiado"
+    },
+    "mavlinkGuidedPickTarget": {
+        "message": "Clique no mapa, ou insira uma latitude e uma longitude, para escolher um alvo."
+    },
+    "mavlinkGuidedLatitude": {
+        "message": "Latitude alvo (°)"
+    },
+    "mavlinkGuidedLongitude": {
+        "message": "Longitude alvo (°)"
+    },
+    "mavlinkGuidedAltitude": {
+        "message": "Altitude (m acima de home)"
+    },
+    "mavlinkGuidedSpeed": {
+        "message": "Velocidade (m/s)"
+    },
+    "mavlinkGuidedOrbitRadius": {
+        "message": "Raio órbita (m)"
+    },
+    "mavlinkGuidedTakeoff": {
+        "message": "Levantar voo"
+    },
+    "mavlinkGuidedLand": {
+        "message": "Aterrar"
+    },
+    "mavlinkGuidedGoTo": {
+        "message": "Ir para o alvo"
+    },
+    "mavlinkGuidedOrbit": {
+        "message": "Orbitar alvo"
+    },
+    "mavlinkGuidedPause": {
+        "message": "Pausa"
+    },
+    "mavlinkGuidedResume": {
+        "message": "Continuar missão"
+    },
+    "mavlinkGuidedStartMission": {
+        "message": "Iniciar missão"
+    },
+    "mavlinkGuidedResetSpeed": {
+        "message": "Velocidade padrão"
+    },
+    "mavlinkMissionTitle": {
+        "message": "Missão"
     }
 }

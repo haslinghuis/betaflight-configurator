@@ -8679,9 +8679,6 @@
     "preflightNoData": {
         "message": "Подесите локацију за учитавање података о окружењу"
     },
-    "preflightAttribution": {
-        "message": "Временски подаци: Open-Meteo.com (CC BY 4.0) | Соларни подаци: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Сачуване локације..."
     },
@@ -8711,9 +8708,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Није могуће детектовати локацију. Унесите координате ручно."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Лоцирање путем прегледача није успело. Ваша приближна локација може се одредити помоћу Ваше IP адресе путем услуге треће стране ipapi.co."
     },
     "preflightIpConsentAllow": {
         "message": "Дозволи"

@@ -8988,9 +8988,6 @@
     "preflightRainProb": {
         "message": "% גשם"
     },
-    "displayUnitsHelp": {
-        "message": "שולט בתצוגות האפליקציה ובתוכנית הטיסה. הגדרות בקר הטיסה ויחידות ה-OSD מוגדרות בנפרד."
-    },
     "displayUnits": {
         "message": "יחידות תצוגה"
     },
@@ -9078,9 +9075,6 @@
     "preflightNoData": {
         "message": "הגדר מיקום כדי לטעון נתוני סביבה"
     },
-    "preflightAttribution": {
-        "message": "נתוני מזג אוויר: Open-Meteo.com (CC BY 4.0) | נתוני פעילות סולארית: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "שמור מיקומים..."
     },
@@ -9110,9 +9104,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "לא ניתן היה לזהות מיקום. אנא הזן קואורדינטות ידנית."
-    },
-    "preflightIpConsentMessage": {
-        "message": "זיהוי מיקום הדפדפן נכשל. ניתן לזהות את מיקומך המשוער באמצעות כתובת ה-IP שלך דרך ipapi.co, שירות צד שלישי."
     },
     "preflightIpConsentAllow": {
         "message": "אפשר"

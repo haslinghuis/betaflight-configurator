@@ -8679,6 +8679,14 @@
     "preflightStatusNoData": {
         "message": "No hi ha dades"
     },
+    "preflightStatusUnknown": {
+        "message": "Desconegut",
+        "description": "Launch status when no check could reach a result, or when airspace, obstacles or terrain are not checked and nothing else is worse than go"
+    },
+    "preflightLaunchCheckDetails": {
+        "message": "Resultats de la comprovació de llançament",
+        "description": "Expandable list under the launch checks, showing each check's result as text"
+    },
     "preflightCheckWind": {
         "message": "Vent"
     },
@@ -8877,6 +8885,135 @@
     "preflightCheckDensityAlt": {
         "message": "Densitat alta"
     },
+    "preflightCheckAirspace": {
+        "message": "Espai aeri"
+    },
+    "preflightAirspaceClear": {
+        "message": "Cap espai aeri catalogat no arriba a l'altitud de vol que heu previst"
+    },
+    "preflightAirspaceOverlap": {
+        "message": "L'alçada de vol prevista arriba a aquest espai aeri"
+    },
+    "preflightAirspaceMayOverlap": {
+        "message": "L'altitud de vol prevista podria endinsar-se en aquest espai aeri (l'altitud de la seva base és incerta)"
+    },
+    "preflightAirspaceAbove": {
+        "message": "Us trobeu sota aquest espai aeri; la seva base es troba per sobre de la vostra alçada màxima de vol"
+    },
+    "preflightAirspaceNotChecked": {
+        "message": "No s'ha pogut comprovar si la vostra ubicació es troba dins d'aquest espai aeri"
+    },
+    "preflightAirspaceNoKey": {
+        "message": "Espai aeri no verificat: afegiu una clau API d'OpenAIP"
+    },
+    "preflightAirspacePending": {
+        "message": "Espai aeri encara no verificat"
+    },
+    "preflightAirspaceIncomplete": {
+        "message": "No s'ha pogut comprovar part de l'espai aeri proper"
+    },
+    "preflightCheckObstacles": {
+        "message": "Obstacles"
+    },
+    "preflightObstacles": {
+        "message": "Obstacles propers"
+    },
+    "preflightObstaclesHelp": {
+        "message": "Línies elèctriques, pals i torres, aerogeneradors i instal·lacions de transport per cable aèries cartografiats a OpenStreetMap a prop de la teva ubicació. És possible que el mapa estigui incomplet; per tant, comprova sempre la zona personalment."
+    },
+    "preflightObstaclesLoading": {
+        "message": "Cercant obstacles..."
+    },
+    "preflightObstaclesEmpty": {
+        "message": "No hi ha obstacles cartografiats dins de {{distance}}",
+        "description": "{{distance}} is the search radius, e.g. 500 m"
+    },
+    "preflightObstaclesRetry": {
+        "message": "Reintenta"
+    },
+    "preflightObstaclesSource": {
+        "message": "Data:"
+    },
+    "preflightObstaclesNone": {
+        "message": "No hi ha obstacles cartografiats a prop"
+    },
+    "preflightObstaclesNotChecked": {
+        "message": "Obstacles no verificats: la cerca ha fallat"
+    },
+    "preflightObstaclesPending": {
+        "message": "Obstacles encara no revisats"
+    },
+    "preflightObstaclesNearby": {
+        "message": "Obstacles cartografiats a prop"
+    },
+    "preflightObstaclesClose": {
+        "message": "Obstacle cartografiat molt a prop del llançament"
+    },
+    "preflightObstaclePowerLine": {
+        "message": "Línia Elèctrica"
+    },
+    "preflightObstacleWindTurbine": {
+        "message": "Turbina de vent"
+    },
+    "preflightObstacleMast": {
+        "message": "Mastil o torre"
+    },
+    "preflightObstacleAerialway": {
+        "message": "Telefèric o telecadira"
+    },
+    "preflightCheckTerrain": {
+        "message": "Terreny"
+    },
+    "preflightTerrain": {
+        "message": "Terreny i línia de visió"
+    },
+    "preflightTerrainHelp": {
+        "message": "Terreny situat a una distància de {{distance}} de la vostra ubicació, segons el model d'elevació Copernicus GLO-90 (graella de 90 m). Inclou, en part, boscos i edificis, però no pas antenes ni cables. El gràfic mostra, per a cada direcció, fins a quina distància una aeronau que voli a la vostra alçada màxima es manté dins la línia de visió des del punt de llançament (en verd), i on els turons l'oculten (en taronja). El triangle indica el punt de terreny més elevat.",
+        "description": "{{distance}} is the radius checked, e.g. 2000 m"
+    },
+    "preflightTerrainLoading": {
+        "message": "Carregant terreny..."
+    },
+    "preflightTerrainChart": {
+        "message": "Línia de visió al voltant del punt de llançament, amb el nord a la part superior"
+    },
+    "preflightTerrainHighest": {
+        "message": "Terreny més elevat: {{rise}} per sobre de l'enlairament, {{distance}} {{direction}}",
+        "description": "e.g. Highest terrain: 85 m above launch, 1333 m NE"
+    },
+    "preflightTerrainNoRise": {
+        "message": "Cap terreny dins de {{distance}} no és més alt que el punt de llançament"
+    },
+    "preflightTerrainReturnAltitude": {
+        "message": "Altitud de retorn de GPS Rescue: almenys {{altitude}}",
+        "description": "Highest terrain above launch plus a 30 m margin, rounded up"
+    },
+    "preflightTerrainBlockedIn": {
+        "message": "S'ha perdut la línia de visió cap a {{directions}}",
+        "description": "{{directions}} lists compass directions with the distance where sight is lost, e.g. NE (700 m), E (1000 m)"
+    },
+    "preflightTerrainVisible": {
+        "message": "En línia de visió en totes direccions fins a {{distance}}"
+    },
+    "preflightTerrainClear": {
+        "message": "El terreny es manté per sota de l'alçada de vol i dins de la línia de visió"
+    },
+    "preflightTerrainNotChecked": {
+        "message": "Terreny no verificat: la consulta ha fallat"
+    },
+    "preflightTerrainPending": {
+        "message": "Terreny encara no verificat"
+    },
+    "preflightTerrainBlocked": {
+        "message": "Els turons bloquegen la línia de visió en algunes direccions"
+    },
+    "preflightTerrainAboveFlight": {
+        "message": "El terreny proper s'eleva per sobre de la teva alçada màxima de vol"
+    },
+    "preflightMaxFlightHeight": {
+        "message": "Alçada màxima de vol respecte al punt de llançament",
+        "description": "Planned maximum height above the launch point, compared with nearby airspace and terrain"
+    },
     "preflightFeelsLike": {
         "message": "Sensació"
     },
@@ -9025,7 +9162,7 @@
         "message": "Pluja %"
     },
     "displayUnitsHelp": {
-        "message": "Controla les visualitzacions de l'aplicació i el pla de vol. La configuració del controlador de vol i les unitats de l'OSD es configuren per separat."
+        "message": "Controla les pantalles de l'aplicació, el pla de vol i el visor de la caixa negra. La configuració del controlador de vol i els elements de l'OSD es configuren per separat."
     },
     "displayUnits": {
         "message": "Mostra les unitats"
@@ -9114,9 +9251,6 @@
     "preflightNoData": {
         "message": "Defineix una ubicació per carregar les dades de l'entorn"
     },
-    "preflightAttribution": {
-        "message": "Dades meteorològiques: Open-Meteo.com (CC BY 4.0) | Dades solars: Centre de Predicció Meteorològica Espacial de la NOAA"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Ubicacions desades..."
     },
@@ -9146,9 +9280,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "No s'ha pogut detectar la ubicació. Si us plau, introduïu les coordenades manualment."
-    },
-    "preflightIpConsentMessage": {
-        "message": "La ubicació del navegador ha fallat. La vostra ubicació aproximada es pot detectar mitjançant la vostra adreça IP a través d'ipapi.co, un servei de tercers."
     },
     "preflightIpConsentAllow": {
         "message": "Permet"
@@ -9224,6 +9355,20 @@
     },
     "preflightNotamOpenAipApiKeyLabel": {
         "message": "Clau de l'API d'OpenAIP"
+    },
+    "preflightOpenAipCountries": {
+        "message": "Països addicionals"
+    },
+    "preflightOpenAipCountriesPlaceholder": {
+        "message": "e.g. CH, AT",
+        "description": "Placeholder of the OpenAIP extra countries field; two-letter country codes"
+    },
+    "preflightOpenAipCountriesHelp": {
+        "message": "Es carrega l'espai aeri de tots els països situats dins del radi de cerca. Afegiu-hi codis de país de dues lletres per carregar-ne més; per exemple, un país veí l'espai aeri del qual s'estén més enllà de la frontera.",
+        "description": "Tooltip of the OpenAIP extra countries field"
+    },
+    "preflightNotamPrivacyNoteOpenAip": {
+        "message": "OpenAIP només rep codis de país: els corresponents a la vostra ubicació i qualsevol altre que hi afegiu. L'espai aeri es fa coincidir amb la vostra ubicació en aquest dispositiu."
     },
     "preflightNotamRadius": {
         "message": "Cerca Radius"
@@ -9512,5 +9657,515 @@
     },
     "speedCurvesCurveMaxHelp": {
         "message": "Límit del valor màxim de les corbes hiperbòliques, *0,01"
+    },
+    "tabMavlink": {
+        "message": "MAVLink"
+    },
+    "mavlinkIntro": {
+        "message": "Una connexió MAVLink pròpia, al costat de la connexió MSP: permet consultar la telemetria des d'un port o ràdio MAVLink, així com modificar la configuració de MAVLink i de l'estació terrestre."
+    },
+    "mavlinkLinkTitle": {
+        "message": "Enllaç"
+    },
+    "mavlinkLinkHelp": {
+        "message": "Connecta't a un port que utilitzi telemetria MAVLink (configura'n un a la pestanya Ports), a una ràdio de telemetria o a l'UART2 de SITL. La connexió MSP es manté tal com està."
+    },
+    "mavlinkTarget": {
+        "message": "Port o adreça"
+    },
+    "mavlinkTargetHelp": {
+        "message": "Un port sèrie, tcp://host:port (només a l'escriptori i a l'aplicació per a Android) o ws://host:port."
+    },
+    "mavlinkTargetPlaceholder": {
+        "message": "tcp://127.0.0.1:5762"
+    },
+    "mavlinkAddPort": {
+        "message": "Afegeix un port sèrie"
+    },
+    "mavlinkBaudRate": {
+        "message": "Velocitat de bauds"
+    },
+    "mavlinkConnect": {
+        "message": "Connectat"
+    },
+    "mavlinkConnecting": {
+        "message": "Connectant…"
+    },
+    "mavlinkDisconnect": {
+        "message": "Desconnecta"
+    },
+    "mavlinkTcpUnsupported": {
+        "message": "Un navegador no pot obrir una connexió TCP directa. Utilitzeu un pont ws://, o bé l'aplicació d'escriptori o la d'Android."
+    },
+    "mavlinkConnectFailed": {
+        "message": "No s'ha pogut obrir {{target}}."
+    },
+    "mavlinkGcsFailsafeWarning": {
+        "message": "La seguretat contra la pèrdua de GCS està activada. Si aquest enllaç es perd o et desconnectes mentre voles, el controlador de vol executa la seva acció contra la pèrdua de GCS."
+    },
+    "mavlinkDisconnectArmedTitle": {
+        "message": "Desconnectar mentre està armat?"
+    },
+    "mavlinkDisconnectArmedBody": {
+        "message": "El controlador de vol està armat i considera aquest enllaç com la seva estació terrestre. Desconnectar-lo pot activar el mecanisme de seguretat per pèrdua de l'estació terrestre (GCS)."
+    },
+    "mavlinkStatusTitle": {
+        "message": "Vehicle"
+    },
+    "mavlinkNotConnected": {
+        "message": "No connectat."
+    },
+    "mavlinkNoVehicle": {
+        "message": "Connectat. S'espera un senyal de vida d'un controlador de vol…"
+    },
+    "mavlinkVehicleLost": {
+        "message": "Absència de batec durant més de 3 segons."
+    },
+    "mavlinkAutopilot": {
+        "message": "Autopilot"
+    },
+    "mavlinkAutopilotBetaflight": {
+        "message": "Betaflight"
+    },
+    "mavlinkAutopilotOther": {
+        "message": "Un altre ({{id}})"
+    },
+    "mavlinkFirmwareVersion": {
+        "message": "Versió de programari"
+    },
+    "mavlinkSystemId": {
+        "message": "ID del sistema / component"
+    },
+    "mavlinkSystemStatus": {
+        "message": "Estat"
+    },
+    "mavlinkArmState": {
+        "message": "Armant"
+    },
+    "mavlinkArmed": {
+        "message": "Armat"
+    },
+    "mavlinkDisarmed": {
+        "message": "Desarmat"
+    },
+    "mavlinkParamsProtocol": {
+        "message": "Protocol de paràmetres"
+    },
+    "mavlinkYes": {
+        "message": "Sí"
+    },
+    "mavlinkNo": {
+        "message": "No"
+    },
+    "mavlinkLinkStats": {
+        "message": "{{frames}} trames, {{crcErrors}} errors de suma de comprovació, {{bytesReceived}} bytes rebuts"
+    },
+    "mavlinkNoData": {
+        "message": "—"
+    },
+    "mavlinkTelemetryTitle": {
+        "message": "Telemetria"
+    },
+    "mavlinkAttitude": {
+        "message": "Roll / pitch / yaw"
+    },
+    "mavlinkBattery": {
+        "message": "Bateria"
+    },
+    "mavlinkBatteryValues": {
+        "message": "{{voltage}} V, {{current}} A, {{remaining}} %"
+    },
+    "mavlinkGps": {
+        "message": "GPS"
+    },
+    "mavlinkGpsFix": {
+        "message": "{{fix}}, {{sats}} satèl·lits"
+    },
+    "mavlinkHud": {
+        "message": "Altitud / velocitat / rumb / potència"
+    },
+    "mavlinkHudValues": {
+        "message": "{{alt}} m, {{speed}} m/s, {{heading}}°, {{throttle}} %"
+    },
+    "mavlinkRatesTitle": {
+        "message": "Cadència dels missatges"
+    },
+    "mavlinkRatesHelp": {
+        "message": "La freqüència amb què arriba cada missatge del controlador de vol, mesurada durant l'últim segon."
+    },
+    "mavlinkRateHz": {
+        "message": "{{rate}} Hz"
+    },
+    "mavlinkRatesMessage": {
+        "message": "Missatge"
+    },
+    "mavlinkRatesRate": {
+        "message": "Cadència"
+    },
+    "mavlinkStatusTextTitle": {
+        "message": "Missatges del controlador de vol"
+    },
+    "mavlinkParamsTitle": {
+        "message": "Configuració"
+    },
+    "mavlinkParamsHelp": {
+        "message": "Configuració de MAVLink i de l'estació terrestre del controlador de vol. Els canvis s'apliquen a l'instant, però es perden en reiniciar si no es desen."
+    },
+    "mavlinkParamsViaMavlink": {
+        "message": "a través de MAVLink"
+    },
+    "mavlinkParamsViaCli": {
+        "message": "a través de MSP"
+    },
+    "mavlinkParamsUnavailable": {
+        "message": "Connecteu l'enllaç MAVLink a un controlador de vol que ofereixi el protocol de paràmetres, o bé connecteu-vos mitjançant MSP, per llegir la configuració."
+    },
+    "mavlinkParamsBackendChanged": {
+        "message": "La connexió ha canviat des que es van llegir la configuració. Torna a carregar-la."
+    },
+    "mavlinkParamsIncomplete": {
+        "message": "Alguns paràmetres no han arribat. Torna a carregar per tornar-ho a intentar."
+    },
+    "mavlinkParamsNone": {
+        "message": "Aquest programari no té cap d'aquests paràmetres."
+    },
+    "mavlinkParamsLoad": {
+        "message": "Llegir"
+    },
+    "mavlinkParamsReload": {
+        "message": "Recarregar"
+    },
+    "mavlinkParamsUnsaved": {
+        "message": "Canvis no desats"
+    },
+    "mavlinkParamsSaved": {
+        "message": "Configuració de MAVLink desada."
+    },
+    "mavlinkParamsSaveFailed": {
+        "message": "El controlador de vol no ha desat la configuració de MAVLink. No ho permet mentre està armat."
+    },
+    "mavlinkParamRejected": {
+        "message": "El controlador de vol ha rebutjat aquest valor per a {{id}}."
+    },
+    "mavlinkParamTimeout": {
+        "message": "Cap resposta per a {{id}}."
+    },
+    "mavlinkParamCliName": {
+        "message": "Configuració de la CLI: {{name}}"
+    },
+    "mavlinkParamGroupGcs": {
+        "message": "Estació terrestre"
+    },
+    "mavlinkParamGroupAutopilot": {
+        "message": "Autopilot"
+    },
+    "mavlinkParamGroupWaypoint": {
+        "message": "Punts de pas"
+    },
+    "mavlinkParamGroupStreamRate": {
+        "message": "Freqüències del flux de telemetria (Hz)"
+    },
+    "mavlinkParamGroupOther": {
+        "message": "Altre"
+    },
+    "mavlinkParam_GCS_SYSID": {
+        "message": "ID del sistema de l'estació terrestre (0: el primer vist)"
+    },
+    "mavlinkParam_GCS_FS_TIMEOUT": {
+        "message": "Temps d'espera per pèrdua de GCS (s)"
+    },
+    "mavlinkParam_GCS_FS_ACTION": {
+        "message": "Acció per pèrdua de GCS"
+    },
+    "mavlinkParam_AP_MAX_VEL": {
+        "message": "Velocitat màxima (cm/s)"
+    },
+    "mavlinkParam_AP_MAX_ANGLE": {
+        "message": "Angle màxim (°)"
+    },
+    "mavlinkParam_AP_HOVER_THR": {
+        "message": "Accelerador vol estacionari"
+    },
+    "mavlinkParam_AP_LAND_ALT": {
+        "message": "Altitud d'aterratge (m)"
+    },
+    "mavlinkParam_AP_LAND_RATE": {
+        "message": "Velocitat de descens a l'aterratge (cm/s)"
+    },
+    "mavlinkParam_AP_MIN_NAV_ALT": {
+        "message": "Altitud mínima de navegació (m)"
+    },
+    "mavlinkParam_AP_YAW_MODE": {
+        "message": "Mode Yaw"
+    },
+    "mavlinkParam_AP_RX_LOSS": {
+        "message": "Política en cas de pèrdua del receptor"
+    },
+    "mavlinkParam_AP_MAX_DIST": {
+        "message": "Distància màxima de casa (m)"
+    },
+    "mavlinkParam_AP_FENCE_ACTION": {
+        "message": "Acció de geovalla"
+    },
+    "mavlinkParam_WP_RADIUS": {
+        "message": "Radi d'arribada al punt de pas (cm)"
+    },
+    "mavlinkParam_WP_HOLD_RADIUS": {
+        "message": "Radi de manteniment en punt de pas (cm)"
+    },
+    "mavlinkParam_WP_ORBIT_RADIUS": {
+        "message": "Radi de l'òrbita de manteniment (cm)"
+    },
+    "mavlinkParam_SR_EXT_STAT": {
+        "message": "Estat addicional"
+    },
+    "mavlinkParam_SR_RC_CHAN": {
+        "message": "Canals RC"
+    },
+    "mavlinkParam_SR_POS": {
+        "message": "Posició"
+    },
+    "mavlinkParam_SR_EXTRA1": {
+        "message": "Actitud"
+    },
+    "mavlinkParam_SR_EXTRA2": {
+        "message": "HUD"
+    },
+    "mavlinkParam_SR_EXTRA3": {
+        "message": "Bateria i sistema"
+    },
+    "mavlinkControlTitle": {
+        "message": "Control"
+    },
+    "mavlinkControlHelp": {
+        "message": "Ordres enviades a través de l'enllaç MAVLink. El controlador de vol decideix si executar-les i rebutja aquelles que no estan permeses pels seus controls d'activació i seguretat."
+    },
+    "mavlinkFlightMode": {
+        "message": "Mode de vol"
+    },
+    "mavlinkModeUnknown": {
+        "message": "Desconegut"
+    },
+    "mavlinkArm": {
+        "message": "Armar"
+    },
+    "mavlinkDisarm": {
+        "message": "Desarmat"
+    },
+    "mavlinkReturnToLaunch": {
+        "message": "Retorn al llançament"
+    },
+    "mavlinkArmConfirm": {
+        "message": "Voleu activar el controlador de vol des d'aquí? Traieu les hèlices a la taula de treball. Els motors poden girar un cop activat."
+    },
+    "mavlinkDisarmConfirm": {
+        "message": "Desarmar ara? Els motors s'aturen a l'instant. A l'aire, l'aparell cau."
+    },
+    "mavlinkReturnToLaunchConfirm": {
+        "message": "Iniciar el rescat per GPS i tornar volant al punt d'origen?"
+    },
+    "mavlinkResultAccepted": {
+        "message": "Fet."
+    },
+    "mavlinkResultTemporarilyRejected": {
+        "message": "El controlador de vol ha rebutjat això de moment. Comprova'n l'estat d'activació i el mode de vol."
+    },
+    "mavlinkResultRefused": {
+        "message": "El controlador de vol ha rebutjat això."
+    },
+    "mavlinkResultUnsupported": {
+        "message": "Aquest programari no admet aquesta ordre."
+    },
+    "mavlinkArmUnsupported": {
+        "message": "Aquest programari s'ha compilat sense l'activació remota."
+    },
+    "mavlinkResultNoAnswer": {
+        "message": "Sense resposta del controlador de vol."
+    },
+    "mavlinkGuidedTitle": {
+        "message": "Vol guiat"
+    },
+    "mavlinkGuidedHelp": {
+        "message": "Feu clic al mapa per seleccionar un objectiu i, tot seguit, envieu-hi el vehicle. Les altituds es refereixen al punt d'origen; per tant, el controlador de vol necessita tenir fixat aquest punt. El sistema rebutja qualsevol acció que no estigui permesa per les comprovacions prèvies a l'activació o a la navegació."
+    },
+    "mavlinkGuidedPickTarget": {
+        "message": "Feu clic al mapa, o introduïu una latitud i una longitud, per triar un objectiu."
+    },
+    "mavlinkGuidedLatitude": {
+        "message": "Latitud objectiu (°)"
+    },
+    "mavlinkGuidedLongitude": {
+        "message": "Longitud objectiu (°)"
+    },
+    "mavlinkGuidedTarget": {
+        "message": "Objectiu: {{lat}}, {{lon}}"
+    },
+    "mavlinkGuidedAltitude": {
+        "message": "Altitud (m sobre el punt d'origen)"
+    },
+    "mavlinkGuidedAltitudeHelp": {
+        "message": "Per a l'enlairament, l'alçada a la qual ascendir. Per a «Anar a» i «Òrbita», deixeu-ho buit per mantenir l'altitud actual."
+    },
+    "mavlinkGuidedSpeed": {
+        "message": "Velocitat (m/s)"
+    },
+    "mavlinkGuidedSpeedHelp": {
+        "message": "Deixa-ho buit per a la velocitat predeterminada del controlador de vol."
+    },
+    "mavlinkGuidedOrbitRadius": {
+        "message": "Radi de l'òrbita (m)"
+    },
+    "mavlinkGuidedCurrentAltitude": {
+        "message": "altitud actual"
+    },
+    "mavlinkGuidedTakeoff": {
+        "message": "Enlairar-se"
+    },
+    "mavlinkGuidedLand": {
+        "message": "Aterrar"
+    },
+    "mavlinkGuidedGoTo": {
+        "message": "Ves a l'objectiu"
+    },
+    "mavlinkGuidedOrbit": {
+        "message": "Òrbita de l'objectiu"
+    },
+    "mavlinkGuidedPause": {
+        "message": "Pausa"
+    },
+    "mavlinkGuidedResume": {
+        "message": "Continuar missió"
+    },
+    "mavlinkGuidedStartMission": {
+        "message": "Comença missió"
+    },
+    "mavlinkGuidedSetSpeed": {
+        "message": "Establir velocitat"
+    },
+    "mavlinkGuidedResetSpeed": {
+        "message": "Velocitat per defecte"
+    },
+    "mavlinkGuidedTakeoffConfirm": {
+        "message": "Armar, enlairar-se i mantenir-se a {{altitude}} m sobre el punt d'origen? Els motors es posen en marxa."
+    },
+    "mavlinkGuidedLandConfirm": {
+        "message": "Terreny on es troba el vehicle ara?"
+    },
+    "mavlinkGuidedGoToConfirm": {
+        "message": "Volar cap a l'objectiu a {{altitude}} m per sobre del punt d'origen i mantenir-s'hi?"
+    },
+    "mavlinkGuidedOrbitConfirm": {
+        "message": "Volar cap a l'objectiu encercla'n-lo a {{altitude}} m per sobre del punt d'origen?"
+    },
+    "mavlinkGuidedResumeConfirm": {
+        "message": "Vols continuar la missió des d'on s'ha interromput?"
+    },
+    "mavlinkGuidedStartMissionConfirm": {
+        "message": "Iniciar la missió emmagatzemada al controlador de vol des del seu primer punt de pas?"
+    },
+    "mavlinkTakeoffUnsupported": {
+        "message": "Aquest programari s'ha creat sense l'opció d'activació remota, per la qual cosa no pot enlairar-se per ordre."
+    },
+    "mavlinkMissionTitle": {
+        "message": "Missió"
+    },
+    "mavlinkMissionHelp": {
+        "message": "La missió emmagatzemada al controlador de vol, mitjançant el protocol de missions MAVLink. Es tracta de la mateixa missió que la pestanya «Pla de vol» (Flight Plan) llegeix i escriu a través de l'MSP. Planifiqueu-la a la pestanya «Pla de vol» i carregueu-la aquí per enviar-la a través d'aquest enllaç."
+    },
+    "mavlinkMissionNotRead": {
+        "message": "No llegit encara."
+    },
+    "mavlinkMissionEmpty": {
+        "message": "El controlador de vol no té cap missió."
+    },
+    "mavlinkMissionStale": {
+        "message": "La missió al controlador de vol ha canviat des que es va llegir aquí. Torna-la a llegir."
+    },
+    "mavlinkMissionItem": {
+        "message": "Element"
+    },
+    "mavlinkMissionValue": {
+        "message": "Valor"
+    },
+    "mavlinkMissionWaypoint": {
+        "message": "Punt de pas"
+    },
+    "mavlinkMissionOrbit": {
+        "message": "Òrbita"
+    },
+    "mavlinkMissionSpeed": {
+        "message": "Velocitat"
+    },
+    "mavlinkMissionSpeedValue": {
+        "message": "{{speed}} m/s"
+    },
+    "mavlinkMissionSeconds": {
+        "message": "{{seconds}} s"
+    },
+    "mavlinkMissionAltitude": {
+        "message": "{{altitude}} m AMSL"
+    },
+    "mavlinkMissionRead": {
+        "message": "Llegir missió"
+    },
+    "mavlinkMissionUpload": {
+        "message": "Puja pla de vol ({{count}})"
+    },
+    "mavlinkMissionClear": {
+        "message": "Esborrar missió"
+    },
+    "mavlinkMissionUploadConfirm": {
+        "message": "Voleu substituir la missió al controlador de vol pel pla de la pestanya «Pla de vol»? Està desat al controlador de vol."
+    },
+    "mavlinkMissionClearConfirm": {
+        "message": "Suprimir la missió emmagatzemada al controlador de vol?"
+    },
+    "mavlinkMissionUploaded": {
+        "message": "Missió pujada."
+    },
+    "mavlinkMissionDenied": {
+        "message": "El controlador de vol ho ha rebutjat: no es modifica la missió mentre s'està duent a terme."
+    },
+    "mavlinkMissionNoSpace": {
+        "message": "El controlador de vol no té espai per a tants punts de pas."
+    },
+    "mavlinkMissionRefused": {
+        "message": "El controlador de vol ha rebutjat la missió ({{reason}})."
+    },
+    "mavlinkGuidedNoMission": {
+        "message": "No iniciat: el controlador de vol ja no informa de cap missió."
+    },
+    "mavlinkMissionNothingToSend": {
+        "message": "No s'ha carregat: MAVLink no pot transmetre cap dels punts de pas del pla. La missió al controlador de vol roman inalterada."
+    },
+    "mavlinkMissionUnverified": {
+        "message": "No es va poder recuperar la missió, de manera que es desconeix què va conservar el controlador de vol."
+    },
+    "mavlinkMissionLossFigure8": {
+        "message": "Punt de pas {{waypoint}}: MAVLink no té figura 8; es manté en posició."
+    },
+    "mavlinkMissionLossYawRate": {
+        "message": "Punt de pas {{waypoint}}: MAVLink no té límit de velocitat de yaw, per tant no s'envia."
+    },
+    "mavlinkMissionLossFlyover": {
+        "message": "Punt de pas {{waypoint}}: aquest programari recorre tots els punts de pas per fly-by."
+    },
+    "mavlinkMissionDiffSpeed": {
+        "message": "Punt de pas {{waypoint}}: no s'ha desat la velocitat; vola a la velocitat predeterminada."
+    },
+    "mavlinkMissionDiffDuration": {
+        "message": "Punt de pas {{waypoint}}: la durada no s'ha respectat exactament."
+    },
+    "mavlinkMissionDiffMissing": {
+        "message": "Punt de pas {{waypoint}}: el controlador de vol no l'ha mantingut tal com s'ha enviat."
+    },
+    "mavlinkMissionDiffPosition": {
+        "message": "Punt de pas {{waypoint}}: la posició no s'ha respectat exactament."
+    },
+    "mavlinkMissionDiffAltitude": {
+        "message": "Punt de pas {{waypoint}}: l'altitud no s'ha respectat."
+    },
+    "mavlinkMissionDiffExtra": {
+        "message": "Element {{waypoint}}: el controlador de vol té un element que no s'ha enviat."
     }
 }

@@ -8630,9 +8630,6 @@
     "preflightNoData": {
         "message": "Укажите местоположение для загрузки данных об окружающей среде"
     },
-    "preflightAttribution": {
-        "message": "Данные о погоде: Open-Meteo.com (CC BY 4.0) | Солнечные данные: NOAA Space Weather Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Сохранённые местоположения..."
     },
@@ -8662,9 +8659,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Не удалось определить местоположение. Пожалуйста, введите координаты вручную."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Не удалось определить местоположение. Используется приблизительное по IP (ipapi.co)."
     },
     "preflightIpConsentAllow": {
         "message": "Разрешить"

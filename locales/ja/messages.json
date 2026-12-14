@@ -8338,9 +8338,6 @@
     "preflightNoData": {
         "message": "環境データを読み込む場所を設定します"
     },
-    "preflightAttribution": {
-        "message": "気象データ: Open-Meteo.com (CC BY 4.0) ｜ 太陽データ: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "場所を保存中..."
     },
@@ -8370,9 +8367,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "位置を検出できませんでした。座標を手動で入力してください。"
-    },
-    "preflightIpConsentMessage": {
-        "message": "ブラウザで位置情報の取得に失敗しました。ipapi.co [サードパーティサービス] を使用して、IPアドレスからおおよその位置を検出できます。"
     },
     "preflightIpConsentAllow": {
         "message": "許可"

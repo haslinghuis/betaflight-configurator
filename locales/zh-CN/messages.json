@@ -31,6 +31,10 @@
     "search": {
         "message": "搜索"
     },
+    "settingsSearchTitle": {
+        "message": "搜索设置",
+        "description": "Title and accessible label for the global settings search"
+    },
     "dontShowAgain": {
         "message": "不再显示"
     },
@@ -209,6 +213,12 @@
     "save": {
         "message": "保存"
     },
+    "saveAndReboot": {
+        "message": "保存并重启"
+    },
+    "refresh": {
+        "message": "刷新"
+    },
     "autoConnectEnabled": {
         "message": "自动连接：已启用——检测到新端口时，应用会自动尝试连接"
     },
@@ -352,6 +362,10 @@
     },
     "tabOptions": {
         "message": "选项"
+    },
+    "sidebarSettingsMenu": {
+        "message": "设置",
+        "description": "Accessible label for the gear button in the sidebar footer that opens the settings menu (Options, Log, dark mode, expert mode)."
     },
     "sidebarToggleDarkMode": {
         "message": "切换黑暗/明亮模式",
@@ -2199,6 +2213,14 @@
         "message": "一个额外的、完全由摇杆输入信号所决定的驱动因子，用以帮助飞机快速响应摇杆动作。<br><br>前馈并不会引起震荡，可以在相似响应水平下有更低的 P 值，并抵消 D 对于摇杆输入的自然抗阻。<br><br>低值或者零值将使得摇杆响应更加平滑但延迟更大。",
         "description": "Feedforward Term helpicon message on PID table titlebar"
     },
+    "pidTuningPhysicalUnits": {
+        "message": "物理单位",
+        "description": "Section label above the PID gains expressed in physical units"
+    },
+    "pidTuningPhysicalUnitP": {
+        "message": "% / 100°/s",
+        "description": "Unit label for P in physical units"
+    },
     "pidTuningMaxRateWarning": {
         "message": "<span class=\"message-negative\"><b>警告:</b></span> 非常高的 rate 可能会导致突然减速时发生电机失步。"
     },
@@ -2441,6 +2463,10 @@
     },
     "auxiliaryToggleUnused": {
         "message": "隐藏未使用的模式"
+    },
+    "auxiliarySearch": {
+        "message": "搜索模式",
+        "description": "Accessible label and placeholder for the Modes tab search field. Matches any part of a mode name from the second character."
     },
     "auxiliaryMin": {
         "message": "最小"
@@ -8448,9 +8474,6 @@
     "preflightNoData": {
         "message": "设置一个位置以加载环境数据"
     },
-    "preflightAttribution": {
-        "message": "天气数据: Open-Meteo.com (CC BY 4.0) | 太阳数据: NOAA 空间天气预测中心"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "已保存地点……"
     },
@@ -8480,9 +8503,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "无法检测位置。请手动输入坐标。"
-    },
-    "preflightIpConsentMessage": {
-        "message": "浏览器定位失败。您的大致位置可以通过 ipapi.co 第三方服务通过您的 IP 地址检测到。"
     },
     "preflightIpConsentAllow": {
         "message": "允许"
@@ -8753,5 +8773,8 @@
     },
     "pidTuningWingMiscPitchOffsetHelp": {
         "message": "自稳模式下以0.1度计的俯仰偏移。正值代表机翼向下倾斜"
+    },
+    "tabMavlink": {
+        "message": "MAVLink"
     }
 }

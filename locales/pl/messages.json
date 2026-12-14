@@ -7227,9 +7227,6 @@
     "preflightNoData": {
         "message": "Ustaw lokalizację, aby załadować dane środowiska"
     },
-    "preflightAttribution": {
-        "message": "Dane pogodowe: Open-Meteo.com (CC BY 4.0) | Dane słoneczne: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "Zapisane lokalizacje..."
     },
@@ -7259,9 +7256,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "Nie można wykryć lokalizacji. Wprowadź współrzędne ręcznie."
-    },
-    "preflightIpConsentMessage": {
-        "message": "Lokalizacja przeglądarki nie powiodła się. Twoja przybliżona lokalizacja może zostać wykryta za pomocą adresu IP za pośrednictwem usługi ipapi.co, innej firmy."
     },
     "preflightIpConsentAllow": {
         "message": "Pozwól"

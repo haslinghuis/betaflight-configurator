@@ -8996,9 +8996,6 @@
     "preflightRainProb": {
         "message": "المطر %"
     },
-    "displayUnitsHelp": {
-        "message": "يتحكم في وحدات العرض داخل التطبيق وخطة الطيران. يتم ضبط إعدادات وحدة التحكم بالطيران ووحدات العرض على الشاشة (OSD) بشكل منفصل."
-    },
     "displayUnits": {
         "message": "وحدات العرض"
     },
@@ -9086,9 +9083,6 @@
     "preflightNoData": {
         "message": "حدّد موقعاً لتحميل بيانات البيئة"
     },
-    "preflightAttribution": {
-        "message": "بيانات الطقس: Open-Meteo.com (CC BY 4.0) | البيانات الشمسية: NOAA Space Weather Prediction Center"
-    },
     "preflightSavedLocationsPlaceholder": {
         "message": "المواقع المحفوظة..."
     },
@@ -9118,9 +9112,6 @@
     },
     "preflightGeolocationFailed": {
         "message": "تعذر اكتشاف الموقع. الرجاء إدخال الإحداثيات يدوياً."
-    },
-    "preflightIpConsentMessage": {
-        "message": "فشل تحديد الموقع عبر المتصفح. يمكن تحديد موقعك التقريبي باستخدام عنوان IP الخاص بك عبر ipapi.co، وهي خدمة طرف ثالث."
     },
     "preflightIpConsentAllow": {
         "message": "سماح"

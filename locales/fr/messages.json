@@ -152,7 +152,7 @@
         "message": "Version du Firmware virtuel"
     },
     "portOverrideText": {
-        "message": "Port:"
+        "message": "Port :"
     },
     "connectVirtualDescription": {
         "message": "Simuler un contrôleur de vol sans matériel.",
@@ -471,25 +471,25 @@
         "message": "Bande passante"
     },
     "autotuneCrossover": {
-        "message": "Gain Crossover"
+        "message": "Coupure du gain"
     },
     "autotunePhaseMargin": {
         "message": "Marge de phase"
     },
     "autotuneTargetCrossover": {
-        "message": "Crossover Limit"
+        "message": "Limite de coupure"
     },
     "autotuneMaxPhaseMargin": {
-        "message": "Max Phase Margin"
+        "message": "Marge de phase max."
     },
     "autotunePredictedSensitivity": {
-        "message": "Predicted Peak Sens."
+        "message": "Pic de sensibilité prévu"
     },
     "autotuneLoopDelay": {
-        "message": "Loop Delay"
+        "message": "Retard de boucle"
     },
     "autotuneTargetMargin": {
-        "message": "Tuning target"
+        "message": "Objectif de réglage"
     },
     "autotuneMarginAggressive": {
         "message": "Agressive"
@@ -498,7 +498,7 @@
         "message": "Normal"
     },
     "autotuneMarginConservative": {
-        "message": "Conservative"
+        "message": "Prudent"
     },
     "autotuneTargetUnreachable": {
         "message": "$1 : this craft cannot reach $2° of phase margin (its limit is about $3), so the gain is held rather than guessed. Choose a lower target, or add D to raise the limit."
@@ -687,7 +687,7 @@
         "message": "Fichiers Firmware"
     },
     "serialPortOpened": {
-        "message": "Connexion au port série ID: $1 <span class=\"message-positive\">réussie</span>opened with ID: $1"
+        "message": "Port série ouvert <span class=\"message-positive\">avec succès</span>, ID : $1"
     },
     "serialPortOpenFail": {
         "message": "<span class=\"message-negative\">Echec</span> d'ouverture du port série"
@@ -840,7 +840,7 @@
         "message": "<strong>Aucun protocole de sortie vers les moteurs n'est sélectionné</strong>.<br>Veuillez choisir un protocole correspondant à vos ESC dans '$t(configurationEscFeatures.message)' l'onglet '$t(tabMotorTesting.message)'.<br>$t(escProtocolDisabledMessage.message)"
     },
     "reportProblemsDialogACC_NEEDS_CALIBRATION": {
-        "message": "<strong>l'accéléromètre est activé mais il n'est pas calibré</strong>. <br>Si vous envisagez d'utiliser l'accéléromètre, veuillez suivre les instructions '$t(initialSetupButtonCalibrateAccel.message)' dans l'onglet '$t(tabSetup.message)'. Si une fonction nécessitant l'accéléromètre (auto level modes, sauvetage GPS, . .) est activée, l'armement de l'engin sera désactivé jusqu'à ce que l'accéléromètre ait été calibré.<br>Si vous ne prévoyez pas d'utiliser l'accéléromètre, il est recommandé de le désactiver dans '$t(configurationSystem.message)' dans l'onglet '$t(tabConfiguration.message)'."
+        "message": "<strong>L'accéléromètre est activé mais il n'est pas calibré</strong>.<br>Si vous comptez utiliser l'accéléromètre, suivez les instructions « $t(initialSetupButtonCalibrateAccel.message) » dans l'onglet « $t(tabSensorConfig.message) ». Si une fonction qui nécessite l'accéléromètre (modes auto-stabilisés, Sauvetage GPS…) est activée, l'armement de l'appareil sera bloqué tant que l'accéléromètre n'aura pas été calibré.<br>Si vous ne comptez pas utiliser l'accéléromètre, il est conseillé de le désactiver dans « $t(configurationSystem.message) » de l'onglet « $t(tabConfiguration.message) »."
     },
     "infoVersionOs": {
         "message": "OS : <strong>{{operatingSystem}}</strong>",
@@ -1048,7 +1048,7 @@
         "message": "Les notes de version du firmware peuvent être lues sur la page des versions GitHub, <a href=\"https://github.com/Betaflight/Betaflight/releases\" target=\"_blank\" rel=\"noopener noreferrer\">ici</a>."
     },
     "defaultSupportHead": {
-        "message": "Support"
+        "message": "Assistance"
     },
     "defaultSupportSubline2": {
         "message": "Développeurs"
@@ -1101,10 +1101,10 @@
         "description": "Heading value shown on Setup tab when magnetometer is active"
     },
     "initialSetupPitch": {
-        "message": "Pitch:"
+        "message": "Tangage :"
     },
     "initialSetupRoll": {
-        "message": "Roll:"
+        "message": "Roulis :"
     },
     "initialSetupInfoHead": {
         "message": "Info Système"
@@ -1144,13 +1144,13 @@
         "message": "Aucune prise en charge de l'API MSP avant 1.46"
     },
     "initialSetupRSSI": {
-        "message": "RSSI:"
+        "message": "RSSI :"
     },
     "initialSetupRSSIValue": {
         "message": "$1 dBm"
     },
     "initialSetupMCU": {
-        "message": "MCU:"
+        "message": "MCU :"
     },
     "initialSetupArmingDisableFlags": {
         "message": "Paramètres empêchant l'armement:"
@@ -1366,7 +1366,7 @@
         "message": "Serveur indisponible"
     },
     "initialSetupAttitude": {
-        "message": "$1 deg"
+        "message": "$1°"
     },
     "initialSetupAccelCalibStarted": {
         "message": "Calibrage de l'accéléromètre commencé"
@@ -1402,7 +1402,7 @@
         "message": "Cette fonctionnalité est désactivée lorsque AIRMODE est activé"
     },
     "featureSERVO_TILT": {
-        "message": "Servo gimbal"
+        "message": "Nacelle à servos"
     },
     "featureSERVO_TILTTip": {
         "message": "Cette fonctionnalité active le mode CAMSTAB, qui permet de stabiliser jusqu'à deux axes en utilisant l'accéléromètre"
@@ -1499,7 +1499,7 @@
         "message": "Filtre coupe bande dynamique du gyro"
     },
     "configurationMixer": {
-        "message": "Mixer"
+        "message": "Mixeur"
     },
     "configurationFeatures": {
         "message": "Autres fonctionnalités"
@@ -1696,13 +1696,13 @@
         "message": "Plat"
     },
     "boardAlignmentWizard-StepPitch": {
-        "message": "Pitch"
+        "message": "Tangage"
     },
     "boardAlignmentWizard-StepRoll": {
-        "message": "Roll"
+        "message": "Roulis"
     },
     "boardAlignmentWizard-StepYaw": {
-        "message": "Yaw"
+        "message": "Lacet"
     },
     "boardAlignmentWizard-Confirmed": {
         "message": "Capturé !"
@@ -1765,7 +1765,7 @@
         "message": "Inactivité des moteurs (%)"
     },
     "configurationMotorIdleHelp": {
-        "message": "Définit la vitesse d'inactivité des moteurs lorsque armé et que l'accélérateur est 'faible' (ci-dessous `min_check`).<br/><br/><strong class=\"message-positive\">Le ralenti dynamique n'est pas activé</strong><br/><br/>Chaque moteur reçoit `min_command` plus le pourcentage d'inactivité du moteur.<br/><br/><b>Quand la vitesse d'inactivité est trop lente</b>: les moteurs ne peuvent pas démarrer de manière fiable, tourner lentement ou se désynchroniser en retournements ou roulements.<br/><br/><b>Quand la vitesse d'inactivité est trop lente</b>: l'appareil peut se sentir 'flottant'.<br/><br/><b>Note</b>: les ESC analogiques doivent être calibrés afin que les moteurs commencent juste au-dessus de `min_command`.<br/><br/><strong class=\"message-positive\">Vitesse Ralenti Dynamique activé</strong><br/><br/>Lors de l'armement la valeur 'normale' de Vitesse Ralenti est envoyée à chaque moteur, jusqu'à ce qu'il tourne.<br/><br/>Une fois tourné, le signal moteur est ajusté pour atteindre le Tr/min cible.<br/><br/>Avant le décollage, le signal du moteur est limité au pourcentage d'inactivité du moteur, et le Tr/min fixé peut ne pas être atteint. C'est OK. Quand l'accélérateur est augmenté au-dessus du pourcentage `airmode_motor_start_throttle`, la limite est beaucoup plus élevée, et le Tr/min défini devrait être atteint au ralenti.<br/><br/><b>Idle trop faible</b>: les moteurs peuvent ne pas démarrer de manière fiable<br/><br/><b><b> Idle trop élevé</b>: secouer avant le décollage (seulement si le ralenti dynamique est aussi élevé)<br/><br/><b>Note</b>: Idle dynamique nécessite DShot et Télémétrie DShot."
+        "message": "Définit la vitesse de ralenti des moteurs quand l'appareil est armé et que les gaz sont « bas » (sous `min_check`).<br/><br/><strong class=\"message-positive\">Ralenti dynamique désactivé</strong><br/><br/>Chaque moteur reçoit `min_command` plus le pourcentage de ralenti moteur (Motor Idle).<br/><br/><b>Ralenti trop bas</b> : les moteurs peuvent mal démarrer, monter lentement en régime ou se désynchroniser pendant les flips et les rolls.<br/><br/><b>Ralenti trop haut</b> : l'appareil peut sembler « flotter ».<br/><br/><b>Remarque</b> : les ESC analogiques doivent être calibrés pour que les moteurs démarrent juste au-dessus de `min_command`.<br/><br/><strong class=\"message-positive\">Ralenti dynamique activé</strong><br/><br/>À l'armement, la valeur de ralenti « normale » est envoyée à chaque moteur, jusqu'à ce qu'il tourne.<br/><br/>Une fois les moteurs en rotation, le signal est ajusté pour atteindre le régime (tr/min) visé.<br/><br/>Avant le décollage, le signal moteur est limité au pourcentage de ralenti moteur, et le régime visé peut ne pas être atteint. C'est normal. Quand les gaz dépassent le pourcentage `airmode_motor_start_throttle`, la limite est bien plus élevée et le régime visé devrait être atteint au ralenti.<br/><br/><b>Ralenti trop bas</b> : les moteurs peuvent mal démarrer<br/><br/><b>Ralenti trop haut</b> : tremblements avant le décollage (seulement si le ralenti dynamique est lui aussi élevé)<br/><br/><b>Remarque</b> : le ralenti dynamique nécessite le DShot et la télémétrie DShot."
     },
     "configurationMotorPoles": {
         "message": "Pôles moteur",
@@ -2037,7 +2037,7 @@
         "message": "Configuration/MSP"
     },
     "portsSerialRx": {
-        "message": "Serial Rx"
+        "message": "RX série"
     },
     "portsSerialRxHelp": {
         "message": "Activer ou désactiver le récepteur série de télécommande (RX) sur UART spécifié. Un seul est autorisé."
@@ -2082,7 +2082,7 @@
         "message": "Configurer"
     },
     "portsTileCanNode": {
-        "message": "Node"
+        "message": "Nœud"
     },
     "portsClaimActiveHelp": {
         "message": "Le port est actif pour cette fonctionnalité"
@@ -2124,13 +2124,13 @@
         "message": "Caméra (protocole RunCam)"
     },
     "portsClaimGimbal": {
-        "message": "Gimbal"
+        "message": "Nacelle"
     },
     "portsClaimVtx": {
         "message": "Émetteur vidéo"
     },
     "portsClaimRangefinder": {
-        "message": "Rangefinder"
+        "message": "Télémètre"
     },
     "portsClaimOpticalflow": {
         "message": "Capteur optique"
@@ -2220,7 +2220,7 @@
         "message": "ESC"
     },
     "portsFunction_RX_SERIAL": {
-        "message": "Serial RX"
+        "message": "RX série"
     },
     "portsFunction_BLACKBOX": {
         "message": "Blackbox log"
@@ -2241,13 +2241,13 @@
         "message": "VTX (MSP + Displayport)"
     },
     "portsFunction_GIMBAL": {
-        "message": "Gimbal"
+        "message": "Nacelle"
     },
     "portsFunction_OSD_CUSTOM_TEXT": {
         "message": "Texte personnalisé OSD"
     },
     "pidTuningProfileOption": {
-        "message": "Profile $1"
+        "message": "Profil $1"
     },
     "pidTuningRateProfileOption": {
         "message": "Profile rate $1"
@@ -2346,7 +2346,7 @@
         "message": "Paramètres divers"
     },
     "receiverRcSmoothing": {
-        "message": "RC Smoothing"
+        "message": "Lissage RC"
     },
     "receiverRcSmoothingAuto": {
         "message": "Auto"
@@ -2536,7 +2536,7 @@
         "message": "RC Rate"
     },
     "pidTuningMaxVel": {
-        "message": "Max Vel [deg/s]"
+        "message": "Vit. max [°/s]"
     },
     "pidTuningRate": {
         "message": "Rate"
@@ -2641,7 +2641,7 @@
         "message": "Curseurs de réglage PID"
     },
     "pidTuningSliderPidsMode": {
-        "message": "Mode:",
+        "message": "Mode :",
         "description": "Pidtuning slider mode can be OFF, RP or RPY"
     },
     "pidTuningSliderModeHelp": {
@@ -2723,19 +2723,19 @@
         "message": "Réinitialiser"
     },
     "receiverRowContainerRoll": {
-        "message": "Roll [A]:",
+        "message": "Roulis [A] :",
         "description": "Roll label in signal graph"
     },
     "receiverRowContainerPitch": {
-        "message": "Pitch [E]:",
+        "message": "Tangage [E] :",
         "description": "Pitch label in signal graph"
     },
     "receiverRowContainerYaw": {
-        "message": "Yaw [R]:",
+        "message": "Lacet [R] :",
         "description": "Yaw label in signal graph"
     },
     "receiverRowContainerThrottle": {
-        "message": "Throttle [T]:",
+        "message": "Gaz [T] :",
         "description": "Throttle label in signal graph"
     },
     "receiverButtonBind": {
@@ -2752,7 +2752,7 @@
         "description": "Button that opens a window with a radio emulator on the receiver tab. Actually only enabled for MSP protocol"
     },
     "receiverDataRefreshed": {
-        "message": "Données de réglage de la Radio Commande <strong> actualisées </ strong>"
+        "message": "Données de réglage RC <strong>actualisées</strong>"
     },
     "receiverModelPreview": {
         "message": "Prévisualisation"
@@ -3097,10 +3097,10 @@
         "message": "Sélection des profils de Rate"
     },
     "adjustmentsFunction13": {
-        "message": "Pitch Rate"
+        "message": "Rate tangage"
     },
     "adjustmentsFunction14": {
-        "message": "Roll Rate"
+        "message": "Rate roulis"
     },
     "adjustmentsFunction15": {
         "message": "Ajustement du P Pitch"
@@ -3248,14 +3248,14 @@
         "description": "Unit for GPS position."
     },
     "gpsAltitude": {
-        "message": "Altitude:"
+        "message": "Altitude :"
     },
     "gpsLatitude": {
-        "message": "Latitude:",
+        "message": "Latitude :",
         "description": "Show GPS position - Latitude"
     },
     "gpsLongitude": {
-        "message": "Longitude:",
+        "message": "Longitude :",
         "description": "Show GPS position - Longitude"
     },
     "gpsHeading": {
@@ -3296,7 +3296,7 @@
         "message": "ID Gnss"
     },
     "gpsSignalSatId": {
-        "message": "Sat ID"
+        "message": "ID sat."
     },
     "gpsSignalQuality": {
         "message": "Qualité"
@@ -3803,7 +3803,7 @@
         "message": "Sonar - cm"
     },
     "sensorsPitotTitle": {
-        "message": "Airspeed - cm/s"
+        "message": "Vitesse air - cm/s"
     },
     "cliInfo": {
         "message": "<strong>Note:</strong> Quitter l'onglet CLI ou appuyer sur Déconnecter va <strong>automatiquement</strong> envoyer \"<strong>exit</strong>\" à la console de commande. Avec le dernier firmware, le contrôleur de vol va <strong>redémarrer</strong> et les changements non sauvegardés seront <strong>perdus</strong>.<p><strong><span class=\"message-negative\">Avertissement:</span></strong> Certaines commandes en CLI peuvent produirent des signaux aléatoires envoyés aux sorties moteurs. Ceux-ci, dans certains cas, feront tourner les moteurs si la batterie est connectée. Ainsi, il est fortement recommandé de s'assurer que <strong>la batterie soit déconnectée avant d'entrer des commandes en CLI</strong>."
@@ -3848,7 +3848,7 @@
         "message": "Entrez une commande ici"
     },
     "loggingNote": {
-        "message": "Les données sont enregistrées dans cet onglet <span class=\"message-negative\">uniquement</span>, quitter l'onglet <span class=\"message-negative\">arrête</span> l'enregistrement et l'application retourne en <strong>\"configurateur\"</strong>.<br /> Peu importe la période de rafraîchissement, les données sont écrites <strong>chaque</strong> seconde afin de préserver les performances."
+        "message": "Les données sont enregistrées <span class=\"message-negative\">uniquement</span> dans cet onglet. Quitter l'onglet <span class=\"message-negative\">annule</span> l'enregistrement et l'application revient à son état normal.<br /> Vous pouvez choisir la période de rafraîchissement globale ; pour des raisons de performances, les données sont écrites dans le fichier journal à intervalle de <strong>1</strong> seconde."
     },
     "loggingPropertiesTitle": {
         "message": "Propriétés du log"
@@ -4008,7 +4008,7 @@
         "message": "Aller sur la page des versions."
     },
     "firmwareFlasherReleaseDate": {
-        "message": "Date:"
+        "message": "Date :"
     },
     "firmwareFlasherReleaseCommit": {
         "message": "Valider :"
@@ -4017,7 +4017,7 @@
         "message": "Cible:"
     },
     "firmwareFlasherReleaseMCU": {
-        "message": "MCU:"
+        "message": "MCU :"
     },
     "firmwareFlasherCloudBuildDetails": {
         "message": "Détails de la Construction du Cloud:"
@@ -4381,7 +4381,7 @@
         "description": "One of the modes of the Led Strip"
     },
     "ledStripFunctionModesOption": {
-        "message": "Modes &amp; Orientation",
+        "message": "Modes et orientation",
         "description": "One of the modes of the Led Strip"
     },
     "ledStripFunctionArmOption": {
@@ -4538,7 +4538,7 @@
         "description": "Label of throttle hue modifier switch on LED Strip tab"
     },
     "ledStripThrottleHueChannel": {
-        "message": "Throttle hue channel",
+        "message": "Voie de teinte selon les gaz",
         "description": "Accessible label for the aux-channel select next to the throttle hue switch"
     },
     "ledStripRainbowOverlay": {
@@ -4597,16 +4597,16 @@
         "message": "rose profond"
     },
     "controlAxisRoll": {
-        "message": "Roll [A]"
+        "message": "Roulis [A]"
     },
     "controlAxisPitch": {
-        "message": "Pitch [E]"
+        "message": "Tangage [E]"
     },
     "controlAxisYaw": {
-        "message": "Yaw [R]"
+        "message": "Lacet [R]"
     },
     "controlAxisThrottle": {
-        "message": "Throttle [T]"
+        "message": "Gaz [T]"
     },
     "controlAxisAux1": {
         "message": "AUX 1"
@@ -4657,7 +4657,7 @@
         "message": "AUX 16"
     },
     "pidTuningBasic": {
-        "message": "Basic/Acro"
+        "message": "Basique/Acro"
     },
     "pidTuningAltitude": {
         "message": "Baromètre & Sonar/Altitude"
@@ -4755,7 +4755,7 @@
         "description": "D Term filter tuning slider label"
     },
     "pidTuningDTermFilterSliderHelp": {
-        "message": "Modifie les coupures du filtre passe-bas du D-term.<br /><br />Déplacer le curseur à gauche augmente le filtrage D (fréquence de coupure plus basse).<br /><br />Déplacer le curseur à droite réduit le filtrage (fréquence de coupure plus élevée).<br /><br />Le D-term est l'élément du PID le plus sensible au bruit et aux raisonnances. Il peut amplifier le bruit de haute fréquence de 10x à 100x. C'est pourquoi la fréquence de coupure du  filtre D est beaucoup plus basse que celle des filtres du gyro.<br /><br />Le filtrage D-term est appliqué après et en plus du filtrage du gyro. Le filtrage D par défaut est optimal pour la majorité des quads et doit rarement être modifié.<br /><br />Déplacer le curseur à gauche réduit la chaleur des moteurs pour les quads qui ont beaucoup de bruit et qui ont un réglage de D élevé, mais peut dégrader le propwash pour les machines sans problème. Peut causer des frottements des moteurs à l'armement, des raisonnances en vol et des surchauffe moteur sérieuses.",
+        "message": "Modifie les fréquences de coupure des filtres passe-bas du D-term.<br /><br />Déplacer le curseur vers la gauche renforce le filtrage du D (fréquence de coupure plus basse).<br /><br />Déplacer le curseur vers la droite réduit le filtrage (fréquence de coupure plus haute).<br /><br />Le D-term est l'élément du PID le plus sensible au bruit et aux résonances. Il peut amplifier le bruit à haute fréquence de 10 à 100 fois. C'est pourquoi les fréquences de coupure du filtre D sont bien plus basses que celles des filtres du gyro.<br /><br />Le filtrage du D-term s'applique après le filtrage du gyro, et en plus de lui. Le filtrage D par défaut est optimal pour la plupart des appareils et doit rarement être modifié.<br /><br />Déplacer ce curseur vers la gauche réduit l'échauffement des moteurs sur les appareils bruyants et avec des réglages de D élevés, mais peut augmenter le propwash et les résonances du D à plus basse fréquence.<br /><br />Déplacer le curseur vers la droite est déconseillé, mais peut améliorer le propwash sur les montages propres. Cela peut provoquer des grincements des moteurs à l'armement, des résonances soudaines en vol et une surchauffe grave des moteurs.",
         "description": "D Term filter tuning slider helpicon message"
     },
     "pidTuningPidSlidersHelp": {
@@ -5022,7 +5022,7 @@
         "message": "Améliore les réactions à faible gaz. <br><br>Surtout utile pour les whoops et les ESC 4k. N'a aucun effet lors de gaz plus élevés.<br><br>Le quantité de compensation peut varier entre 0 et 150%. 30-40% est généralement suffisant."
     },
     "pidTuningItermRotation": {
-        "message": "I Term Rotation"
+        "message": "Rotation de l'I Term"
     },
     "pidTuningItermRotationHelp": {
         "message": "Transmet la valeur du vecteur I Term aux autres axes lorsque le quad tourne en yaw continuellement pendant des rolls et pendant des funnels ou autres figures. Très apprécié par les pilotes acro LOS."
@@ -5264,10 +5264,10 @@
         "message": "Cette option détermine ce qu'il se passe lorsque le Failsafe est activé par un switch AUX :<br/><strong>Stage 1</strong> active le Failsafe Stage 1. Ceci est utile si vous souhaitez simuler le comportement exact du Failsafe lors de la perte de signal.<br/><strong>Stage 2</strong> saute le Stage 1 et active la procédure de Stage 2 immédiatement<br/><strong>Kill</strong> désarme les moteurs instantanément (votre machine va crasher)"
     },
     "failsafeSwitchOptionStage1": {
-        "message": "Stage 1"
+        "message": "Étape 1"
     },
     "failsafeSwitchOptionStage2": {
-        "message": "Stage 2"
+        "message": "Étape 2"
     },
     "failsafeSwitchOptionKill": {
         "message": "Tue"
@@ -5598,7 +5598,7 @@
         "description": "Description of the header of the OSD elements column associated to each profile"
     },
     "osdSetupElementsTitle": {
-        "message": "Elements"
+        "message": "Éléments"
     },
     "osdSetupPreviewTitle": {
         "message": "Glisser les éléments pour changer la position",
@@ -5723,7 +5723,7 @@
         "description": "Option for the units system used in the OSD"
     },
     "osdSetupTimersTitle": {
-        "message": "Timers"
+        "message": "Chronomètres"
     },
     "osdSetupAlarmsTitle": {
         "message": "Alarmes"
@@ -6156,7 +6156,7 @@
         "description": "One of the elements of the OSD"
     },
     "osdDescElementDebug": {
-        "message": "Debug variables"
+        "message": "Variables de débogage"
     },
     "osdTextElementDebug2": {
         "message": "Debug2",
@@ -6166,21 +6166,21 @@
         "message": "Déboguer les variables 4 à 7"
     },
     "osdTextElementPIDRoll": {
-        "message": "PID roll",
+        "message": "PID roulis",
         "description": "One of the elements of the OSD"
     },
     "osdDescElementPIDRoll": {
         "message": "PID du Roll"
     },
     "osdTextElementPIDPitch": {
-        "message": "PID pitch",
+        "message": "PID tangage",
         "description": "One of the elements of the OSD"
     },
     "osdDescElementPIDPitch": {
         "message": "PID du Pitch"
     },
     "osdTextElementPIDYaw": {
-        "message": "PID yaw",
+        "message": "PID lacet",
         "description": "One of the elements of the OSD"
     },
     "osdDescElementPIDYaw": {
@@ -6376,7 +6376,7 @@
         "message": "Indique lorsque l'anti gravité est active"
     },
     "osdTextGForce": {
-        "message": "G force",
+        "message": "Force G",
         "description": "One of the elements of the OSD"
     },
     "osdDescGForce": {
@@ -6587,7 +6587,7 @@
         "message": "Capacité de la batterie consommée en Wh"
     },
     "osdTextStatMaxAltitude": {
-        "message": "Altitude maximum",
+        "message": "Altitude maximale",
         "description": "One of the statistics that can be shown at the end of the flight in the OSD"
     },
     "osdDescStatMaxAltitude": {
@@ -6622,14 +6622,14 @@
         "message": "Numéro du log pour ce vol"
     },
     "osdTextStatTimer1": {
-        "message": "Timer 1",
+        "message": "Chronomètre 1",
         "description": "One of the statistics that can be shown at the end of the flight in the OSD"
     },
     "osdDescStatTimer1": {
         "message": "Valeur du Timer 1 au moment du désarmement"
     },
     "osdTextStatTimer2": {
-        "message": "Timer 2",
+        "message": "Chronomètre 2",
         "description": "One of the statistics that can be shown at the end of the flight in the OSD"
     },
     "osdDescStatTimer2": {
@@ -6769,7 +6769,7 @@
         "message": "Statistique inconnue (détails à ajouter dans une prochaine version)"
     },
     "osdTimerSource": {
-        "message": "Source:"
+        "message": "Source :"
     },
     "osdTimerSourceTooltip": {
         "message": "Sélectionnez la source du Timer, cela contrôle la durée / l'événement que le Timer mesure"
@@ -7027,6 +7027,14 @@
     "vtxMessageNotSupported": {
         "message": "<span class=\"message-negative\">Attention :</span> Aucun VTX ne répond actuellement. Choisissez le protocole que le VTX utilise et l'UART auquel il est branché ci-dessous, puis sauvegardez ; les paramètres restants apparaissent une fois que l'appareil répond.",
         "description": "Message to show when the VTX is not supported in the VTX tab"
+    },
+    "vtxMessageNotSupportedPortsTab": {
+        "message": "<span class=\"message-negative\">Attention :</span> votre VTX n'est pas configuré ou n'est pas pris en charge. Vous ne pouvez donc pas modifier ses valeurs d'ici. Ce ne sera possible que si le contrôleur de vol est relié au VTX par un protocole comme Tramp ou SmartAudio, et correctement configuré dans l'onglet $t(tabPorts.message) si nécessaire.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the firmware has no VTX protocol and port settings of its own, so they are set on the Ports tab"
+    },
+    "vtxMessageNotSupportedPortUnreadable": {
+        "message": "<span class=\"message-negative\">Attention :</span> aucun VTX ne répond, et le contrôleur de vol n'a indiqué ni son protocole VTX ni ses réglages de port. Le firmware a peut-être été compilé sans la prise en charge du VTX ; si ce n'est pas le cas, reconnectez-vous et rouvrez cet onglet.",
+        "description": "Message to show when the VTX is not supported in the VTX tab and the vtx_uart setting could not be read on firmware that keeps the VTX port in its own setting"
     },
     "vtxMessageTableNotConfigured": {
         "message": "<span class=\"message-negative\">Attention :</span> Vous devez configurer et enregistrer la table VTX en bas AVANT de pouvoir utiliser les champs $t(vtxSelectedMode.message).",
@@ -7589,7 +7597,7 @@
         "message": "Heatmap Voxel"
     },
     "magVizProjection": {
-        "message": "Triple Projection"
+        "message": "Triple projection"
     },
     "magVizPolar": {
         "message": "Densité polaire"
@@ -7783,26 +7791,26 @@
         "message": "<span class=\"message-negative\"><b>AVERTISSEMENT : Vous allez changer de type de rates.</b></span> Si vous modifiez le type, vos rates seront réglés sur la courbe par défaut."
     },
     "dialogRatesTypeConfirm": {
-        "message": "Change"
+        "message": "Changer"
     },
     "gpsSbasAutoDetect": {
-        "message": "Auto-detect",
+        "message": "Détection auto",
         "description": "One of the options selectable for the GPS SBAS system"
     },
     "gpsSbasEuropeanEGNOS": {
-        "message": "European EGNOS",
+        "message": "EGNOS (Europe)",
         "description": "One of the options selectable for the GPS SBAS system"
     },
     "gpsSbasNorthAmericanWAAS": {
-        "message": "North American WAAS",
+        "message": "WAAS (Amérique du Nord)",
         "description": "One of the options selectable for the GPS SBAS system"
     },
     "gpsSbasJapaneseMSAS": {
-        "message": "Japanese MSAS",
+        "message": "MSAS (Japon)",
         "description": "One of the options selectable for the GPS SBAS system"
     },
     "gpsSbasIndianGAGAN": {
-        "message": "Indian GAGAN",
+        "message": "GAGAN (Inde)",
         "description": "One of the options selectable for the GPS SBAS system"
     },
     "gpsSbasNone": {
@@ -7834,11 +7842,11 @@
         "description": "Hint text in the presets detailed dialog"
     },
     "presetsSourceRepository": {
-        "message": "Source:",
+        "message": "Source :",
         "description": "Text prefixing user defined name of the preset repository containing a preset"
     },
     "presetsVersions": {
-        "message": "Firmware:",
+        "message": "Firmware :",
         "description": "Hint text in the presets detailed dialog"
     },
     "presetsOfficial": {
@@ -8148,7 +8156,7 @@
         "message": "⚠️ Fabricant supporté"
     },
     "firmwareFlasherOptionLabelLegacy": {
-        "message": "Legacy"
+        "message": "Ancienne version"
     },
     "firmwareFlasherOptionLabelNotQualified": {
         "message": "⚠️ Target supportée par le fabricant. Pour le support avec cette carte, contactez son fabricant."
@@ -8269,7 +8277,7 @@
         "message": "Affiche le numéro du prochain waypoint dans le plan de vol actif"
     },
     "osdTextElementWpEta": {
-        "message": "Waypoint ETA",
+        "message": "Arrivée estimée au point de passage",
         "description": "One of the elements of the OSD"
     },
     "osdDescElementWpEta": {
@@ -8609,7 +8617,7 @@
         "message": "Position du vol"
     },
     "preflightUseMyLocation": {
-        "message": "Utiliser Ma Position"
+        "message": "Utiliser ma position"
     },
     "preflightDetecting": {
         "message": "Détection..."
@@ -8627,22 +8635,30 @@
         "message": "Appliquer"
     },
     "preflightLaunchStatus": {
-        "message": "Statut de lancement"
+        "message": "État avant décollage"
     },
     "preflightStatusGo": {
-        "message": "ALLER"
+        "message": "GO"
     },
     "preflightStatusCaution": {
-        "message": "MISE EN GARDE"
+        "message": "PRUDENCE"
     },
     "preflightStatusWarning": {
-        "message": "Avertissement"
+        "message": "ALERTE"
     },
     "preflightStatusNoGo": {
-        "message": "Ne pas ALLER"
+        "message": "NO-GO"
     },
     "preflightStatusNoData": {
         "message": "Aucune donnée"
+    },
+    "preflightStatusUnknown": {
+        "message": "Inconnu",
+        "description": "Launch status when no check could reach a result, or when airspace, obstacles or terrain are not checked and nothing else is worse than go"
+    },
+    "preflightLaunchCheckDetails": {
+        "message": "Résultats des vérifications avant le décollage",
+        "description": "Expandable list under the launch checks, showing each check's result as text"
     },
     "preflightCheckWind": {
         "message": "Vent"
@@ -8663,7 +8679,7 @@
         "message": "Ciel dégagé"
     },
     "preflightWmoMainlyClear": {
-        "message": "Principalement clair"
+        "message": "Plutôt dégagé"
     },
     "preflightWmoPartlyCloudy": {
         "message": "Partiellement nuageux"
@@ -8675,7 +8691,7 @@
         "message": "Brouillard"
     },
     "preflightWmoRimeFog": {
-        "message": "Brouillard de rivage"
+        "message": "Brouillard givrant"
     },
     "preflightWmoLightDrizzle": {
         "message": "Bruine légère"
@@ -8690,7 +8706,7 @@
         "message": "Légère bruine verglaçante"
     },
     "preflightWmoDenseFreezingDrizzle": {
-        "message": "Bruine glaciale dense"
+        "message": "Bruine verglaçante dense"
     },
     "preflightWmoSlightRain": {
         "message": "Pluies légères"
@@ -8711,7 +8727,7 @@
         "message": "Neige légère"
     },
     "preflightWmoModerateSnow": {
-        "message": "Neige Modérée"
+        "message": "Neige modérée"
     },
     "preflightWmoHeavySnow": {
         "message": "Fortes chutes de neige"
@@ -8729,10 +8745,10 @@
         "message": "Averses de pluie violentes"
     },
     "preflightWmoSlightSnowShowers": {
-        "message": "Légères chutes de neige"
+        "message": "Faibles averses de neige"
     },
     "preflightWmoHeavySnowShowers": {
-        "message": "Forte chutes de neige"
+        "message": "Fortes averses de neige"
     },
     "preflightWmoThunderstorm": {
         "message": "Orage"
@@ -8741,7 +8757,7 @@
         "message": "Orage avec grêle légère"
     },
     "preflightWmoThunderstormHeavyHail": {
-        "message": "Orage avec grêle lourde"
+        "message": "Orage avec forte grêle"
     },
     "preflightKpLow": {
         "message": "Faible"
@@ -8750,7 +8766,7 @@
         "message": "Modéré"
     },
     "preflightKpElevated": {
-        "message": "Élevée"
+        "message": "Élevé"
     },
     "preflightKpStorm": {
         "message": "Tempête"
@@ -8771,10 +8787,10 @@
         "message": "Dangereux"
     },
     "preflightVisExcellent": {
-        "message": "Excellent"
+        "message": "Excellente"
     },
     "preflightVisGood": {
-        "message": "Bien"
+        "message": "Bonne"
     },
     "preflightVisReduced": {
         "message": "Réduite"
@@ -8792,7 +8808,7 @@
         "message": "Modérée"
     },
     "preflightPrecipHeavy": {
-        "message": "Lourde"
+        "message": "Forte"
     },
     "preflightDewNoRisk": {
         "message": "Aucun risque"
@@ -8804,7 +8820,7 @@
         "message": "Brouillard / condensation probable"
     },
     "preflightDewFogExpected": {
-        "message": "Brouillard / lentilles embuées attendu"
+        "message": "Brouillard / buée sur l'objectif attendus"
     },
     "preflightUvLow": {
         "message": "Faible"
@@ -8825,13 +8841,13 @@
         "message": "Plage normale"
     },
     "preflightBatteryCool": {
-        "message": "Réduction des performances, batteries chaudes"
+        "message": "Performances réduites, gardez les batteries au chaud"
     },
     "preflightBatteryCold": {
         "message": "Capacité sévèrement réduite"
     },
     "preflightBatteryHot": {
-        "message": "Risque d'enflure, garder à l'ombre"
+        "message": "Risque de gonflement, gardez-les à l'ombre"
     },
     "preflightBatteryExtreme": {
         "message": "Ne pas voler, chaleur extrême"
@@ -8840,7 +8856,136 @@
         "message": "Batterie"
     },
     "preflightCheckDensityAlt": {
-        "message": "Densité Alt"
+        "message": "Altitude-densité"
+    },
+    "preflightCheckAirspace": {
+        "message": "Espace aérien"
+    },
+    "preflightAirspaceClear": {
+        "message": "Aucun espace aérien répertorié n'atteint votre hauteur de vol prévue"
+    },
+    "preflightAirspaceOverlap": {
+        "message": "Votre hauteur de vol prévue atteint cet espace aérien"
+    },
+    "preflightAirspaceMayOverlap": {
+        "message": "Votre hauteur de vol prévue atteint peut-être cet espace aérien (la hauteur de son plancher est incertaine)"
+    },
+    "preflightAirspaceAbove": {
+        "message": "Vous êtes sous cet espace aérien ; son plancher est au-dessus de votre hauteur de vol maximale"
+    },
+    "preflightAirspaceNotChecked": {
+        "message": "Impossible de vérifier si votre position se trouve dans cet espace aérien"
+    },
+    "preflightAirspaceNoKey": {
+        "message": "Espace aérien non vérifié : ajoutez une clé API OpenAIP"
+    },
+    "preflightAirspacePending": {
+        "message": "Espace aérien pas encore vérifié"
+    },
+    "preflightAirspaceIncomplete": {
+        "message": "Certains espaces aériens proches n'ont pas pu être vérifiés"
+    },
+    "preflightCheckObstacles": {
+        "message": "Obstacles"
+    },
+    "preflightObstacles": {
+        "message": "Obstacles à proximité"
+    },
+    "preflightObstaclesHelp": {
+        "message": "Lignes électriques, mâts et pylônes, éoliennes et remontées mécaniques répertoriés dans OpenStreetMap près de votre position. La carte peut être incomplète : vérifiez toujours les lieux vous-même."
+    },
+    "preflightObstaclesLoading": {
+        "message": "Recherche des obstacles..."
+    },
+    "preflightObstaclesEmpty": {
+        "message": "Aucun obstacle répertorié dans un rayon de {{distance}}",
+        "description": "{{distance}} is the search radius, e.g. 500 m"
+    },
+    "preflightObstaclesRetry": {
+        "message": "Réessayer"
+    },
+    "preflightObstaclesSource": {
+        "message": "Données :"
+    },
+    "preflightObstaclesNone": {
+        "message": "Aucun obstacle répertorié à proximité"
+    },
+    "preflightObstaclesNotChecked": {
+        "message": "Obstacles non vérifiés : la recherche a échoué"
+    },
+    "preflightObstaclesPending": {
+        "message": "Obstacles pas encore vérifiés"
+    },
+    "preflightObstaclesNearby": {
+        "message": "Obstacles répertoriés à proximité"
+    },
+    "preflightObstaclesClose": {
+        "message": "Obstacle répertorié très près du point de décollage"
+    },
+    "preflightObstaclePowerLine": {
+        "message": "Ligne électrique"
+    },
+    "preflightObstacleWindTurbine": {
+        "message": "Éolienne"
+    },
+    "preflightObstacleMast": {
+        "message": "Mât ou pylône"
+    },
+    "preflightObstacleAerialway": {
+        "message": "Téléphérique ou remontée mécanique"
+    },
+    "preflightCheckTerrain": {
+        "message": "Relief"
+    },
+    "preflightTerrain": {
+        "message": "Relief et visibilité directe"
+    },
+    "preflightTerrainHelp": {
+        "message": "Relief dans un rayon de {{distance}} autour de votre position, d'après le modèle d'élévation Copernicus GLO-90 (maille de 90 m). Il tient en partie compte des forêts et des bâtiments, mais pas des mâts ni des câbles. Le graphique montre, pour chaque direction, jusqu'où un appareil volant à votre hauteur de vol maximale reste en visibilité directe depuis le point de décollage (en vert), et où les collines la masquent (en orange). Le triangle indique le point le plus haut du relief.",
+        "description": "{{distance}} is the radius checked, e.g. 2000 m"
+    },
+    "preflightTerrainLoading": {
+        "message": "Chargement du relief..."
+    },
+    "preflightTerrainChart": {
+        "message": "Visibilité directe autour du point de décollage, nord en haut"
+    },
+    "preflightTerrainHighest": {
+        "message": "Point le plus haut : {{rise}} au-dessus du point de décollage, à {{distance}} {{direction}}",
+        "description": "e.g. Highest terrain: 85 m above launch, 1333 m NE"
+    },
+    "preflightTerrainNoRise": {
+        "message": "Aucun relief dans un rayon de {{distance}} n'est plus haut que le point de décollage"
+    },
+    "preflightTerrainReturnAltitude": {
+        "message": "Altitude de retour du Sauvetage GPS : au moins {{altitude}}",
+        "description": "Highest terrain above launch plus a 30 m margin, rounded up"
+    },
+    "preflightTerrainBlockedIn": {
+        "message": "Visibilité directe perdue vers : {{directions}}",
+        "description": "{{directions}} lists compass directions with the distance where sight is lost, e.g. NE (700 m), E (1000 m)"
+    },
+    "preflightTerrainVisible": {
+        "message": "Visibilité directe dans toutes les directions jusqu'à {{distance}}"
+    },
+    "preflightTerrainClear": {
+        "message": "Le relief reste sous votre hauteur de vol et en visibilité directe"
+    },
+    "preflightTerrainNotChecked": {
+        "message": "Relief non vérifié : la recherche a échoué"
+    },
+    "preflightTerrainPending": {
+        "message": "Relief pas encore vérifié"
+    },
+    "preflightTerrainBlocked": {
+        "message": "Des collines masquent la visibilité directe dans certaines directions"
+    },
+    "preflightTerrainAboveFlight": {
+        "message": "Le relief proche dépasse votre hauteur de vol maximale"
+    },
+    "preflightMaxFlightHeight": {
+        "message": "Hauteur de vol maximale au-dessus du point de décollage",
+        "description": "Planned maximum height above the launch point, compared with nearby airspace and terrain"
     },
     "preflightFeelsLike": {
         "message": "Température ressentie"
@@ -8864,7 +9009,7 @@
         "message": "Élévation"
     },
     "preflightDensityAlt": {
-        "message": "Altitude de la densité"
+        "message": "Altitude-densité"
     },
     "preflightDaNormal": {
         "message": "Performance normale"
@@ -8879,7 +9024,7 @@
         "message": "Réduction significative de la portance"
     },
     "preflightCivilTwilight": {
-        "message": "Fenêtre du crépuscule civil"
+        "message": "Créneau du crépuscule civil"
     },
     "preflightRefresh": {
         "message": "Actualiser"
@@ -8915,16 +9060,16 @@
         "message": "Fenêtre de vol"
     },
     "preflightTimelineDescription": {
-        "message": "Chronologie montrant la nuit, l'heure bleue, l'heure d'or et la lumière du jour, avec le lever du soleil et les marqueurs du coucher du soleil"
+        "message": "Frise montrant la nuit, l'heure bleue, l'heure dorée et le plein jour, avec les repères du lever et du coucher du soleil"
     },
     "preflightTimelineHelp": {
-        "message": "Survoler, appuyer ou concentrer un segment pour voir son temps. Utilisez la légende pour mettre en surbrillance toutes les périodes d'un type."
+        "message": "Survolez, touchez ou sélectionnez un segment pour voir ses horaires. Utilisez la légende pour mettre en évidence toutes les périodes d'un même type."
     },
     "preflightTimelineHint": {
         "message": "Survolez ou tapotez un segment pour des heures exactes."
     },
     "preflightTimelineNight": {
-        "message": "Nuit et autre crépuscule"
+        "message": "Nuit et autres crépuscules"
     },
     "preflightBlueHour": {
         "message": "Heure bleue"
@@ -8945,7 +9090,7 @@
         "message": "Coucher du soleil"
     },
     "preflightDaylight": {
-        "message": "Lumière du jour"
+        "message": "Plein jour"
     },
     "preflightUvIndex": {
         "message": "Indice UV"
@@ -8957,7 +9102,7 @@
         "message": "Actuellement"
     },
     "preflightCurrentlyDay": {
-        "message": "Actuel"
+        "message": "Actuellement"
     },
     "preflightDaytime": {
         "message": "Jour"
@@ -8990,7 +9135,7 @@
         "message": "% de pluie"
     },
     "displayUnitsHelp": {
-        "message": "Contrôle l'affichage des applications et le plan de vol. Les paramètres du contrôleur de vol et des unités OSD sont configurés séparément."
+        "message": "Définit les unités affichées dans l'application, le plan de vol et la visionneuse Blackbox. Les réglages du contrôleur de vol et les unités de l'OSD se configurent à part."
     },
     "displayUnits": {
         "message": "Unités d'affichage"
@@ -9032,10 +9177,10 @@
         "message": "Chargement des données solaires..."
     },
     "preflightGNSS": {
-        "message": "GNSS / GPS Status"
+        "message": "État GNSS / GPS"
     },
     "preflightGNSSHelp": {
-        "message": "La qualité du signal par satellite GNSS est affectée par l'activité solaire. Des valeurs élevées de Kp peuvent dégrader la précision de la position GPS et réduire la fiabilité du signal de sauvetage GPS."
+        "message": "La qualité du signal des satellites GNSS dépend de l'activité solaire. Des valeurs de Kp élevées peuvent dégrader la précision de la position GPS et réduire la fiabilité du Sauvetage GPS."
     },
     "preflightGNSSNote": {
         "message": "La précision du GPS est affectée par des conditions solaires/géomagnétiques. Connectez votre engin pour des données satellites en direct sur l'onglet GPS."
@@ -9044,16 +9189,16 @@
         "message": "Impact ionosphérique"
     },
     "preflightGPSRescue": {
-        "message": "Statut de sauvetage GPS"
+        "message": "État du Sauvetage GPS"
     },
     "preflightMagDeclination": {
         "message": "Déclinaison magnétique"
     },
     "preflightMagInclination": {
-        "message": "Inclination magnétique"
+        "message": "Inclinaison magnétique"
     },
     "preflightGNSSPlanner": {
-        "message": "Outil de planification par satellite GNSS"
+        "message": "Outil de planification des satellites GNSS"
     },
     "preflightAirspace": {
         "message": "Espace aérien et zones de non-vol"
@@ -9068,19 +9213,16 @@
         "message": "Graphique de l'espace aérien SkyVector"
     },
     "preflightNOTAMs": {
-        "message": "FAA NOTAMs (US)"
+        "message": "NOTAM de la FAA (États-Unis)"
     },
     "preflightNOTAMsEU": {
-        "message": "EUROCONTROL NOTAMs (EU)"
+        "message": "NOTAM d'EUROCONTROL (UE)"
     },
     "preflightMap": {
         "message": "Carte de position"
     },
     "preflightNoData": {
         "message": "Définir un emplacement pour charger les données d'environnement"
-    },
-    "preflightAttribution": {
-        "message": "Données météo : Open-Meteo.com (CC BY 4.0) | Données solaires : NOAA Space Weather Prediction Center"
     },
     "preflightSavedLocationsPlaceholder": {
         "message": "Emplacements enregistrés..."
@@ -9112,9 +9254,6 @@
     "preflightGeolocationFailed": {
         "message": "Impossible de détecter l'emplacement. Veuillez entrer les coordonnées manuellement."
     },
-    "preflightIpConsentMessage": {
-        "message": "La localisation du navigateur a échoué. Votre position approximative peut être détectée en utilisant votre adresse IP via ipapi.co, un service tiers."
-    },
     "preflightIpConsentAllow": {
         "message": "Autoriser"
     },
@@ -9125,10 +9264,10 @@
         "message": "Vue satellite"
     },
     "preflightMapHybrid": {
-        "message": "Vue satellite hybride et vue carte de routes"
+        "message": "Vue hybride satellite et plan"
     },
     "preflightMapStreet": {
-        "message": "Vue carte de routes"
+        "message": "Vue plan"
     },
     "preflightMapZoomIn": {
         "message": "Zoomer"
@@ -9190,6 +9329,20 @@
     "preflightNotamOpenAipApiKeyLabel": {
         "message": "Clé API OpenAIP"
     },
+    "preflightOpenAipCountries": {
+        "message": "Pays supplémentaires"
+    },
+    "preflightOpenAipCountriesPlaceholder": {
+        "message": "ex. CH, AT",
+        "description": "Placeholder of the OpenAIP extra countries field; two-letter country codes"
+    },
+    "preflightOpenAipCountriesHelp": {
+        "message": "L'espace aérien est chargé pour chaque pays situé dans le rayon de recherche. Ajoutez ici des codes pays à deux lettres pour en charger d'autres, par exemple un pays voisin dont l'espace aérien déborde de la frontière.",
+        "description": "Tooltip of the OpenAIP extra countries field"
+    },
+    "preflightNotamPrivacyNoteOpenAip": {
+        "message": "OpenAIP ne reçoit que des codes pays : ceux autour de votre position et ceux que vous ajoutez. La comparaison entre l'espace aérien et votre position se fait sur cet appareil."
+    },
     "preflightNotamRadius": {
         "message": "Rayon de recherche"
     },
@@ -9209,7 +9362,7 @@
         "message": "Récupération des données d'espace aérien..."
     },
     "preflightNotamEmpty": {
-        "message": "Aucune notification trouvée pour cet emplacement et ce rayon"
+        "message": "Aucun avis trouvé pour cet emplacement et ce rayon"
     },
     "preflightNotamApiKeyRequired": {
         "message": "Une clé API est requise pour le fournisseur sélectionné. Entrez votre clé dans les paramètres ci-dessus."
@@ -9242,10 +9395,10 @@
         "message": "NOTAM"
     },
     "preflightNotamAltFrom": {
-        "message": "Inférieur"
+        "message": "Plancher"
     },
     "preflightNotamAltTo": {
-        "message": "Supérieur"
+        "message": "Plafond"
     },
     "preflightNotamShowMore": {
         "message": "Afficher plus"
@@ -9254,7 +9407,7 @@
         "message": "Afficher moins"
     },
     "preflightNotamLastFetched": {
-        "message": "Dernière Info"
+        "message": "Dernière récupération"
     },
     "pidTuningWingSettings": {
         "message": "Paramètres de l'aile"
@@ -9308,7 +9461,7 @@
         "message": "Type de modèle d'estimation de la vitesse de l'air"
     },
     "pidTuningWingTpaSpeedBasic": {
-        "message": "Basic"
+        "message": "Basique"
     },
     "pidTuningWingTpaSpeedAdvanced": {
         "message": "Avancé"
@@ -9443,7 +9596,7 @@
         "message": "Type de yaw (gouvernail ou poussée différentielle)"
     },
     "pidTuningWingYawTypeRudder": {
-        "message": "Rudder"
+        "message": "Gouverne de direction"
     },
     "pidTuningWingYawTypeDiffThrust": {
         "message": "Diff. poussée"
@@ -9477,5 +9630,515 @@
     },
     "speedCurvesCurveMaxHelp": {
         "message": "La limite de valeur maximale des courbes hyperboliques, *0,01"
+    },
+    "tabMavlink": {
+        "message": "MAVLink"
+    },
+    "mavlinkIntro": {
+        "message": "Une connexion MAVLink à part, à côté de la connexion MSP : vérifiez la télémétrie d'un port MAVLink ou d'une radio, et modifiez les réglages MAVLink et de la station sol."
+    },
+    "mavlinkLinkTitle": {
+        "message": "Liaison"
+    },
+    "mavlinkLinkHelp": {
+        "message": "Connectez-vous à un port qui transmet la télémétrie MAVLink (à configurer dans l'onglet Ports), à une radio de télémétrie ou à l'UART2 du SITL. La connexion MSP reste inchangée."
+    },
+    "mavlinkTarget": {
+        "message": "Port ou adresse"
+    },
+    "mavlinkTargetHelp": {
+        "message": "Un port série, tcp://hôte:port (application de bureau et Android uniquement) ou ws://hôte:port."
+    },
+    "mavlinkTargetPlaceholder": {
+        "message": "tcp://127.0.0.1:5762"
+    },
+    "mavlinkAddPort": {
+        "message": "Ajouter un port série"
+    },
+    "mavlinkBaudRate": {
+        "message": "Baud rate"
+    },
+    "mavlinkConnect": {
+        "message": "Connecter"
+    },
+    "mavlinkConnecting": {
+        "message": "Connexion…"
+    },
+    "mavlinkDisconnect": {
+        "message": "Déconnecter"
+    },
+    "mavlinkTcpUnsupported": {
+        "message": "Un navigateur ne peut pas ouvrir de connexion TCP brute. Utilisez une passerelle ws://, ou l'application de bureau ou Android."
+    },
+    "mavlinkConnectFailed": {
+        "message": "Impossible d'ouvrir {{target}}."
+    },
+    "mavlinkGcsFailsafeWarning": {
+        "message": "Le failsafe de perte de la station sol est actif. Si cette liaison est coupée ou si vous vous déconnectez en vol, le contrôleur de vol déclenche son action de perte de la station sol."
+    },
+    "mavlinkDisconnectArmedTitle": {
+        "message": "Se déconnecter alors que l'appareil est armé ?"
+    },
+    "mavlinkDisconnectArmedBody": {
+        "message": "Le contrôleur de vol est armé et considère cette liaison comme sa station sol. La déconnexion peut déclencher son failsafe de perte de la station sol."
+    },
+    "mavlinkStatusTitle": {
+        "message": "Appareil"
+    },
+    "mavlinkNotConnected": {
+        "message": "Non connecté."
+    },
+    "mavlinkNoVehicle": {
+        "message": "Connecté. En attente d'un message heartbeat d'un contrôleur de vol…"
+    },
+    "mavlinkVehicleLost": {
+        "message": "Aucun message heartbeat depuis plus de 3 secondes."
+    },
+    "mavlinkAutopilot": {
+        "message": "Pilote automatique"
+    },
+    "mavlinkAutopilotBetaflight": {
+        "message": "Betaflight"
+    },
+    "mavlinkAutopilotOther": {
+        "message": "Autre ({{id}})"
+    },
+    "mavlinkFirmwareVersion": {
+        "message": "Version du firmware"
+    },
+    "mavlinkSystemId": {
+        "message": "ID système / composant"
+    },
+    "mavlinkSystemStatus": {
+        "message": "État"
+    },
+    "mavlinkArmState": {
+        "message": "Armement"
+    },
+    "mavlinkArmed": {
+        "message": "Armé"
+    },
+    "mavlinkDisarmed": {
+        "message": "Désarmé"
+    },
+    "mavlinkParamsProtocol": {
+        "message": "Protocole de paramètres"
+    },
+    "mavlinkYes": {
+        "message": "Oui"
+    },
+    "mavlinkNo": {
+        "message": "Non"
+    },
+    "mavlinkLinkStats": {
+        "message": "{{frames}} trames, {{crcErrors}} erreurs de somme de contrôle, {{bytesReceived}} octets reçus"
+    },
+    "mavlinkNoData": {
+        "message": "—"
+    },
+    "mavlinkTelemetryTitle": {
+        "message": "Télémétrie"
+    },
+    "mavlinkAttitude": {
+        "message": "Roulis / tangage / lacet"
+    },
+    "mavlinkBattery": {
+        "message": "Batterie"
+    },
+    "mavlinkBatteryValues": {
+        "message": "{{voltage}} V, {{current}} A, {{remaining}} %"
+    },
+    "mavlinkGps": {
+        "message": "GPS"
+    },
+    "mavlinkGpsFix": {
+        "message": "{{fix}}, {{sats}} satellites"
+    },
+    "mavlinkHud": {
+        "message": "Altitude / vitesse / cap / gaz"
+    },
+    "mavlinkHudValues": {
+        "message": "{{alt}} m, {{speed}} m/s, {{heading}}°, {{throttle}} %"
+    },
+    "mavlinkRatesTitle": {
+        "message": "Fréquence des messages"
+    },
+    "mavlinkRatesHelp": {
+        "message": "Fréquence à laquelle chaque message arrive du contrôleur de vol, mesurée sur la dernière seconde."
+    },
+    "mavlinkRateHz": {
+        "message": "{{rate}} Hz"
+    },
+    "mavlinkRatesMessage": {
+        "message": "Message"
+    },
+    "mavlinkRatesRate": {
+        "message": "Fréquence"
+    },
+    "mavlinkStatusTextTitle": {
+        "message": "Messages du contrôleur de vol"
+    },
+    "mavlinkParamsTitle": {
+        "message": "Réglages"
+    },
+    "mavlinkParamsHelp": {
+        "message": "Les réglages MAVLink et de la station sol du contrôleur de vol. Une modification s'applique immédiatement, mais elle est perdue au redémarrage tant que vous n'avez pas enregistré."
+    },
+    "mavlinkParamsViaMavlink": {
+        "message": "via MAVLink"
+    },
+    "mavlinkParamsViaCli": {
+        "message": "via MSP"
+    },
+    "mavlinkParamsUnavailable": {
+        "message": "Pour lire les réglages, connectez la liaison MAVLink à un contrôleur de vol qui propose le protocole de paramètres, ou connectez-vous en MSP."
+    },
+    "mavlinkParamsBackendChanged": {
+        "message": "La connexion a changé depuis la lecture des réglages. Rechargez-les."
+    },
+    "mavlinkParamsIncomplete": {
+        "message": "Certains réglages ne sont pas arrivés. Rechargez pour réessayer."
+    },
+    "mavlinkParamsNone": {
+        "message": "Ce firmware ne possède aucun de ces réglages."
+    },
+    "mavlinkParamsLoad": {
+        "message": "Lire"
+    },
+    "mavlinkParamsReload": {
+        "message": "Recharger"
+    },
+    "mavlinkParamsUnsaved": {
+        "message": "Modifications non enregistrées"
+    },
+    "mavlinkParamsSaved": {
+        "message": "Réglages MAVLink enregistrés."
+    },
+    "mavlinkParamsSaveFailed": {
+        "message": "Le contrôleur de vol n'a pas enregistré les réglages MAVLink. Il refuse tant qu'il est armé."
+    },
+    "mavlinkParamRejected": {
+        "message": "Le contrôleur de vol a refusé cette valeur pour {{id}}."
+    },
+    "mavlinkParamTimeout": {
+        "message": "Aucune réponse pour {{id}}."
+    },
+    "mavlinkParamCliName": {
+        "message": "Réglage CLI : {{name}}"
+    },
+    "mavlinkParamGroupGcs": {
+        "message": "Station sol"
+    },
+    "mavlinkParamGroupAutopilot": {
+        "message": "Pilote automatique"
+    },
+    "mavlinkParamGroupWaypoint": {
+        "message": "Points de passage"
+    },
+    "mavlinkParamGroupStreamRate": {
+        "message": "Fréquences des flux de télémétrie (Hz)"
+    },
+    "mavlinkParamGroupOther": {
+        "message": "Autres"
+    },
+    "mavlinkParam_GCS_SYSID": {
+        "message": "ID système de la station sol (0 : la première détectée)"
+    },
+    "mavlinkParam_GCS_FS_TIMEOUT": {
+        "message": "Délai avant perte de la station sol (s)"
+    },
+    "mavlinkParam_GCS_FS_ACTION": {
+        "message": "Action en cas de perte de la station sol"
+    },
+    "mavlinkParam_AP_MAX_VEL": {
+        "message": "Vitesse maximale (cm/s)"
+    },
+    "mavlinkParam_AP_MAX_ANGLE": {
+        "message": "Angle maximal (°)"
+    },
+    "mavlinkParam_AP_HOVER_THR": {
+        "message": "Gaz en vol stationnaire"
+    },
+    "mavlinkParam_AP_LAND_ALT": {
+        "message": "Altitude d'atterrissage (m)"
+    },
+    "mavlinkParam_AP_LAND_RATE": {
+        "message": "Vitesse de descente à l'atterrissage (cm/s)"
+    },
+    "mavlinkParam_AP_MIN_NAV_ALT": {
+        "message": "Altitude minimale de navigation (m)"
+    },
+    "mavlinkParam_AP_YAW_MODE": {
+        "message": "Mode de lacet"
+    },
+    "mavlinkParam_AP_RX_LOSS": {
+        "message": "Comportement en cas de perte du récepteur"
+    },
+    "mavlinkParam_AP_MAX_DIST": {
+        "message": "Distance maximale par rapport au point Home (m)"
+    },
+    "mavlinkParam_AP_FENCE_ACTION": {
+        "message": "Action de la barrière virtuelle (geofence)"
+    },
+    "mavlinkParam_WP_RADIUS": {
+        "message": "Rayon d'arrivée au point de passage (cm)"
+    },
+    "mavlinkParam_WP_HOLD_RADIUS": {
+        "message": "Rayon de maintien au point de passage (cm)"
+    },
+    "mavlinkParam_WP_ORBIT_RADIUS": {
+        "message": "Rayon de l'orbite d'attente (cm)"
+    },
+    "mavlinkParam_SR_EXT_STAT": {
+        "message": "État étendu"
+    },
+    "mavlinkParam_SR_RC_CHAN": {
+        "message": "Voies RC"
+    },
+    "mavlinkParam_SR_POS": {
+        "message": "Position"
+    },
+    "mavlinkParam_SR_EXTRA1": {
+        "message": "Attitude"
+    },
+    "mavlinkParam_SR_EXTRA2": {
+        "message": "HUD"
+    },
+    "mavlinkParam_SR_EXTRA3": {
+        "message": "Batterie et système"
+    },
+    "mavlinkControlTitle": {
+        "message": "Commande"
+    },
+    "mavlinkControlHelp": {
+        "message": "Commandes envoyées par la liaison MAVLink. Le contrôleur de vol décide s'il les exécute, et refuse ce que ses contrôles d'armement et de sécurité n'autorisent pas."
+    },
+    "mavlinkFlightMode": {
+        "message": "Mode de vol"
+    },
+    "mavlinkModeUnknown": {
+        "message": "Inconnu"
+    },
+    "mavlinkArm": {
+        "message": "Armer"
+    },
+    "mavlinkDisarm": {
+        "message": "Désarmer"
+    },
+    "mavlinkReturnToLaunch": {
+        "message": "Retour au point Home"
+    },
+    "mavlinkArmConfirm": {
+        "message": "Armer le contrôleur de vol depuis ici ? Sur l'établi, retirez les hélices. Une fois armé, les moteurs peuvent tourner."
+    },
+    "mavlinkDisarmConfirm": {
+        "message": "Désarmer maintenant ? Les moteurs s'arrêtent immédiatement. En vol, l'appareil tombe."
+    },
+    "mavlinkReturnToLaunchConfirm": {
+        "message": "Lancer le Sauvetage GPS et revenir au point Home ?"
+    },
+    "mavlinkResultAccepted": {
+        "message": "Fait."
+    },
+    "mavlinkResultTemporarilyRejected": {
+        "message": "Le contrôleur de vol a refusé pour le moment. Vérifiez son état d'armement et son mode de vol."
+    },
+    "mavlinkResultRefused": {
+        "message": "Le contrôleur de vol a refusé."
+    },
+    "mavlinkResultUnsupported": {
+        "message": "Ce firmware ne prend pas en charge cette commande."
+    },
+    "mavlinkArmUnsupported": {
+        "message": "Ce firmware a été compilé sans l'armement à distance."
+    },
+    "mavlinkResultNoAnswer": {
+        "message": "Aucune réponse du contrôleur de vol."
+    },
+    "mavlinkGuidedTitle": {
+        "message": "Vol guidé"
+    },
+    "mavlinkGuidedHelp": {
+        "message": "Cliquez sur la carte pour choisir une cible, puis envoyez-y l'appareil. Les altitudes sont mesurées au-dessus du point Home : le contrôleur de vol doit donc avoir enregistré son point Home. Il refuse ce que ses contrôles d'armement et de navigation n'autorisent pas."
+    },
+    "mavlinkGuidedPickTarget": {
+        "message": "Cliquez sur la carte, ou saisissez une latitude et une longitude, pour choisir une cible."
+    },
+    "mavlinkGuidedLatitude": {
+        "message": "Latitude de la cible (°)"
+    },
+    "mavlinkGuidedLongitude": {
+        "message": "Longitude de la cible (°)"
+    },
+    "mavlinkGuidedTarget": {
+        "message": "Cible : {{lat}}, {{lon}}"
+    },
+    "mavlinkGuidedAltitude": {
+        "message": "Altitude (m au-dessus du point Home)"
+    },
+    "mavlinkGuidedAltitudeHelp": {
+        "message": "Pour « Décoller », la hauteur à atteindre. Pour « Aller à la cible » et « Tourner autour de la cible », laissez vide pour garder l'altitude actuelle."
+    },
+    "mavlinkGuidedSpeed": {
+        "message": "Vitesse (m/s)"
+    },
+    "mavlinkGuidedSpeedHelp": {
+        "message": "Laissez vide pour utiliser la vitesse par défaut du contrôleur de vol."
+    },
+    "mavlinkGuidedOrbitRadius": {
+        "message": "Rayon de l'orbite (m)"
+    },
+    "mavlinkGuidedCurrentAltitude": {
+        "message": "l'altitude actuelle"
+    },
+    "mavlinkGuidedTakeoff": {
+        "message": "Décoller"
+    },
+    "mavlinkGuidedLand": {
+        "message": "Atterrir"
+    },
+    "mavlinkGuidedGoTo": {
+        "message": "Aller à la cible"
+    },
+    "mavlinkGuidedOrbit": {
+        "message": "Tourner autour de la cible"
+    },
+    "mavlinkGuidedPause": {
+        "message": "Pause"
+    },
+    "mavlinkGuidedResume": {
+        "message": "Reprendre la mission"
+    },
+    "mavlinkGuidedStartMission": {
+        "message": "Démarrer la mission"
+    },
+    "mavlinkGuidedSetSpeed": {
+        "message": "Appliquer la vitesse"
+    },
+    "mavlinkGuidedResetSpeed": {
+        "message": "Vitesse par défaut"
+    },
+    "mavlinkGuidedTakeoffConfirm": {
+        "message": "Armer, décoller et se maintenir à {{altitude}} m au-dessus du point Home ? Les moteurs vont démarrer."
+    },
+    "mavlinkGuidedLandConfirm": {
+        "message": "Atterrir à l'endroit où se trouve l'appareil ?"
+    },
+    "mavlinkGuidedGoToConfirm": {
+        "message": "Voler jusqu'à la cible à {{altitude}} m au-dessus du point Home et s'y maintenir ?"
+    },
+    "mavlinkGuidedOrbitConfirm": {
+        "message": "Voler jusqu'à la cible et tourner autour à {{altitude}} m au-dessus du point Home ?"
+    },
+    "mavlinkGuidedResumeConfirm": {
+        "message": "Reprendre la mission là où elle a été interrompue ?"
+    },
+    "mavlinkGuidedStartMissionConfirm": {
+        "message": "Démarrer la mission enregistrée sur le contrôleur de vol à partir de son premier point de passage ?"
+    },
+    "mavlinkTakeoffUnsupported": {
+        "message": "Ce firmware a été compilé sans l'armement à distance : il ne peut pas décoller sur commande."
+    },
+    "mavlinkMissionTitle": {
+        "message": "Mission"
+    },
+    "mavlinkMissionHelp": {
+        "message": "La mission enregistrée sur le contrôleur de vol, via le protocole de mission MAVLink. C'est la même mission que celle que l'onglet Plan de vol lit et écrit via MSP. Préparez-la dans l'onglet Plan de vol, puis envoyez-la ici pour la transmettre par cette liaison."
+    },
+    "mavlinkMissionNotRead": {
+        "message": "Pas encore lue."
+    },
+    "mavlinkMissionEmpty": {
+        "message": "Le contrôleur de vol n'a aucune mission."
+    },
+    "mavlinkMissionStale": {
+        "message": "La mission du contrôleur de vol a changé depuis sa lecture ici. Relisez-la."
+    },
+    "mavlinkMissionItem": {
+        "message": "Élément"
+    },
+    "mavlinkMissionValue": {
+        "message": "Valeur"
+    },
+    "mavlinkMissionWaypoint": {
+        "message": "Point de passage"
+    },
+    "mavlinkMissionOrbit": {
+        "message": "Orbite"
+    },
+    "mavlinkMissionSpeed": {
+        "message": "Vitesse"
+    },
+    "mavlinkMissionSpeedValue": {
+        "message": "{{speed}} m/s"
+    },
+    "mavlinkMissionSeconds": {
+        "message": "{{seconds}} s"
+    },
+    "mavlinkMissionAltitude": {
+        "message": "{{altitude}} m AMSL"
+    },
+    "mavlinkMissionRead": {
+        "message": "Lire la mission"
+    },
+    "mavlinkMissionUpload": {
+        "message": "Envoyer le plan de vol ({{count}})"
+    },
+    "mavlinkMissionClear": {
+        "message": "Effacer la mission"
+    },
+    "mavlinkMissionUploadConfirm": {
+        "message": "Remplacer la mission du contrôleur de vol par le plan de l'onglet Plan de vol ? Il sera enregistré sur le contrôleur de vol."
+    },
+    "mavlinkMissionClearConfirm": {
+        "message": "Supprimer la mission enregistrée sur le contrôleur de vol ?"
+    },
+    "mavlinkMissionUploaded": {
+        "message": "Mission envoyée."
+    },
+    "mavlinkMissionDenied": {
+        "message": "Le contrôleur de vol a refusé : il ne modifie pas la mission pendant qu'il l'exécute."
+    },
+    "mavlinkMissionNoSpace": {
+        "message": "Le contrôleur de vol n'a pas assez de place pour autant de points de passage."
+    },
+    "mavlinkMissionRefused": {
+        "message": "Le contrôleur de vol a refusé la mission ({{reason}})."
+    },
+    "mavlinkGuidedNoMission": {
+        "message": "Non démarrée : le contrôleur de vol ne signale plus de mission."
+    },
+    "mavlinkMissionNothingToSend": {
+        "message": "Non envoyée : MAVLink ne peut transmettre aucun des points de passage du plan. La mission du contrôleur de vol reste inchangée."
+    },
+    "mavlinkMissionUnverified": {
+        "message": "Impossible de relire la mission : on ne sait pas ce que le contrôleur de vol a conservé."
+    },
+    "mavlinkMissionLossFigure8": {
+        "message": "Point de passage {{waypoint}} : MAVLink ne gère pas le vol en huit ; l'appareil reste en stationnaire à la place."
+    },
+    "mavlinkMissionLossYawRate": {
+        "message": "Point de passage {{waypoint}} : MAVLink ne gère pas de limite de vitesse de lacet, elle n'est donc pas envoyée."
+    },
+    "mavlinkMissionLossFlyover": {
+        "message": "Point de passage {{waypoint}} : ce firmware passe à proximité de chaque point de passage (fly-by) sans le survoler."
+    },
+    "mavlinkMissionDiffSpeed": {
+        "message": "Point de passage {{waypoint}} : sa vitesse n'a pas été conservée ; l'appareil y volera à la vitesse par défaut."
+    },
+    "mavlinkMissionDiffDuration": {
+        "message": "Point de passage {{waypoint}} : sa durée n'a pas été conservée exactement."
+    },
+    "mavlinkMissionDiffMissing": {
+        "message": "Point de passage {{waypoint}} : le contrôleur de vol ne l'a pas conservé tel qu'il a été envoyé."
+    },
+    "mavlinkMissionDiffPosition": {
+        "message": "Point de passage {{waypoint}} : sa position n'a pas été conservée."
+    },
+    "mavlinkMissionDiffAltitude": {
+        "message": "Point de passage {{waypoint}} : son altitude n'a pas été conservée."
+    },
+    "mavlinkMissionDiffExtra": {
+        "message": "Élément {{waypoint}} : le contrôleur de vol possède un élément qui n'a pas été envoyé."
     }
 }

@@ -26,6 +26,8 @@ const data = vi.hoisted(() => ({
 }));
 const gates = vi.hoisted(() => [] as { value: unknown }[][]);
 const writeFeaturePort = vi.hoisted(() => vi.fn());
+const revertFeaturePort = vi.hoisted(() => vi.fn());
+const revertDronecan = vi.hoisted(() => vi.fn());
 const saveToEeprom = vi.hoisted(() => vi.fn());
 const reboot = vi.hoisted(() => vi.fn());
 const cliSend = vi.hoisted(() => vi.fn());
@@ -68,6 +70,7 @@ vi.mock("../../src/composables/ports/useFeaturePort", () => ({
         selection: ref(null),
         load: async () => {},
         write: writeFeaturePort,
+        revert: revertFeaturePort,
     }),
 }));
 vi.mock("../../src/composables/useDronecanDevice", () => ({
@@ -78,6 +81,7 @@ vi.mock("../../src/composables/useDronecanDevice", () => ({
         selectedDevice: ref(null),
         load: async () => {},
         write: async () => {},
+        revert: revertDronecan,
     }),
 }));
 vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom, reboot }) }));
@@ -532,6 +536,30 @@ describe("SensorsTab full mag calibration Apply", () => {
         expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
     });
 
+    it("puts the port and DroneCAN settings back when the save fails after them", async () => {
+        saveToEeprom.mockRejectedValue(new Error("eeprom timeout"));
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        // rangefinder and optical flow share the port mock
+        expect(revertFeaturePort).toHaveBeenCalledTimes(2);
+        expect(revertDronecan).toHaveBeenCalledOnce();
+        expect(gui_log).not.toHaveBeenCalledWith("sensorsSaveNotUndone");
+    });
+
+    it("tells the user to reboot when a port setting cannot be put back", async () => {
+        saveToEeprom.mockRejectedValue(new Error("eeprom timeout"));
+        revertDronecan.mockRejectedValue(new Error("refused"));
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        // one refusal does not keep the others
+        expect(revertFeaturePort).toHaveBeenCalledTimes(2);
+        expect(gui_log).toHaveBeenCalledWith("sensorsSaveNotUndone");
+    });
+
     it("puts nothing back when the connection closes during the save", async () => {
         const fcStore = useFlightControllerStore();
         saveToEeprom.mockImplementation(async () => {
@@ -551,6 +579,8 @@ describe("SensorsTab full mag calibration Apply", () => {
         expect(fcStore.alignmentNeedsReboot).toBe(false);
         expect(gui_log).not.toHaveBeenCalledWith("sensorsAlignmentNeedsReboot");
         expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
+        expect(revertFeaturePort).not.toHaveBeenCalled();
+        expect(revertDronecan).not.toHaveBeenCalled();
     });
 
     it("blocks calibration and the wizard until a reboot when the settings cannot be put back", async () => {

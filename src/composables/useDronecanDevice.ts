@@ -53,6 +53,11 @@ export interface DronecanDevice {
     changed: ComputedRef<boolean>;
     load: () => Promise<void>;
     write: (options?: DronecanWriteOptions) => Promise<void>;
+    /**
+     * Put back on the FC what the last write() set, for a caller whose save failed after it.
+     * @throws when the FC refuses a step
+     */
+    revert: () => Promise<void>;
 }
 
 /**
@@ -88,7 +93,12 @@ export function useDronecanDevice(): DronecanDevice {
         })),
     );
 
+    // What the last write() set, with the values it replaced: a `set` reaches the running config
+    // at once, and a caller whose save fails afterwards puts them back with revert().
+    let undoSteps: { setting: string; value: string | number; restore: () => void }[] = [];
+
     async function load(): Promise<void> {
+        undoSteps = [];
         supported.value = false;
         enabled.value = false;
         selectedDevice.value = null;
@@ -118,6 +128,7 @@ export function useDronecanDevice(): DronecanDevice {
      * @throws when the firmware refuses a write; the caller then skips its persist.
      */
     async function write({ enable = false }: DronecanWriteOptions = {}): Promise<void> {
+        undoSteps = [];
         if (!supported.value) {
             return;
         }
@@ -129,7 +140,9 @@ export function useDronecanDevice(): DronecanDevice {
         const enabledBefore = enabled.value;
         let enabledWritten = false;
 
+        // Each undo step is recorded before its `set`: a timed-out one may still have applied.
         if (enable && !enabled.value) {
+            undoSteps.push({ setting: ENABLED_SETTING, value: "OFF", restore: () => (enabled.value = false) });
             await setSetting(ENABLED_SETTING, "ON");
             enabled.value = true;
             enabledWritten = true;
@@ -139,6 +152,14 @@ export function useDronecanDevice(): DronecanDevice {
         // reachable once `supported` is set, but the checker cannot see that across the refs.
         const device = selectedDevice.value;
         if (device !== null && device !== assignedDevice.value) {
+            const before = assignedDevice.value;
+            if (before !== null) {
+                undoSteps.push({
+                    setting: DEVICE_SETTING,
+                    value: before,
+                    restore: () => (assignedDevice.value = before),
+                });
+            }
             try {
                 await setSetting(DEVICE_SETTING, device);
             } catch (error) {
@@ -152,5 +173,14 @@ export function useDronecanDevice(): DronecanDevice {
         }
     }
 
-    return { supported, enabled, deviceOptions, selectedDevice, changed, load, write };
+    async function revert(): Promise<void> {
+        const steps = undoSteps.reverse();
+        undoSteps = [];
+        for (const step of steps) {
+            await setSetting(step.setting, step.value);
+            step.restore();
+        }
+    }
+
+    return { supported, enabled, deviceOptions, selectedDevice, changed, load, write, revert };
 }

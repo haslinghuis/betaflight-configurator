@@ -269,7 +269,12 @@ export function useFeaturePort({ setting, baud = null, protocol = null }: Featur
         label: describeClaim(ownClaim).label,
     }));
 
+    // What the last write() sent, with the values it replaced. A `set` reaches the FC's running
+    // config at once, so a caller whose save fails after it puts them back with revert().
+    let undoSteps: { command: string; restore: () => void }[] = [];
+
     async function load() {
+        undoSteps = [];
         supported.value = true;
         selectedIdentifier.value = PORT_NONE;
         assignedIdentifier.value = PORT_NONE;
@@ -321,24 +326,62 @@ export function useFeaturePort({ setting, baud = null, protocol = null }: Featur
     }
 
     async function write() {
+        undoSteps = [];
         if (!available.value) {
             return;
         }
 
+        // Each undo step is recorded before its `set`: a timed-out one may still have applied.
         if (protocol && protocolChanged.value) {
+            const before = assignedProtocol.value;
+            if (before !== null) {
+                undoSteps.push({
+                    command: `set ${protocol.setting} = ${before}`,
+                    restore: () => (assignedProtocol.value = before),
+                });
+            }
             await sendSetting(`set ${protocol.setting} = ${selectedProtocol.value}`);
             assignedProtocol.value = selectedProtocol.value;
         }
 
         if (portChanged.value) {
+            const before = assignedIdentifier.value;
+            undoSteps.push({
+                command: formatPortSetCommand(setting, before),
+                restore: () => (assignedIdentifier.value = before),
+            });
             await sendSetting(formatPortSetCommand(setting, selectedIdentifier.value));
             assignedIdentifier.value = selectedIdentifier.value;
             await loadPortClaims({ refresh: true });
         }
 
         if (baud && baudChanged.value) {
+            const before = assignedBaud.value;
+            if (before !== null) {
+                undoSteps.push({
+                    command: `set ${baud.setting} = ${before}`,
+                    restore: () => (assignedBaud.value = before),
+                });
+            }
             await sendSetting(`set ${baud.setting} = ${selectedBaud.value}`);
             assignedBaud.value = selectedBaud.value;
+        }
+    }
+
+    /**
+     * Put back on the FC what the last write() sent, for a caller whose save failed after it. The
+     * selection stays, so the change shows as pending again.
+     * @throws when the FC refuses a step; the steps before it are back
+     */
+    async function revert() {
+        const steps = undoSteps.reverse();
+        undoSteps = [];
+        for (const step of steps) {
+            await sendSetting(step.command);
+            step.restore();
+        }
+        if (steps.length) {
+            await loadPortClaims({ refresh: true });
         }
     }
 
@@ -357,5 +400,6 @@ export function useFeaturePort({ setting, baud = null, protocol = null }: Featur
         selection,
         load,
         write,
+        revert,
     };
 }

@@ -238,4 +238,47 @@ describe("useDronecanDevice", () => {
             expect(bus.enabled.value).toBe(true);
         });
     });
+
+    describe("revert", () => {
+        it("puts back the bus and turns the stack off again, last first", async () => {
+            withSettings({ device: "1", max: 3, enabled: "OFF" });
+            await bus.load();
+            bus.selectedDevice.value = 2;
+            await bus.write({ enable: true });
+            setSetting.mockClear();
+
+            await bus.revert();
+
+            expect(setSetting.mock.calls).toEqual([
+                ["dronecan_device", 1],
+                ["dronecan_enabled", "OFF"],
+            ]);
+            expect(bus.enabled.value).toBe(false);
+            expect(bus.changed.value).toBe(true);
+        });
+
+        it("turns the stack off again when the bus write after it failed", async () => {
+            withSettings({ device: "1", max: 3, enabled: "OFF" });
+            await bus.load();
+            bus.selectedDevice.value = 2;
+            setSetting.mockResolvedValueOnce("ON").mockRejectedValueOnce(new Error("refused"));
+            await expect(bus.write({ enable: true })).rejects.toThrow(/refused/);
+            setSetting.mockReset();
+            setSetting.mockResolvedValue("");
+
+            await bus.revert();
+
+            expect(setSetting).toHaveBeenCalledWith("dronecan_enabled", "OFF");
+        });
+
+        it("sets nothing when the last write changed nothing", async () => {
+            withSettings({ device: "1", max: 3, enabled: "ON" });
+            await bus.load();
+            await bus.write({ enable: true });
+
+            await bus.revert();
+
+            expect(setSetting).not.toHaveBeenCalled();
+        });
+    });
 });

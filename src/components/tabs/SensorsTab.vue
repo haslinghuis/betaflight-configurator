@@ -929,6 +929,7 @@ const {
     selection: rangefinderPortSelection,
     load: loadRangefinderPort,
     write: writeRangefinderPort,
+    revert: revertRangefinderPort,
 } = useFeaturePort({ setting: "rangefinder_uart" });
 
 const {
@@ -940,6 +941,7 @@ const {
     selection: opticalFlowPortSelection,
     load: loadOpticalFlowPort,
     write: writeOpticalFlowPort,
+    revert: revertOpticalFlowPort,
 } = useFeaturePort({ setting: "opticalflow_uart" });
 
 const { confirmPortConflicts } = usePortConflicts(
@@ -1054,6 +1056,7 @@ const {
     selectedDevice: canDevice,
     load: loadDronecan,
     write: writeDronecan,
+    revert: revertDronecan,
 } = useDronecanDevice();
 
 const magDronecanIndex = computed(() => magTypesList.value.indexOf("DRONECAN"));
@@ -2698,8 +2701,32 @@ const persistConfig = async ({ writeFirst }: { writeFirst?: () => Promise<void> 
     }
     restoreStore();
     await resendRestoredConfig();
+    await revertPortWrites();
     return "failed";
 };
+
+/**
+ * After a failed save the FC still runs the port and DroneCAN settings the save sent: a CLI `set`
+ * applies at once. Put them back, so a later save from any tab, which persists the FC's RAM,
+ * cannot store them. A port write's own failure leaves its earlier steps to undo too.
+ */
+async function revertPortWrites() {
+    isRestoringFc.value = true;
+    let undone = true;
+    // The reverse of the save's order, each on its own: one refusal must not keep the rest.
+    for (const revert of [revertDronecan, revertOpticalFlowPort, revertRangefinderPort]) {
+        try {
+            await revert();
+        } catch (e) {
+            console.error(e);
+            undone = false;
+        }
+    }
+    isRestoringFc.value = false;
+    if (!undone) {
+        gui_log(i18n.getMessage("sensorsSaveNotUndone"));
+    }
+}
 
 /**
  * After a failed save the FC holds whatever part of the form was sent. Send the restored store, so

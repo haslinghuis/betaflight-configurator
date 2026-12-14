@@ -440,6 +440,75 @@ describe("useFeaturePort", () => {
         expect(port.changed.value).toBe(true);
     });
 
+    describe("revert", () => {
+        async function gpsFeature() {
+            replies = {
+                "get gps_uart": ["gps_uart = UART3"],
+                "get gps_baud": ["gps_baud = 57600"],
+            };
+            withFeature({ setting: "gps_uart", baud: { setting: "gps_baud", rates: GPS_BAUD_RATES } });
+            await port.load();
+            port.selectedIdentifier.value = 51;
+            port.selectedBaud.value = "115200";
+        }
+
+        const sets = () => sentCommands().filter((command) => command.startsWith("set "));
+
+        it("puts back what the last write sent, last first, and leaves the change pending", async () => {
+            await gpsFeature();
+            await port.write();
+            cliSend.mockClear();
+
+            await port.revert();
+
+            expect(sets()).toEqual(["set gps_baud = 57600", "set gps_uart = UART3"]);
+            expect(sentCommands()).toContain("peripherals");
+            expect(port.selectedIdentifier.value).toBe(51);
+            expect(port.changed.value).toBe(true);
+        });
+
+        it("puts back a step whose set failed, since a timed-out one may have applied", async () => {
+            await gpsFeature();
+            cliSend.mockImplementation((command) =>
+                command.startsWith("set gps_baud = 115200")
+                    ? Promise.reject(new Error("timeout"))
+                    : Promise.resolve(reply(command)),
+            );
+            await expect(port.write()).rejects.toThrow(/timeout/);
+            cliSend.mockClear();
+
+            await port.revert();
+
+            expect(sets()).toEqual(["set gps_baud = 57600", "set gps_uart = UART3"]);
+        });
+
+        it("sends nothing when the last write changed nothing, or after it was reverted", async () => {
+            await gpsFeature();
+            port.selectedIdentifier.value = 53;
+            port.selectedBaud.value = "57600";
+            await port.write();
+            await port.revert();
+            expect(sets()).toEqual([]);
+
+            port.selectedIdentifier.value = 51;
+            await port.write();
+            await port.revert();
+            cliSend.mockClear();
+            await port.revert();
+            expect(sets()).toEqual([]);
+        });
+
+        it("throws when the FC refuses a step", async () => {
+            await gpsFeature();
+            await port.write();
+            cliSend.mockImplementation((command) =>
+                Promise.resolve(command.startsWith("set ") ? ["###ERROR IN set: INVALID VALUE###"] : reply(command)),
+            );
+
+            await expect(port.revert()).rejects.toThrow(/ERROR/);
+        });
+    });
+
     it("carries a protocol beside the port and writes it first", async () => {
         replies = {
             "get telemetry_1_uart": ["telemetry_1_uart = UART3"],

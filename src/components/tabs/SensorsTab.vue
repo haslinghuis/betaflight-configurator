@@ -858,6 +858,7 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from
 import type { Quaternion, SensorAlignment, SensorConfigActive } from "@/stores/fc.types";
 import semver from "semver";
 import { useFlightControllerStore } from "@/stores/fc";
+import { useConnectionStore } from "@/stores/connection";
 import { useReboot } from "@/composables/useReboot";
 import { useIsMounted } from "@/composables/useIsMounted";
 import { useDirtyState } from "@/composables/useDirtyState";
@@ -913,6 +914,7 @@ import { registerTabSave } from "@/js/unsaved_changes";
 import { tabSwitchCleanup } from "@/js/tab_adapters";
 
 const fcStore = useFlightControllerStore();
+const connectionStore = useConnectionStore();
 const { reboot, saveToEeprom } = useReboot();
 
 // From API 1.49 each of these owns its own UART. Both still set the same FUNCTION_LIDAR bit in the
@@ -1997,10 +1999,11 @@ async function applyFullCal() {
         }
 
         // Persist alignment + declination + offsets to EEPROM and reboot (standard save flow).
-        // The offsets go in via the offset editor's path, inside the save: after the port
-        // confirmation, and before the persist, so a cancel writes nothing.
+        // The offsets go in via the offset editor's path, first inside the save: after the port
+        // confirmation, so a cancel writes nothing, and before any other write, so a failed
+        // offset write leaves the rest of the FC unchanged.
         outcome = await persistConfig({
-            beforePersist: async () => {
+            writeFirst: async () => {
                 // Counted as written once tried: a timed-out write may still have reached the FC.
                 offsetsWritten = true;
                 const offsetResult = await cal.writeCalValues(r.offsets.x, r.offsets.y, r.offsets.z);
@@ -2028,6 +2031,7 @@ async function applyFullCal() {
             Object.assign(sensorAlignment, alignment);
             magDeclination.value = declination;
             // persistConfig() already put the sent config back; the offsets are this flow's own.
+            // After a disconnect there is no FC to put back, and the next connection reads it anew.
             if (outcome === "failed" && offsetsWritten && !(await restoreOffsets(offsetsBefore))) {
                 gui_log(i18n.getMessage("magCalibrationFullNotUndone"));
             }
@@ -2569,10 +2573,13 @@ const loadConfig = async () => {
 
 /**
  * Write the form into the store, send it, persist and reboot.
- * @param beforePersist extra FC writes that must land in the same EEPROM save; throwing fails it
+ * @param writeFirst extra FC writes that must land in the same EEPROM save. They go first, so
+ *   when they throw nothing else has been written; throwing fails the save.
+ * @returns "failed" when the FC may hold part of the save; "disconnected" when the connection
+ *   closed during it
  */
-const persistConfig = async ({ beforePersist }: { beforePersist?: () => Promise<void> } = {}): Promise<
-    "saved" | "not-started" | "failed"
+const persistConfig = async ({ writeFirst }: { writeFirst?: () => Promise<void> } = {}): Promise<
+    "saved" | "not-started" | "failed" | "disconnected"
 > => {
     // runSave refuses a second save; checked first so the snapshot below is not taken mid-save.
     // Nor while a failed save is being taken back: this save would persist its half-way state.
@@ -2606,8 +2613,13 @@ const persistConfig = async ({ beforePersist }: { beforePersist?: () => Promise<
         fcStore.compassConfig.mag_declination = storeBefore.magDeclination;
     };
 
+    // A disconnect cancels the save and resets the store: nothing to put back then.
+    const connectedTo = connectionStore.connectedTo;
+
     const saved = await runSave(async () => {
         const savedSnapshot = takeSnapshot();
+
+        await writeFirst?.();
 
         // Push sensor hardware to store
         fcStore.sensorConfig.acc_hardware = sensorConfig.acc_hardware;
@@ -2677,8 +2689,6 @@ const persistConfig = async ({ beforePersist }: { beforePersist?: () => Promise<
             throw withSaveFailureMessage(error, i18n.getMessage("dronecanSaveFailed"));
         }
 
-        await beforePersist?.();
-
         gui_log(i18n.getMessage("sensorConfigSaved"));
 
         // Error-aware persist: a timeout rejects here instead of leaving the save pending.
@@ -2689,11 +2699,15 @@ const persistConfig = async ({ beforePersist }: { beforePersist?: () => Promise<
 
         markClean(savedSnapshot);
     });
-    if (!saved) {
-        restoreStore();
-        await resendRestoredConfig();
+    if (saved) {
+        return "saved";
     }
-    return saved ? "saved" : "failed";
+    if (!connectedTo || connectionStore.connectedTo !== connectedTo) {
+        return "disconnected";
+    }
+    restoreStore();
+    await resendRestoredConfig();
+    return "failed";
 };
 
 /**

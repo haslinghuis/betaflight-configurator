@@ -7,6 +7,7 @@ import SensorsTab from "../../src/components/tabs/SensorsTab.vue";
 import AlignmentAngles from "../../src/components/elements/AlignmentAngles.vue";
 import * as timers from "../../src/js/timers";
 import { useFlightControllerStore } from "../../src/stores/fc";
+import { useConnectionStore } from "../../src/stores/connection";
 import { ipCoordinates } from "../../src/js/utils/ipGeolocation";
 import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
@@ -142,6 +143,7 @@ describe("SensorsTab MSP wiring", () => {
         vi.resetAllMocks();
         gates.length = 0;
         setActivePinia(createPinia());
+        useConnectionStore().connectedTo = "/dev/ttyACM0";
         localStorage.clear();
         data.loadSensorsConfig.mockResolvedValue(undefined);
         data.sendSensorsConfig.mockResolvedValue(undefined);
@@ -298,6 +300,7 @@ describe("SensorsTab legacy magnetometer calibration", () => {
         vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
         gates.length = 0;
         setActivePinia(createPinia());
+        useConnectionStore().connectedTo = "/dev/ttyACM0";
         localStorage.clear();
         data.loadSensorsConfig.mockResolvedValue(undefined);
         data.loadGpsData.mockResolvedValue(undefined);
@@ -416,6 +419,7 @@ describe("SensorsTab full mag calibration Apply", () => {
         vi.resetAllMocks();
         gates.length = 0;
         setActivePinia(createPinia());
+        useConnectionStore().connectedTo = "/dev/ttyACM0";
         localStorage.clear();
         order = [];
         data.loadSensorsConfig.mockResolvedValue(undefined);
@@ -451,12 +455,12 @@ describe("SensorsTab full mag calibration Apply", () => {
         return { wrapper, vm };
     }
 
-    it("writes the offsets inside the save, after the config and before the persist", async () => {
+    it("writes the offsets first inside the save, then the config and the persist", async () => {
         const { vm } = await mountWithResult();
         await vm.applyFullCal();
         await flushPromises();
 
-        expect(order).toEqual(["send", "set mag_calibration = 10,-20,30", "eeprom"]);
+        expect(order).toEqual(["set mag_calibration = 10,-20,30", "send", "eeprom"]);
         expect(useFlightControllerStore().sensorAlignment.align_mag).toBe(7);
         expect(reboot).toHaveBeenCalledOnce();
         expect(gui_log).toHaveBeenCalledWith("magCalibrationFullApplied");
@@ -484,7 +488,9 @@ describe("SensorsTab full mag calibration Apply", () => {
         await flushPromises();
 
         // the write may still have reached the FC, so the old offsets are written back too
-        expect(order).toEqual(["send", "set mag_calibration = 10,-20,30", "send", "set mag_calibration = 1,2,3"]);
+        expect(order).toEqual(["set mag_calibration = 10,-20,30", "send", "set mag_calibration = 1,2,3"]);
+        // nothing else was written: the ports are untouched
+        expect(writeFeaturePort).not.toHaveBeenCalled();
         expect(saveToEeprom).not.toHaveBeenCalled();
         expect(reboot).not.toHaveBeenCalled();
         const fcStore = useFlightControllerStore();
@@ -510,19 +516,40 @@ describe("SensorsTab full mag calibration Apply", () => {
         await flushPromises();
 
         // the proposed config and offsets went out, then the saved config and offsets went back
-        expect(order).toEqual(["send", "set mag_calibration = 10,-20,30", "send", "set mag_calibration = 1,2,3"]);
+        expect(order).toEqual(["set mag_calibration = 10,-20,30", "send", "send", "set mag_calibration = 1,2,3"]);
         expect(sentAlignMag).toEqual([7, 1]);
         expect(reboot).not.toHaveBeenCalled();
         expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
     });
 
-    it("re-sends the saved config when the save fails before the offsets are written", async () => {
+    it("puts the config and the offsets back when a port write fails", async () => {
         writeFeaturePort.mockRejectedValue(new Error("port refused"));
         const { vm } = await mountWithResult();
         await vm.applyFullCal();
         await flushPromises();
 
-        expect(order).toEqual(["send", "send"]);
+        expect(order).toEqual(["set mag_calibration = 10,-20,30", "send", "send", "set mag_calibration = 1,2,3"]);
+        expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
+    });
+
+    it("puts nothing back when the connection closes during the save", async () => {
+        const fcStore = useFlightControllerStore();
+        saveToEeprom.mockImplementation(async () => {
+            // what the disconnect teardown does before the save sees its request cancelled
+            useConnectionStore().connectedTo = false;
+            fcStore.resetState();
+            throw new Error("MSP cancelled");
+        });
+        const { vm } = await mountWithResult();
+        await vm.applyFullCal();
+        await flushPromises();
+
+        expect(order).toEqual(["set mag_calibration = 10,-20,30", "send"]);
+        // the store stays as the reset left it, for the next connection to read
+        expect(fcStore.boardAlignment.yaw).toBe(0);
+        expect(fcStore.sensorAlignment.align_mag).toBe(0);
+        expect(fcStore.alignmentNeedsReboot).toBe(false);
+        expect(gui_log).not.toHaveBeenCalledWith("sensorsAlignmentNeedsReboot");
         expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullNotUndone");
     });
 

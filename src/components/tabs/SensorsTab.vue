@@ -1114,9 +1114,29 @@ const boardAlignment = reactive({
 
 const dialog = useDialog();
 
-function openBoardAlignmentWizard() {
+// MSP_STATUS_EX configStateFlag: the FC holds settings it applies only after a reboot.
+const CONFIG_STATE_REBOOT_REQUIRED = 1 << 0;
+
+/**
+ * The calibration and the wizard need the alignment the FC runs. Returns the reason it may not
+ * be the configured one, as a message key, or null.
+ */
+function alignmentRebootReason(): string | null {
     if (fcStore.alignmentNeedsReboot) {
-        gui_log(i18n.getMessage("sensorsAlignmentNeedsReboot"));
+        return "sensorsAlignmentNeedsReboot";
+    }
+    // Firmware flags a changed board or mag alignment until it reboots (betaflight#16215); the
+    // flag covers other settings too. Unlike alignmentNeedsReboot, a reconnect does not clear it.
+    if (fcStore.config.configStateFlag & CONFIG_STATE_REBOOT_REQUIRED) {
+        return "sensorsRebootRequired";
+    }
+    return null;
+}
+
+function openBoardAlignmentWizard() {
+    const rebootReason = alignmentRebootReason();
+    if (rebootReason) {
+        gui_log(i18n.getMessage(rebootReason));
         return;
     }
     dialog.open(
@@ -1732,8 +1752,9 @@ async function startFullCal() {
         return;
     }
     // The solve needs the board alignment the readings are under.
-    if (fcStore.alignmentNeedsReboot) {
-        gui_log(i18n.getMessage("sensorsAlignmentNeedsReboot"));
+    const rebootReason = alignmentRebootReason();
+    if (rebootReason) {
+        gui_log(i18n.getMessage(rebootReason));
         return;
     }
     // A save puts the form into the store before it reaches the FC: the frame read below would

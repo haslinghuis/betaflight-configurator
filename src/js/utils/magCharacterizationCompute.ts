@@ -29,7 +29,7 @@
  * unit-tested directly.
  */
 import semver from "semver";
-import { eulerToMatrix, ALIGNMENT_MATRICES, mat3mulVec, mat3transpose, type Mat3 } from "./magAlignment";
+import { eulerToMatrix, ALIGNMENT_MATRICES, mat3mul, mat3mulVec, mat3transpose, type Mat3 } from "./magAlignment";
 import { fitEllipsoid, type EllipsoidFit } from "./ellipsoidFit";
 import { check3DCoverage, fitSphere } from "./sphereFit";
 import { solveTiltAlignment, type TiltAlignmentResult } from "./magTiltAlign";
@@ -68,7 +68,10 @@ export interface TumbleSample {
 
 export interface CharacterizeTumbleArgs {
     samples: TumbleSample[];
+    /** The mag alignment active during capture (see currentMatrixOf). */
     currentMatrix: Mat3;
+    /** The board alignment active during capture (see boardMatrixOf); identity when omitted. */
+    boardMatrix?: Mat3;
     inclinationRad: number;
 }
 
@@ -124,6 +127,17 @@ export function currentMatrixOf(currentAlignment: number, customAngles: EulerAng
 }
 
 /**
+ * The 3x3 matrix the firmware applies for the board alignment (board_align_roll/pitch/yaw,
+ * degrees). alignBoard() applies buildRotationMatrix(angles) transposed, which is
+ * Rz(-yaw)·Ry(-pitch)·Rx(-roll) — every angle negated, unlike CUSTOM mag angles, which the
+ * firmware negates first (compass.c). The firmware applies it AFTER the mag alignment, so the
+ * reading MSP_RAW_IMU streams is B · R_mag · s − magZero.
+ */
+export function boardMatrixOf(boardAlignment: EulerAngles | null | undefined): Mat3 {
+    return eulerToMatrix(-(boardAlignment?.roll || 0), -(boardAlignment?.pitch || 0), -(boardAlignment?.yaw || 0));
+}
+
+/**
  * The 3x3 matrix a tilt-solve result proposes (sensor to body).
  * Single home for the result-to-matrix derivation.
  *
@@ -144,12 +158,16 @@ export function proposedMatrixOf(result: TiltProposal, fallbackMat: Mat3 = ALIGN
  * then mag_calibration is subtracted, so magZero lives in the ALIGNED BODY
  * frame of whatever alignment is active):
  *
- *   capture:  m = R_capture * s - magZero_capture   (what MSP_RAW_IMU streams)
+ *   capture:  m = R_capture * s - magZero_capture   (what MSP_RAW_IMU streams;
+ *             R_capture = B * R_mag, board alignment B applied after the mag alignment)
  *   fit:      center ≈ R_capture * b - magZero_capture  (bias of m, capture frame)
  *   sensor bias:  b = R_captureT * (center + magZero_capture)
- *   after the proposed alignment R_proposed is applied, firmware needs:
+ *   after the proposed alignment R_proposed (= B * R_mag_new) is applied, firmware needs:
  *     magZero_new = R_proposed * b = newCombined * (center + magZero_capture)
  *   where newCombined = R_proposed * R_captureT.
+ *
+ * characterizeTumble() fits in the raw sensor frame (R_capture = I, magZero_capture = 0
+ * there), so it passes newCombined = B * R_mag_new and no magZero.
  *
  * @param newCombined - R_proposed * R_captureT (3x3); identity when the proposed
  *   alignment equals the alignment active during capture
@@ -184,20 +202,22 @@ export function computeCalFromEllipsoid(
  * Sync, pure — no Vue refs, no network. Unit-testable.
  *
  * Guided-mode collection already added the firmware mag_calibration offset back
- * into every sample, so samples are in the CURRENT ALIGNMENT FRAME (R_cur·raw_sensor).
- * This function un-applies R_cur to get raw-sensor frame, then fits the ellipsoid,
- * solves tilt+WMM alignment, and computes firmware offsets.
+ * into every sample, so samples are in the CURRENT ALIGNED FRAME (B·R_cur·raw_sensor,
+ * with B the board alignment). This function un-applies B·R_cur to get raw-sensor frame,
+ * then fits the ellipsoid, solves tilt+WMM alignment, and computes firmware offsets.
+ * The proposed alignment is the mag alignment alone: the firmware applies B on top of it.
  */
 export function characterizeTumble({
     samples,
     currentMatrix,
+    boardMatrix = ALIGNMENT_MATRICES[1],
     inclinationRad,
 }: CharacterizeTumbleArgs): CharacterizeTumbleResult {
     if (!samples || samples.length < 40) {
         return { ok: false, error: "Not enough samples — need at least 40. Spin longer." };
     }
 
-    const R_curT = mat3transpose(currentMatrix);
+    const R_curT = mat3transpose(mat3mul(boardMatrix, currentMatrix));
     const rawSamples = samples.map((s) => {
         const raw = mat3mulVec(R_curT, [s.x, s.y, s.z]);
         return { x: raw[0], y: raw[1], z: raw[2], roll: s.roll, pitch: s.pitch };
@@ -229,12 +249,13 @@ export function characterizeTumble({
         return { m_cal: cal, roll: s.roll, pitch: s.pitch };
     });
 
-    const tilt = solveTiltAlignment(mCalSamples, inclinationRad);
+    const tilt = solveTiltAlignment(mCalSamples, inclinationRad, boardMatrix);
     if (!tilt) {
         return { ok: false, error: "Alignment solve failed — ensure sufficient tilt diversity." };
     }
 
-    const proposedMat = proposedMatrixOf(tilt);
+    // magZero lives in the body frame, after both the mag and the board alignment.
+    const proposedMat = mat3mul(boardMatrix, proposedMatrixOf(tilt));
     const offsets = computeCalFromEllipsoid(ep, proposedMat, null);
 
     if (!offsets) {

@@ -7614,6 +7614,9 @@
     "magCalibrationFullCustomUnsupported": {
         "message": "Firmware {{version}} is too old for CUSTOM mag alignment (needs {{min}}+). Update firmware, then apply."
     },
+    "magCalibrationFullBoardAlignmentUnsaved": {
+        "message": "Board alignment differs from the one this calibration was captured with. Applying it now would save a mismatched setup. Revert the board alignment, or save it and run the calibration again."
+    },
     "magCalibrationFullApplied": {
         "message": "Calibration applied and saved"
     },

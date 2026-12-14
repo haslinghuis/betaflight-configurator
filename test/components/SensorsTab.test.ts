@@ -395,7 +395,11 @@ describe("SensorsTab board alignment wizard", () => {
             cal: { writeCalValues: unknown };
             applyFullCal: () => Promise<void>;
         };
-        vm.fullCalResult = { preset: 1, offsets: { x: 1, y: 2, z: 3 } };
+        vm.fullCalResult = {
+            preset: 1,
+            offsets: { x: 1, y: 2, z: 3 },
+            capturedUnder: { boardAlignment: { roll: 0, pitch: 0, yaw: 90 } },
+        };
         // a wizard launch that lands while the offset write is pending makes saveConfig() refuse
         vm.cal.writeCalValues = vi.fn(async () => {
             vm.launchingWizard = true;

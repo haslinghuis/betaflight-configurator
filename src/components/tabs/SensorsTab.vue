@@ -668,7 +668,7 @@
                                             size="xs"
                                             :label="$t('magCalibrationFullApply')"
                                             @click="applyFullCal"
-                                            :disabled="isSavingCal || launchingWizard"
+                                            :disabled="isSavingCal || isSaving || launchingWizard"
                                             :loading="isSavingCal"
                                         />
                                         <UButton
@@ -893,6 +893,7 @@ import { isMspCliSupported } from "../../composables/useMspCliSession";
 import { degToRad } from "../../js/utils/common";
 import { useDialog } from "@/composables/useDialog";
 import {
+    boardMatrixOf,
     characterizeTumble,
     currentMatrixOf,
     isFirmwareCustomMagAlignCapable,
@@ -1592,7 +1593,14 @@ async function autoSetDeclination() {
 
 const cal = reactive(useMagCalibration());
 const calIsFull = ref(false);
-const fullCalResult = ref<TumbleCharacterization | null>(null);
+// The FC configuration the solve un-applied, kept with the result: fcStore can change
+// before Apply/export (saveConfig() writes it before persisting, and keeps it on failure).
+interface FullCalCapture {
+    alignment: number;
+    customAngles: { roll: number; pitch: number; yaw: number } | null;
+    boardAlignment: { roll: number; pitch: number; yaw: number };
+}
+const fullCalResult = ref<(TumbleCharacterization & { capturedUnder: FullCalCapture }) | null>(null);
 // Why the last "Finish calibration" was refused. Shown in the panel: the log alone left the
 // button looking dead.
 const fullCalError = ref("");
@@ -1787,6 +1795,11 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
                       yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
                   }
                 : null;
+        const boardAtCapture = {
+            roll: fcStore.boardAlignment.roll,
+            pitch: fcStore.boardAlignment.pitch,
+            yaw: fcStore.boardAlignment.yaw,
+        };
         const R_cur = currentMatrixOf(align_mag, customAngles);
         if (!R_cur) {
             // Unreachable: customAngles is set whenever align_mag is CUSTOM, the one case that yields null.
@@ -1794,9 +1807,12 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
             return;
         }
 
+        // The firmware applies the board alignment after the mag alignment, so it is part of
+        // the frame the samples were captured in. Use the FC's value, not the unsaved form.
         const result = characterizeTumble({
             samples,
             currentMatrix: R_cur,
+            boardMatrix: boardMatrixOf(boardAtCapture),
             inclinationRad: degToRad(geoRef.inclination),
         });
 
@@ -1810,7 +1826,10 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
         // Only now: an early return above leaves the user still collecting, and the step
         // guidance has to keep advancing behind the manual-location modal.
         clearFullStepTimer();
-        fullCalResult.value = result;
+        fullCalResult.value = {
+            ...result,
+            capturedUnder: { alignment: align_mag, customAngles, boardAlignment: boardAtCapture },
+        };
         cal.completeCalibration();
     } finally {
         isAcceptingCal.value = false;
@@ -1882,8 +1901,8 @@ function copyFullCalCli() {
 
 async function applyFullCal() {
     const r = fullCalResult.value;
-    // Its save would be refused while the wizard's alignment read is pending.
-    if (!r || launchingWizard.value) {
+    // A save in flight, or the wizard's pending alignment read, would refuse saveConfig() below.
+    if (!r || isSaving.value || launchingWizard.value) {
         return;
     }
     if (r.preset === 9 && !isFirmwareCustomMagAlignCapable(fcStore.config?.flightControllerVersion)) {
@@ -1893,6 +1912,17 @@ async function applyFullCal() {
                 min: MIN_FC_VERSION_FOR_CUSTOM_MAG_ALIGN,
             }),
         );
+        return;
+    }
+    // saveConfig() below also persists the board-alignment form. Any other value than the one
+    // the solve used would pair this result with a different B.
+    const solvedBoard = r.capturedUnder.boardAlignment;
+    if (
+        boardAlignment.roll !== solvedBoard.roll ||
+        boardAlignment.pitch !== solvedBoard.pitch ||
+        boardAlignment.yaw !== solvedBoard.yaw
+    ) {
+        gui_log(i18n.getMessage("magCalibrationFullBoardAlignmentUnsaved"));
         return;
     }
     isSavingCal.value = true;
@@ -1939,15 +1969,7 @@ function exportFullCalModel() {
         return;
     }
     const geoRef = calGeoRef.value || getGeoReference();
-    const align_mag = fcStore.sensorAlignment.align_mag || 0;
-    const customAngles =
-        align_mag === 9
-            ? {
-                  roll: fcStore.sensorAlignment.mag_align_roll || 0,
-                  pitch: fcStore.sensorAlignment.mag_align_pitch || 0,
-                  yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
-              }
-            : null;
+    const { alignment: align_mag, customAngles, boardAlignment: board } = r.capturedUnder;
 
     const model = buildCharacterizationModel({
         solverResult: {
@@ -1961,6 +1983,7 @@ function exportFullCalModel() {
             custom_angles: align_mag === 9 && customAngles ? { ...customAngles } : null,
             mag_zero: cal.firmwareOffsets ? { ...cal.firmwareOffsets } : null,
             mag_zero_known: cal.firmwareOffsets !== null,
+            board_alignment: { ...board },
         },
         ellipsoidParams: r.ellipsoid,
         calibrationOffsets: r.offsets,

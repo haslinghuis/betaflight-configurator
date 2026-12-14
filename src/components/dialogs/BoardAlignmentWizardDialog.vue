@@ -179,7 +179,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, type PropType } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { useFlightControllerStore } from "@/stores/fc";
 import Model from "@/js/model";
 import { i18n } from "@/js/localization";
@@ -208,18 +208,12 @@ interface Alignment {
 type Vec = number[];
 type Mat3 = number[][];
 
-const props = defineProps({
+const props = defineProps<{
     /** The board alignment the readings were taken under (the FC's). */
-    currentAlignment: {
-        type: Object as PropType<Alignment>,
-        required: true,
-    },
-    /** The value the tab would save (the form, which may hold unsaved edits); null = currentAlignment. */
-    pendingAlignment: {
-        type: Object as PropType<Alignment | null>,
-        default: null,
-    },
-});
+    currentAlignment: Alignment;
+    /** The value the tab would save (the form, which may hold unsaved edits); unset = currentAlignment. */
+    pendingAlignment?: Alignment | null;
+}>();
 
 const emit = defineEmits<{ apply: [alignment: Alignment]; close: [] }>();
 

@@ -800,7 +800,7 @@
             <div class="content_toolbar toolbar_fixed_bottom">
                 <UButton
                     :label="$t('saveAndReboot')"
-                    :disabled="!canSave || isSavingCal || isRestoringFc"
+                    :disabled="!canSave || isSavingCal || isRestoringFc || calIsCalibrating || isAcceptingCal"
                     :loading="isSaving"
                     @click="saveConfig"
                 />
@@ -1745,6 +1745,12 @@ async function startFullCal() {
         gui_log(i18n.getMessage("sensorsAlignmentNeedsReboot"));
         return;
     }
+    // A save puts the form into the store before it reaches the FC: the frame read below would
+    // not be the one the FC runs.
+    if (fcWriteBusy.value) {
+        return;
+    }
+    fullCalFrame = captureFrame();
     lastCalStarter = startFullCal;
     calIsFull.value = true;
     fullCalResult.value = null;
@@ -1759,6 +1765,32 @@ async function startFullCal() {
 }
 
 const isAcceptingCal = ref(false);
+
+/**
+ * The mag and board alignment the FC applies to the samples. The firmware sets both at boot, so
+ * the store values when collection starts hold for the whole run, while a save during it may
+ * change the store before it fails or reboots the FC.
+ */
+function captureFrame(): FullCalCapture {
+    const alignment = fcStore.sensorAlignment.align_mag || 0;
+    return {
+        alignment,
+        customAngles:
+            alignment === 9
+                ? {
+                      roll: fcStore.sensorAlignment.mag_align_roll || 0,
+                      pitch: fcStore.sensorAlignment.mag_align_pitch || 0,
+                      yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
+                  }
+                : null,
+        boardAlignment: {
+            roll: fcStore.boardAlignment.roll,
+            pitch: fcStore.boardAlignment.pitch,
+            yaw: fcStore.boardAlignment.yaw,
+        },
+    };
+}
+let fullCalFrame: FullCalCapture | null = null;
 
 async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
     isAcceptingCal.value = true;
@@ -1779,20 +1811,13 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
         }
         calGeoRef.value = geoRef;
 
-        const align_mag = fcStore.sensorAlignment.align_mag || 0;
-        const customAngles =
-            align_mag === 9
-                ? {
-                      roll: fcStore.sensorAlignment.mag_align_roll || 0,
-                      pitch: fcStore.sensorAlignment.mag_align_pitch || 0,
-                      yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
-                  }
-                : null;
-        const boardAtCapture = {
-            roll: fcStore.boardAlignment.roll,
-            pitch: fcStore.boardAlignment.pitch,
-            yaw: fcStore.boardAlignment.yaw,
-        };
+        // The frame recorded when collection started, not the store after the waits above.
+        const frame = fullCalFrame;
+        if (!frame) {
+            gui_log(i18n.getMessage("magCalibrationError"));
+            return;
+        }
+        const { alignment: align_mag, customAngles, boardAlignment: boardAtCapture } = frame;
         const R_cur = currentMatrixOf(align_mag, customAngles);
         if (!R_cur) {
             // Unreachable: customAngles is set whenever align_mag is CUSTOM, the one case that yields null.
@@ -1801,7 +1826,7 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
         }
 
         // The firmware applies the board alignment after the mag alignment, so it is part of
-        // the frame the samples were captured in. Use the FC's value, not the unsaved form.
+        // the frame the samples were captured in.
         const result = characterizeTumble({
             samples,
             currentMatrix: R_cur,
@@ -1821,7 +1846,7 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
         clearFullStepTimer();
         fullCalResult.value = {
             ...result,
-            capturedUnder: { alignment: align_mag, customAngles, boardAlignment: boardAtCapture },
+            capturedUnder: frame,
         };
         cal.completeCalibration();
     } finally {

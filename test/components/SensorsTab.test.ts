@@ -11,6 +11,7 @@ import { ipCoordinates } from "../../src/js/utils/ipGeolocation";
 import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
 import { gui_log } from "../../src/js/gui_log";
+import { boardMatrixOf } from "../../src/js/utils/boardAlignment";
 
 const data = vi.hoisted(() => ({
     loadSensorsConfig: vi.fn(),
@@ -28,6 +29,7 @@ const saveToEeprom = vi.hoisted(() => vi.fn());
 const reboot = vi.hoisted(() => vi.fn());
 const cliSend = vi.hoisted(() => vi.fn());
 const confirmPortConflicts = vi.hoisted(() => vi.fn());
+const characterizeTumble = vi.hoisted(() => vi.fn());
 
 vi.mock("../../src/js/timers", () => ({
     addInterval: vi.fn(),
@@ -89,6 +91,10 @@ vi.mock("../../src/composables/ports/usePortConflicts", () => ({
 vi.mock("../../src/js/tab_adapters", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/tab_adapters")>()),
     tabSwitchCleanup: (callback: () => void) => callback(),
+}));
+vi.mock("../../src/js/utils/magCharacterizationCompute", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/utils/magCharacterizationCompute")>()),
+    characterizeTumble,
 }));
 vi.mock("../../src/js/utils/ipGeolocation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/utils/ipGeolocation")>()),
@@ -575,6 +581,65 @@ describe("SensorsTab full mag calibration Apply", () => {
 
         resend();
         await applying;
+    });
+
+    it("solves under the alignment recorded when collection started, not a save's", async () => {
+        const fcStore = useFlightControllerStore();
+        const { wrapper } = await mountWithResult();
+        const vm = wrapper.vm as unknown as {
+            startFullCal: () => Promise<void>;
+            acceptFullCal: (geoRef: {
+                declination: number;
+                inclination: number;
+                fieldStrength: number;
+            }) => Promise<void>;
+            cal: { samples: unknown[] };
+            fullCalResult: typeof RESULT | null;
+        };
+        await vm.startFullCal();
+        await flushPromises();
+
+        // a save puts the form into the store before it reaches the FC
+        fcStore.boardAlignment.yaw = 0;
+        fcStore.sensorAlignment.align_mag = 5;
+        const save = wrapper.findAllComponents(UButton).find((b) => b.props("label") === "saveAndReboot");
+        expect(save?.props("disabled")).toBe(true);
+
+        vm.cal.samples = Array.from({ length: 40 }, (_, i) => ({
+            x: i,
+            y: 0,
+            z: 0,
+            roll: 0,
+            pitch: 0,
+            heading: 0,
+            timestamp: i,
+        }));
+        characterizeTumble.mockReturnValue({ ...RESULT, capturedUnder: undefined });
+        await vm.acceptFullCal({ declination: 0, inclination: 60, fieldStrength: 50 });
+
+        expect(characterizeTumble).toHaveBeenCalledOnce();
+        expect(characterizeTumble.mock.calls[0][0].boardMatrix).toEqual(boardMatrixOf({ roll: 0, pitch: 0, yaw: 90 }));
+        expect(vm.fullCalResult?.capturedUnder).toEqual(RESULT.capturedUnder);
+    });
+
+    it("does not start the full calibration while a save runs", async () => {
+        let persist!: () => void;
+        saveToEeprom.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    persist = resolve;
+                }),
+        );
+        const { wrapper } = await mountWithResult();
+        const vm = wrapper.vm as unknown as { startFullCal: () => Promise<void>; calIsFull: boolean };
+        clickButton(wrapper, "saveAndReboot");
+        await flushPromises();
+
+        await vm.startFullCal();
+        expect(vm.calIsFull).toBe(false);
+
+        persist();
+        await flushPromises();
     });
 
     it("locks the board alignment while Apply runs", async () => {

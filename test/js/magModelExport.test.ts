@@ -51,6 +51,7 @@ const MOCK_CAPTURED_UNDER = {
     custom_angles: null,
     mag_zero: { x: 0, y: 0, z: 0 },
     mag_zero_known: true,
+    board_alignment: { roll: 0, pitch: 0, yaw: 90 },
 };
 
 const MOCK_OFFSETS = { x: -60, y: -490, z: -75 };
@@ -72,13 +73,13 @@ function buildModel(overrides: Partial<BuildCharacterizationModelArgs> = {}) {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
-describe("buildCharacterizationModel — schema 2.2", () => {
-    it('emits version "2.2" and the correct $schema URL', () => {
+describe("buildCharacterizationModel — schema 2.3", () => {
+    it('emits version "2.3" and the correct $schema URL', () => {
         const model = buildModel();
         expect(model.version).toBe(MODEL_SCHEMA_VERSION);
-        expect(model.version).toBe("2.2");
+        expect(model.version).toBe("2.3");
         expect(model.$schema).toBe(MODEL_SCHEMA_URL);
-        expect(model.$schema).toContain("2.2");
+        expect(model.$schema).toContain("2.3");
     });
 
     it("has downstream_fusion with all required keys and correct frame", () => {
@@ -113,11 +114,12 @@ describe("buildCharacterizationModel — schema 2.2", () => {
         const str = JSON.stringify(model, null, 2);
         const reparsed = JSON.parse(str);
 
-        expect(reparsed.version).toBe("2.2");
+        expect(reparsed.version).toBe("2.3");
         expect(reparsed.$schema).toBe(MODEL_SCHEMA_URL);
         expect(reparsed.alignment.preset).toBe(MOCK_SOLVER_RESULT.preset);
         expect(reparsed.ellipsoid_correction.center.x).toBe(MOCK_ELLIPSOID.center.x);
         expect(reparsed.hard_iron.x).toBe(MOCK_OFFSETS.x);
+        expect(reparsed.captured_under.board_alignment).toEqual({ roll: 0, pitch: 0, yaw: 90 });
 
         // Serialization is deterministic
         expect(JSON.stringify(reparsed)).toBe(JSON.stringify(JSON.parse(str)));

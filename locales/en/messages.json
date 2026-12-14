@@ -2942,6 +2942,10 @@
         "message": "This hybrid mode works exactly like the ANGLE mode with centered roll and pitch sticks (thus enabling auto-leveled flight), then gradually behaves more and more like the default RATE mode as the sticks are moved away from the center position",
         "description": "Help text to HORIZON mode"
     },
+    "auxiliaryHelpMode_LAUNCH": {
+        "message": "Fixed-wing hand launch: hold the aircraft still, arm with this mode active and raise the throttle. The motor then runs at idle, so keep clear of the propeller. Throw the aircraft: the throw is detected, the motor spins up and the aircraft climbs out. Control then returns to the pilot. If ALTHOLD, POSHOLD or AUTOPILOT (with a GPS fix) is also active and altitude data is available, that mode takes over instead. A roll or pitch input beyond the abort deadband takes over early (after launch_min_time, if set). Switching the mode off before the throw disarms",
+        "description": "Help text to LAUNCH mode (fixed wing)"
+    },
     "auxiliaryHelpMode_LAUNCHCONTROL": {
         "message": "Race start assistance system",
         "description": "Help text to LAUNCH CONTROL mode"

@@ -803,10 +803,11 @@ export interface FcState {
     blackbox: BlackboxConfig;
     boardAlignment: BoardAlignmentConfig;
     /**
-     * A failed save may have left board or sensor alignment settings on the FC that it has not
-     * booted with, and they could not be put back. The configurator then cannot tell which
-     * alignment the readings are under. Cleared with the rest of the state on reconnect, which
-     * follows every reboot.
+     * A failed save may have left board or mag alignment settings on the FC that it has not
+     * booted with, and they could not be put back. The store still holds the booted values, but
+     * a later read of the FC's settings (the tab loading again) would not. Cleared with the rest
+     * of the state on reconnect. A reconnect without a reboot clears it too: the FC does not
+     * report that these settings wait for a reboot.
      */
     alignmentNeedsReboot: boolean;
     config: FcConfig;

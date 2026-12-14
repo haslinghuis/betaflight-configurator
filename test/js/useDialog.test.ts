@@ -24,6 +24,9 @@ import { createPinia, setActivePinia } from "pinia";
 import { useDialog } from "../../src/composables/useDialog";
 import { useDialogStore } from "../../src/stores/dialog";
 
+// Default button labels come from the translations; the mock shows which key each one used.
+vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => `i18n:${key}` } }));
+
 type Listener = (...args: unknown[]) => void;
 
 describe("useDialog", () => {
@@ -46,11 +49,22 @@ describe("useDialog", () => {
     });
 
     describe("openYesNo", () => {
-        it("opens YesNoDialog with default button labels", () => {
+        it("opens YesNoDialog with translated default button labels", () => {
             dialog.openYesNo("Title", "Body");
 
             expect(store.activeDialog?.type).toBe("YesNoDialog");
-            expect(store.activeDialog?.props).toEqual({ title: "Title", text: "Body", yesText: "Yes", noText: "No" });
+            expect(store.activeDialog?.props).toEqual({
+                title: "Title",
+                text: "Body",
+                yesText: "i18n:yes",
+                noText: "i18n:no",
+            });
+        });
+
+        it("keeps the translated defaults when a label is passed as undefined", () => {
+            dialog.openYesNo("Title", "Body", null, null, { yesText: undefined, noText: undefined });
+
+            expect(store.activeDialog?.props).toMatchObject({ yesText: "i18n:yes", noText: "i18n:no" });
         });
 
         it("passes custom labels and destructive through", () => {
@@ -93,11 +107,11 @@ describe("useDialog", () => {
     });
 
     describe("openInfo", () => {
-        it("opens InformationDialog labelled OK by default", () => {
+        it("opens InformationDialog with the translated OK label by default", () => {
             dialog.openInfo("Title", "Body");
 
             expect(store.activeDialog?.type).toBe("InformationDialog");
-            expect(store.activeDialog?.props).toEqual({ title: "Title", text: "Body", confirmText: "OK" });
+            expect(store.activeDialog?.props).toEqual({ title: "Title", text: "Body", confirmText: "i18n:OK" });
         });
 
         it("uses the confirm label from the options, with no handler", () => {
@@ -123,7 +137,11 @@ describe("useDialog", () => {
             dialog.openWait("Working", null);
 
             expect(store.activeDialog?.type).toBe("WaitDialog");
-            expect(store.activeDialog?.props).toEqual({ title: "Working", showCancel: false, cancelText: "Cancel" });
+            expect(store.activeDialog?.props).toEqual({
+                title: "Working",
+                showCancel: false,
+                cancelText: "i18n:cancel",
+            });
         });
 
         it("shows it and runs the handler when there is", () => {
@@ -148,8 +166,8 @@ describe("useDialog", () => {
                 title: "Pick",
                 message: "Which one?",
                 options,
-                confirmText: "OK",
-                cancelText: "Cancel",
+                confirmText: "i18n:OK",
+                cancelText: "i18n:cancel",
             });
             emit("confirm", 1);
             expect(onConfirm).toHaveBeenCalledWith(1);

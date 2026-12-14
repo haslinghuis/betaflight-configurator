@@ -32,7 +32,7 @@ If not, see <http://www.gnu.org/licenses/>.
             <USwitch v-model="autoScroll" size="xs" :label="$t('logAutoScroll')" />
         </div>
         <UiBox class="log-view__box">
-            <div ref="scrollArea" class="log-view__scroll">
+            <div ref="scrollArea" class="log-view__scroll selectable-text">
                 <p v-for="entry in store.entries" :key="entry.id" class="log-view__entry">
                     <span class="log-view__timestamp">{{ entry.timestamp }}</span>
                     <span v-html="entry.message"></span>
@@ -106,7 +106,6 @@ defineExpose({ scrollToBottom });
         font-family: "Courier New", Courier, monospace;
         font-size: 12px;
         line-height: 1.4;
-        user-select: text;
     }
 
     .log-view__entry {

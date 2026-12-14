@@ -96,11 +96,11 @@
 
                     <div
                         v-if="!showCli"
-                        class="preset-description-text preset-description-html"
+                        class="selectable-text preset-description-text preset-description-html"
                         data-testid="preset-html-description"
                         v-html="descriptionHtml"
                     ></div>
-                    <div v-if="showCli" class="preset-description-text">
+                    <div v-if="showCli" class="selectable-text preset-description-text">
                         {{ cliText }}
                     </div>
                 </div>
@@ -352,7 +352,6 @@ function handleOptionsToggle(event: Event) {
     min-height: 0;
     font-size: 110%;
     white-space: pre-line;
-    user-select: text;
 }
 
 /* Options panel summary arrow */

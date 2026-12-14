@@ -178,7 +178,7 @@
             </template>
             <template #body>
                 <div class="presets_cli_background">
-                    <div class="presets_cli_window">
+                    <div class="presets_cli_window selectable-text">
                         <div class="presets_cli_wrapper">
                             <template v-for="(failure, idx) in store.applyState.cliErrors" :key="idx">
                                 <div>{{ failure.command }}</div>
@@ -560,13 +560,11 @@ async function handleCliErrorsDialogClose() {
     font-family: monospace;
     color: white;
     box-sizing: border-box;
-    user-select: text;
     float: inline-start;
 }
 
 .presets_cli_wrapper {
     white-space: pre-wrap;
-    user-select: text;
 }
 
 .presets_cli_window .error_message {

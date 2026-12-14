@@ -199,7 +199,7 @@
                 </template>
                 <template #body>
                     <div class="backups_cli_background">
-                        <div class="backups_cli_window">
+                        <div class="backups_cli_window selectable-text">
                             <template v-for="(failure, idx) in restoreErrors" :key="idx">
                                 <div>{{ failure.command }}</div>
                                 <div
@@ -615,7 +615,6 @@ onUnmounted(() => {
         font-family: monospace;
         color: white;
         white-space: pre-wrap;
-        user-select: text;
     }
 
     .backups_cli_window .error_message {

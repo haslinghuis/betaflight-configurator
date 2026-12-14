@@ -13,6 +13,11 @@
     -webkit-user-drag: none;
     -webkit-app-region: no-drag;
 }
+/* `*` above matches every element, so re-enabling selection on a container alone leaves its child lines unselectable. */
+.selectable-text,
+.selectable-text * {
+    user-select: text;
+}
 *[draggable="true"] {
     -webkit-user-drag: element;
 }

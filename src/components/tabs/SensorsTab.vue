@@ -1122,7 +1122,16 @@ function openBoardAlignmentWizard() {
     dialog.open(
         "BoardAlignmentWizardDialog",
         {
+            // The accelerometer readings are rotated by the alignment the FC booted with. The store
+            // holds the FC's configured value, which matches it: a failed save sends the old
+            // settings back, and when it cannot, the wizard is blocked until a reboot. The form may
+            // carry unsaved edits, which the wizard must not treat as already applied.
             currentAlignment: {
+                roll: fcStore.boardAlignment.roll,
+                pitch: fcStore.boardAlignment.pitch,
+                yaw: fcStore.boardAlignment.yaw,
+            },
+            pendingAlignment: {
                 roll: boardAlignment.roll,
                 pitch: boardAlignment.pitch,
                 yaw: boardAlignment.yaw,

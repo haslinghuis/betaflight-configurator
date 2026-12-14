@@ -185,7 +185,14 @@ import Model from "@/js/model";
 import { i18n } from "@/js/localization";
 import { have_sensor } from "@/js/sensor_helpers";
 import { bit_check } from "@/js/bit";
-import { detectBoardAlignment, meanVec3, tiltAngleDeg, matrixToEuler } from "@/js/utils/boardAlignment";
+import {
+    boardMatrixOf,
+    detectBoardAlignment,
+    meanVec3,
+    sameBoardRotation,
+    tiltAngleDeg,
+    matrixToEuler,
+} from "@/js/utils/boardAlignment";
 import { eulerToMatrix } from "@/js/utils/magAlignment";
 import { useBoardAlignmentPolling } from "@/composables/sensors/useBoardAlignmentPolling";
 
@@ -202,9 +209,15 @@ type Vec = number[];
 type Mat3 = number[][];
 
 const props = defineProps({
+    /** The board alignment the readings were taken under (the FC's). */
     currentAlignment: {
         type: Object as PropType<Alignment>,
         required: true,
+    },
+    /** The value the tab would save (the form, which may hold unsaved edits); null = currentAlignment. */
+    pendingAlignment: {
+        type: Object as PropType<Alignment | null>,
+        default: null,
     },
 });
 
@@ -779,8 +792,10 @@ function runComputation() {
         detected.yaw = result.yaw;
         confidence.value = result.confidence;
 
-        const current = props.currentAlignment;
-        if (result.roll === current.roll && result.pitch === current.pitch && result.yaw === current.yaw) {
+        // "No change" only when nothing would be saved either: an unsaved edit that the result
+        // contradicts has to go through Apply, which puts the detected value in the form.
+        const pending = props.pendingAlignment ?? props.currentAlignment;
+        if (sameBoardRotation(result, props.currentAlignment) && sameBoardRotation(result, pending)) {
             phase.value = "result_nochange";
         } else {
             enterTestPhase();
@@ -800,14 +815,9 @@ function startWizard() {
 }
 
 function enterTestPhase() {
-    // Yaw values are in Betaflight's CW-positive convention; negate before eulerToMatrix
-    // (which uses standard CCW-positive) to get the correct rotation matrices.
-    const rOld = eulerToMatrix(
-        props.currentAlignment.roll || 0,
-        props.currentAlignment.pitch || 0,
-        -(props.currentAlignment.yaw || 0),
-    );
-    const rNew = eulerToMatrix(detected.roll, detected.pitch, -detected.yaw);
+    // The board rotations the firmware applies (alignBoard), old and proposed.
+    const rOld = boardMatrixOf(props.currentAlignment);
+    const rNew = boardMatrixOf(detected);
     testCorrectionMatrix = mat3Mul(rNew, mat3Transpose(rOld));
     yawFix.value = 0; // will be set to first real sample in startLiveAttitudeRender
     phase.value = "test";

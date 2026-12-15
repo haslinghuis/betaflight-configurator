@@ -43,57 +43,60 @@
                     <UTooltip :text="$t('statusbar_cycle_time')">
                         <span class="stat-group">
                             <UIcon name="i-lucide-timer" class="stat-icon" />
-                            <span class="value">{{ cycleTime }}</span>
+                            <span class="value">{{ displayedCycleTime }}</span>
                         </span>
                     </UTooltip>
 
                     <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
                 </template>
 
-                <UTooltip :text="`${$t('statusbar_cpu_load')} ${cpuLoad}%`">
+                <UTooltip :text="`${$t('statusbar_cpu_load')} ${displayedCpuLoad}`">
                     <span class="stat-group cpu-load">
                         <UIcon name="i-lucide-cpu" class="stat-icon" />
-                        <span class="cpu-bar" :class="cpuLoadClass">
+                        <span v-if="liveDataPolled" class="cpu-bar" :class="cpuLoadClass">
                             <span class="cpu-bar__fill" :style="{ width: `${clampedCpuLoad}%` }"></span>
                         </span>
+                        <span v-else class="value">-</span>
                     </span>
                 </UTooltip>
                 <UTooltip
                     v-if="cpuTemperatureSupported"
-                    :text="`${$t('initialSetupCpuTemp')} ${formatTemperature(cpuTemperature)}`"
+                    :text="`${$t('initialSetupCpuTemp')} ${displayedCpuTemperature}`"
                 >
-                    <span class="value">{{ formatTemperature(cpuTemperature) }}</span>
+                    <span class="value">{{ displayedCpuTemperature }}</span>
                 </UTooltip>
 
-                <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
+                <template v-if="liveDataPolled">
+                    <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
 
-                <SensorStatus :sensors-detected="fcConfig.activeSensors ?? 0" :gps-fix-state="gps.fix ?? 0" />
+                    <SensorStatus :sensors-detected="fcConfig.activeSensors ?? 0" :gps-fix-state="gps.fix ?? 0" />
 
-                <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
+                    <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
 
-                <BatteryIcon
-                    compact
-                    :voltage="analog.voltage ?? 0"
-                    :cell-count="batteryState.cellCount ?? 0"
-                    :vbatmaxcellvoltage="batteryConfig.vbatmaxcellvoltage ?? 1"
-                    :vbatwarningcellvoltage="batteryConfig.vbatwarningcellvoltage ?? 1"
-                    :battery-state="batteryState.batteryState"
-                />
-                <BatteryLegend
-                    compact
-                    :voltage="analog.voltage ?? 0"
-                    :cell-count="batteryState.cellCount ?? 0"
-                    :vbatmaxcellvoltage="batteryConfig.vbatmaxcellvoltage ?? 1"
-                />
+                    <BatteryIcon
+                        compact
+                        :voltage="analog.voltage ?? 0"
+                        :cell-count="batteryState.cellCount ?? 0"
+                        :vbatmaxcellvoltage="batteryConfig.vbatmaxcellvoltage ?? 1"
+                        :vbatwarningcellvoltage="batteryConfig.vbatwarningcellvoltage ?? 1"
+                        :battery-state="batteryState.batteryState"
+                    />
+                    <BatteryLegend
+                        compact
+                        :voltage="analog.voltage ?? 0"
+                        :cell-count="batteryState.cellCount ?? 0"
+                        :vbatmaxcellvoltage="batteryConfig.vbatmaxcellvoltage ?? 1"
+                    />
 
-                <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
+                    <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
 
-                <BottomStatusIcons
-                    compact
-                    :last-received-timestamp="analog.last_received_timestamp ?? 0"
-                    :mode="fcConfig.mode ?? 0"
-                    :aux-config="auxConfig"
-                />
+                    <BottomStatusIcons
+                        compact
+                        :last-received-timestamp="analog.last_received_timestamp ?? 0"
+                        :mode="fcConfig.mode ?? 0"
+                        :aux-config="auxConfig"
+                    />
+                </template>
 
                 <template v-if="dataflashSupported">
                     <USeparator orientation="vertical" :ui="{ root: 'py-1', border: 'border-accented' }" />
@@ -143,6 +146,7 @@ import PortUtilization from "./PortUtilization.vue";
 import { useDisplayUnits } from "@/composables/useDisplayUnits";
 import { useConnectionStore } from "../../stores/connection";
 import { useFlightControllerStore } from "../../stores/fc";
+import { useNavigationStore } from "../../stores/navigation";
 import BatteryIcon from "../quad-status/BatteryIcon.vue";
 import BatteryLegend from "../quad-status/BatteryLegend.vue";
 import BottomStatusIcons from "../quad-status/BottomStatusIcons.vue";
@@ -237,6 +241,8 @@ export default defineComponent({
         let interval: ReturnType<typeof setInterval> | null = null;
         const connectionStore = useConnectionStore();
         const fcStore = useFlightControllerStore();
+        const navigationStore = useNavigationStore();
+        const liveDataPolled = computed(() => navigationStore.liveDataPolled);
         const isVirtualMode = computed(() => connectionStore.virtualMode);
         const isConnectedToVirtual = computed(() => connectionStore.connectedTo === "virtual");
 
@@ -286,6 +292,12 @@ export default defineComponent({
         const dataflash = computed(() => fcStore.dataflash ?? { totalSize: 0, usedSize: 0 });
         const dataflashSupported = computed(() => (dataflash.value.totalSize ?? 0) > 0);
         const cpuTemperatureSupported = computed(() => semver.gte(fcConfig.value.apiVersion, API_VERSION_1_46));
+
+        const displayedCycleTime = computed(() => (liveDataPolled.value ? props.cycleTime : "-"));
+        const displayedCpuLoad = computed(() => (liveDataPolled.value ? `${props.cpuLoad}%` : "-"));
+        const displayedCpuTemperature = computed(() =>
+            formatTemperature(liveDataPolled.value ? props.cpuTemperature : null),
+        );
 
         const clampedCpuLoad = computed(() => Math.max(0, Math.min(100, Number(props.cpuLoad) || 0)));
         const cpuLoadClass = computed(() => {
@@ -339,7 +351,10 @@ export default defineComponent({
             dataflash,
             dataflashSupported,
             cpuTemperatureSupported,
-            formatTemperature,
+            displayedCycleTime,
+            displayedCpuLoad,
+            displayedCpuTemperature,
+            liveDataPolled,
             clampedCpuLoad,
             cpuLoadClass,
         };

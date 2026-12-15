@@ -1511,9 +1511,7 @@ async function update_live_status() {
         return;
     }
 
-    // cli or presets tab do not use MSP connection
-    const activeTab = useNavigationStore().activeTab;
-    if (activeTab !== "cli" && activeTab !== "presets") {
+    if (useNavigationStore().liveDataPolled) {
         await update_sensor_status();
     }
 }

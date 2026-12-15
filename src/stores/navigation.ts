@@ -20,7 +20,7 @@
  */
 
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 /** Tabs usable without a flight controller. */
 export const DEFAULT_ALLOWED_TABS_WHEN_DISCONNECTED: readonly string[] = [
@@ -75,9 +75,14 @@ export const DEFAULT_ALLOWED_FC_TABS_WHEN_CONNECTED: readonly string[] = [
     ...DEFAULT_CLOUD_BUILD_TAB_OPTIONS,
 ];
 
+/** Tabs that hold the link for a CLI session, so live data is not polled while they are open. */
+export const TABS_WITHOUT_LIVE_DATA: readonly string[] = ["cli", "presets"];
+
 export const useNavigationStore = defineStore("navigation", () => {
     /** The mounted tab's key, or null before the first tab mounts. */
     const activeTab = ref<string | null>(null);
+
+    const liveDataPolled = computed(() => !TABS_WITHOUT_LIVE_DATA.includes(activeTab.value ?? ""));
 
     const tabSwitchInProgress = ref(false);
 
@@ -104,6 +109,7 @@ export const useNavigationStore = defineStore("navigation", () => {
 
     return {
         activeTab,
+        liveDataPolled,
         tabSwitchInProgress,
         pendingTab,
         tabAfterReconnect,

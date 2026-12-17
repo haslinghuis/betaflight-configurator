@@ -892,8 +892,8 @@ import {
 import { isMspCliSupported } from "../../composables/useMspCliSession";
 import { degToRad } from "../../js/utils/common";
 import { useDialog } from "@/composables/useDialog";
+import { boardMatrixOf } from "../../js/utils/boardAlignment";
 import {
-    boardMatrixOf,
     characterizeTumble,
     currentMatrixOf,
     isFirmwareCustomMagAlignCapable,
@@ -1143,10 +1143,17 @@ async function openBoardAlignmentWizard() {
     dialog.open(
         "BoardAlignmentWizardDialog",
         {
+            // The readings are rotated by the FC's alignment (re-read above). The form may carry
+            // unsaved edits, which the wizard must not treat as already applied.
             currentAlignment: {
                 roll: fcStore.boardAlignment.roll,
                 pitch: fcStore.boardAlignment.pitch,
                 yaw: fcStore.boardAlignment.yaw,
+            },
+            pendingAlignment: {
+                roll: boardAlignment.roll,
+                pitch: boardAlignment.pitch,
+                yaw: boardAlignment.yaw,
             },
         },
         {

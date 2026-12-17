@@ -113,3 +113,49 @@ describe("BoardAlignmentWizardDialog IMU polling", () => {
         wrapper.unmount();
     });
 });
+
+describe("BoardAlignmentWizardDialog result", () => {
+    const S = Math.SQRT1_2;
+    // A board mounted straight (board_align 0/0/0): readings for flat, nose down, roll right.
+    const LEVEL_POSES = { flatAccel: [0, 0, 1], pitchAccel: [-S, 0, S], rollAccel: [0, S, S], yawIntegralDeg: -45 };
+
+    interface ResultVm {
+        captured: Record<string, unknown>;
+        runComputation: () => void;
+        phase: string;
+    }
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        setActivePinia(createPinia());
+        const fcStore = useFlightControllerStore();
+        fcStore.config.activeSensors = 1;
+        fcStore.config.configurationProblems = 0;
+    });
+
+    async function resultFor(pendingAlignment: { roll: number; pitch: number; yaw: number } | null) {
+        const wrapper = mount(BoardAlignmentWizardDialog, {
+            props: { currentAlignment: { roll: 0, pitch: 0, yaw: 0 }, pendingAlignment },
+            global: { stubs: { UButton: ButtonStub }, mocks: { $t: (key: string) => key } },
+        });
+        const vm = wrapper.vm as unknown as ResultVm;
+        Object.assign(vm.captured, LEVEL_POSES);
+        vm.runComputation();
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+        const phase = vm.phase;
+        wrapper.unmount();
+        return phase;
+    }
+
+    it("reports no change when the detection matches the FC and the form", async () => {
+        expect(await resultFor(null)).toBe("result_nochange");
+        expect(await resultFor({ roll: 0, pitch: 0, yaw: 0 })).toBe("result_nochange");
+        // another spelling of the same rotation
+        expect(await resultFor({ roll: 0, pitch: 0, yaw: 360 })).toBe("result_nochange");
+    });
+
+    it("offers Apply when the form holds an unsaved value the detection contradicts", async () => {
+        expect(await resultFor({ roll: 0, pitch: 0, yaw: 90 })).toBe("test");
+    });
+});

@@ -46,11 +46,11 @@
  *      body-Y derived as up × forward). Build a rotation matrix `M` with these
  *      world basis vectors as rows. `M · v_fc = v_world`.
  *   6. If a non-zero current alignment exists, MSP_RAW_IMU is already rotated
- *      by it. Our M is the residual; compose with `eulerToMatrix(currentAlignment)`
- *      to get the absolute new alignment.
- *   7. Decode `M_total` into roll/pitch/yaw using Betaflight's ZYX convention
- *      (inverse of `eulerToMatrix`). Snap all axes to multiples of 45°. Convert
- *      yaw from internal CCW-positive to Betaflight's CW-positive [0, 360).
+ *      by it. Our M is the residual; compose with `boardMatrixOf(currentAlignment)`
+ *      to get the absolute new alignment B_new = M · B_current.
+ *   7. Invert `boardMatrixOf`: decode B_new with `matrixToEuler` (the ZYX inverse
+ *      of `eulerToMatrix`) and negate every angle. Snap all axes to multiples of
+ *      45° and wrap yaw to [0, 360).
  */
 
 import { eulerToMatrix, mat3mul, type Mat3 } from "./magAlignment";
@@ -119,6 +119,18 @@ function cross(a: number[], b: number[]): Vec3 {
 // --- Public utilities ---
 
 /**
+ * The 3x3 matrix the firmware applies for the board alignment (board_align_roll/pitch/yaw,
+ * degrees), mapping the sensor-aligned frame to the body frame. alignBoard() applies
+ * buildRotationMatrix(angles) transposed, which is Rz(-yaw)·Ry(-pitch)·Rx(-roll): every
+ * angle negated, unlike CUSTOM mag angles, which the firmware negates first (compass.c).
+ * The firmware builds it once at boot (initBoardAlignment), so a changed board alignment
+ * takes effect only after a reboot.
+ */
+export function boardMatrixOf(boardAlignment: EulerAngles | null | undefined): Mat3 {
+    return eulerToMatrix(-(boardAlignment?.roll || 0), -(boardAlignment?.pitch || 0), -(boardAlignment?.yaw || 0));
+}
+
+/**
  * Decode a rotation matrix into roll/pitch/yaw (degrees) using Betaflight's
  * ZYX (yaw, pitch, roll) Tait-Bryan convention — inverse of `eulerToMatrix`.
  */
@@ -133,12 +145,77 @@ export function matrixToEuler(m: Mat3): EulerAngles {
         yaw = Math.atan2(m[1][0], m[0][0]) * DEG;
     } else {
         // Gimbal lock at pitch = ±90°: yaw and roll are coupled. Convention:
-        // attribute the rotation to roll, leave yaw at 0.
-        roll = Math.atan2(-m[0][1], m[1][1]) * DEG;
+        // attribute the rotation to roll, leave yaw at 0. With yaw 0, m[0][1] = sin(pitch)·sin(roll)
+        // and m[1][1] = cos(roll), so the sign of sin(pitch) has to be taken out.
+        roll = Math.atan2(Math.sign(sp) * m[0][1], m[1][1]) * DEG;
         yaw = 0;
     }
 
     return { roll, pitch, yaw };
+}
+
+/** Frobenius distance between two 3x3 matrices. */
+function matrixDistance(a: Mat3, b: Mat3): number {
+    let sum = 0;
+    for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) {
+            const d = a[i][j] - b[i][j];
+            sum += d * d;
+        }
+    }
+    return Math.sqrt(sum);
+}
+
+/** True when two board alignments make the firmware apply the same rotation (e.g. yaw -90 and 270). */
+export function sameBoardRotation(a: EulerAngles, b: EulerAngles): boolean {
+    return matrixDistance(boardMatrixOf(a), boardMatrixOf(b)) < 1e-6;
+}
+
+/**
+ * The board_align_* angles, in 45° steps, whose firmware rotation (boardMatrixOf) is closest to
+ * `b`. boardMatrixOf(a) = eulerToMatrix(-a), so the starting point is the negated decode, snapped
+ * per axis. Near pitch ±90 roll and yaw are coupled and each comes from tiny, noisy components,
+ * so snapping them one by one can land 45° off; the full search over the 45° grid catches that.
+ * A vertical result is returned with yaw 0, so the same mount always reads the same.
+ */
+export function snapBoardAlignment(b: Mat3): EulerAngles {
+    const wrapYaw = (deg: number) => ((deg % 360) + 360) % 360;
+    const euler = matrixToEuler(b);
+    const perAxis = {
+        roll: snapTo45(-euler.roll),
+        pitch: snapTo45(-euler.pitch),
+        yaw: wrapYaw(snapTo45(-euler.yaw)),
+    };
+
+    let best = perAxis;
+    let bestDistance = matrixDistance(boardMatrixOf(perAxis), b);
+    for (let pitch = -90; pitch <= 90; pitch += 45) {
+        for (let roll = -135; roll <= 180; roll += 45) {
+            for (let yaw = 0; yaw < 360; yaw += 45) {
+                const candidate = { roll, pitch, yaw };
+                const distance = matrixDistance(boardMatrixOf(candidate), b);
+                // A clear margin: at pitch ±90 several triples give the same matrix, and the
+                // per-axis result is the preferred spelling of it.
+                if (distance < bestDistance - 1e-6) {
+                    best = candidate;
+                    bestDistance = distance;
+                }
+            }
+        }
+    }
+    return canonicalVertical(best);
+}
+
+/**
+ * At pitch ±90 only roll + yaw (pitch 90) or roll − yaw (pitch -90) matters, so many triples spell
+ * one rotation. Fold yaw into roll, kept only when the rotation is unchanged.
+ */
+function canonicalVertical(a: EulerAngles): EulerAngles {
+    if (Math.abs(a.pitch) !== 90 || a.yaw === 0) {
+        return a;
+    }
+    const folded = { roll: snapTo45(a.pitch > 0 ? a.roll + a.yaw : a.roll - a.yaw), pitch: a.pitch, yaw: 0 };
+    return sameBoardRotation(folded, a) ? folded : a;
 }
 
 /**
@@ -287,29 +364,10 @@ export function detectBoardAlignment({
 
     let mTotal = m;
     if (currentAlignment) {
-        // Betaflight stores yaw as CW-positive (e.g. 90 = board rotated 90° clockwise).
-        // eulerToMatrix uses standard math (CCW-positive), so negate yaw on input.
-        const cur = eulerToMatrix(
-            currentAlignment.roll || 0,
-            currentAlignment.pitch || 0,
-            -(currentAlignment.yaw || 0),
-        );
-        mTotal = mat3mul(m, cur);
+        mTotal = mat3mul(m, boardMatrixOf(currentAlignment));
     }
 
-    const euler = matrixToEuler(mTotal);
-    // Snap all axes to nearest 45° (standard board mount increments).
-    const snappedRoll = snapTo45(euler.roll);
-    const snappedPitch = snapTo45(euler.pitch);
-    // Internal yaw is CCW-positive; convert to Betaflight's CW-positive [0, 360).
-    const snappedInternalYaw = snapTo45(euler.yaw);
-    const displayYaw = ((-snappedInternalYaw % 360) + 360) % 360;
-
-    const snapped = {
-        roll: snappedRoll,
-        pitch: snappedPitch,
-        yaw: displayYaw,
-    };
+    const snapped = snapBoardAlignment(mTotal);
 
     // Confidence: high if the measured right matches the derived right closely AND the
     // yaw integral magnitude is plausible. Otherwise medium / low. Note this can only

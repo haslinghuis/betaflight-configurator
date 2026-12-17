@@ -61,6 +61,14 @@ export function useSensorsData(isApi146: ApiGate, isApi147: ApiGate) {
     };
 
     /**
+     * Re-read just the board alignment, so the store holds what the FC is applying now rather
+     * than what a failed save left behind. Rejects if the FC does not answer.
+     */
+    const loadBoardAlignment = async () => {
+        await MSP.promise(MSPCodes.MSP_BOARD_ALIGNMENT_CONFIG);
+    };
+
+    /**
      * Send the sensor, alignment, trim and (API 1.46+) compass config from the store, in that
      * order. The caller has already written its edits into the store, and persists afterwards.
      */
@@ -110,6 +118,7 @@ export function useSensorsData(isApi146: ApiGate, isApi147: ApiGate) {
 
     return {
         loadSensorsConfig,
+        loadBoardAlignment,
         sendSensorsConfig,
         loadGpsData,
         startAccCalibration,

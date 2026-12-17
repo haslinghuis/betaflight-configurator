@@ -46,6 +46,20 @@ describe("useSensorsData", () => {
         vi.mocked(mspHelper.crunch).mockImplementation((code) => [code, 0xaa]);
     });
 
+    describe("loadBoardAlignment", () => {
+        it("requests only the board alignment", async () => {
+            await setup().data.loadBoardAlignment();
+
+            expect(sentCodes()).toEqual([MSPCodes.MSP_BOARD_ALIGNMENT_CONFIG]);
+        });
+
+        it("rejects when the FC does not answer", async () => {
+            vi.mocked(MSP.promise).mockRejectedValue(new Error("timeout"));
+
+            await expect(setup().data.loadBoardAlignment()).rejects.toThrow("timeout");
+        });
+    });
+
     describe("loadSensorsConfig", () => {
         it.each([
             ["1.47", true, true, LOAD_ALL],

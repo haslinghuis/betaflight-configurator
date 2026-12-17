@@ -1689,6 +1689,9 @@
     "boardAlignmentWizard-AccNeedsCalibration": {
         "message": "Please calibrate the accelerometer before running this wizard."
     },
+    "boardAlignmentWizard-AlignmentReadFailed": {
+        "message": "Could not read the board alignment from the flight controller. The wizard was not started."
+    },
     "boardAlignmentWizard-Error-missing_samples": {
         "message": "Some samples were not collected. Please retry."
     },

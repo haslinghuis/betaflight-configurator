@@ -357,6 +357,18 @@ function generatedFieldGroup(fieldName: string, scope?: DebugScope): string[] {
         .map(([index]) => `debug[${index}]`);
 }
 
+/**
+ * True when the generated table describes this mode but not this field: the
+ * firmware annotates every field a mode writes, so the field is one this firmware
+ * does not write. The hand-written formatters below describe older firmware, and
+ * are not applied to it - the same rule overlayGeneratedLabels() applies to labels.
+ */
+function isUnwrittenField(fieldName: string, scope?: DebugScope): boolean {
+    const index = /^debug\[([0-7])\]$/.exec(fieldName)?.[1];
+    const fields = generatedModeFields(scope);
+    return index !== undefined && fields !== undefined && fields[index] === undefined;
+}
+
 /* The generated entry for the resolved mode, or undefined when there is none. */
 function generatedModeFields(scope?: DebugScope): Record<string, FirmwareDebugField> | undefined {
     const version = resolveFieldsVersion(scope?.apiVersion);
@@ -1657,123 +1669,11 @@ export function getDebugFieldNames(apiVersion?: string): Record<string, Record<s
     }
 
     if (semver.gte(version, API_VERSION_1_49)) {
-        result.ALTITUDE = debugFields(
-            "Altitude",
-            "RangeFinder Altitude",
-            "Baro Altitude",
-            "GPS Altitude",
-            "Kalman Altitude",
-            "GPS Velocity",
-            "Kalman Velocity",
-            "Accelerometer",
-            "Kalman Acceleration",
-        );
-
-        result.AUTOPILOT_ALTITUDE = debugFields(
-            "Autopilot Altitude",
-            "newThrottle",
-            "Target Altitude",
-            "Current Altitude",
-            "Alt P",
-            "Alt I",
-            "Alt D",
-            "Alt A",
-            "Alt F",
-        );
-
-        result.AUTOPILOT_PID = debugFields(
-            "Autopilot PID",
-            "XY Velocity",
-            "XY Distance Error",
-            "XY P",
-            "XY I",
-            "XY D",
-            "XY A",
-            "XY F",
-            "Status",
-        );
-        result.POSITION_NAV = debugFields(
-            "Autopilot Nav",
-            "Target Velocity",
-            "Velocity",
-            "Velocity Error",
-            "Nav P",
-            "Nav I",
-            "Nav D",
-            "Nav A",
-            "Status",
-        );
-        result.AUTOPILOT_STOP = debugFields(
-            "Autopilot Stop",
-            "East Vel Error",
-            "North Vel Error",
-            "East PIDsum",
-            "North PIDsum",
-            "Roll Angle",
-            "Pitch Angle",
-            "Status",
-            "-",
-        );
-
-        result.GPS_RESCUE_VELOCITY = debugFields(
-            "GPS Rescue Velocity",
-            "Target Velocity",
-            "Velocity / Phase",
-            "Step East",
-            "Step North",
-            "Not Used",
-            "Not Used",
-            "Not Used",
-            "Not Used",
-        );
-
-        result.GPS_RESCUE_HEADING = debugFields(
-            "GPS Rescue Heading",
-            "Ground Speed",
-            "GPS Ground Course",
-            "Yaw Attitude",
-            "Direction To Home",
-            "Mag Yaw",
-            "Not Used",
-            "Not Used",
-            "Rescue Yaw Rate",
-        );
-
-        result.GPS_RESCUE_TRACKING = debugFields(
-            "GPS Rescue Tracking",
-            "Velocity",
-            "Not Used",
-            "Altitude",
-            "Target Altitude",
-            "Aircraft Heading",
-            "Bearing To Home",
-            "Not Used",
-            "Not Used",
-        );
-
-        result.PITOT = debugFields(
-            "Pitot",
-            "Airspeed",
-            "Diff Pressure",
-            "Pressure Pa",
-            "Temperature",
-            "-",
-            "-",
-            "-",
-            "-",
-        );
-
-        result.POSITION_EST = debugFields(
-            "Position Estimate",
-            "Position",
-            "Velocity",
-            "Acceleration",
-            "velEast",
-            "velNorth",
-            "AccelRaw",
-            "RGpsPos",
-            "RGpsVel",
-        );
+        // From here on the firmware annotates every field it writes, and the overlay below
+        // takes the field labels from it. Only the mode-level names it has no equivalent of
+        // are kept, where they differ from the ones above or there is none.
+        result.POSITION_NAV = debugFields("Autopilot Nav");
+        result.POSITION_EST = debugFields("Position Estimate");
     }
 
     // Firmware labels win where the firmware carries them: the annotation sits on
@@ -1822,8 +1722,6 @@ type DebugDecodeField = (value: number, ctx: DebugScaleContext) => string;
 type DebugDecodeEntry = DebugDecodeFormatter | Record<string, DebugDecodeField>;
 
 const f0 = (v: number) => v.toFixed(0);
-const isApiAtLeast = (ctx: DebugScaleContext, version: string): boolean =>
-    Boolean(ctx?.apiVersion) && semver.gte(ctx.apiVersion, version);
 
 const gyroDps = (v: number, ctx: DebugScaleContext) => `${Math.round(ctx.gyroRawToDegreesPerSecond(v))} °/s`;
 const gyroDecode = (v: number, ctx: DebugScaleContext, fieldName: string) =>
@@ -1840,25 +1738,7 @@ const opticalflowDecode = (v: number, ctx: DebugScaleContext, fieldName: string)
     }
     return (v / 1000).toFixed(1);
 };
-const altitudeDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]":
-            case "debug[1]":
-            case "debug[2]":
-            case "debug[3]":
-                return `${(v / 100).toFixed(2)} m`;
-            case "debug[4]":
-            case "debug[5]":
-                return `${(v / 100).toFixed(2)} m/s`;
-            case "debug[6]":
-            case "debug[7]":
-                return `${(v / 100).toFixed(2)} m/s/s`;
-            default:
-                return f0(v);
-        }
-    }
-
+const altitudeDecode = (v: number, _ctx: DebugScaleContext, fieldName: string) => {
     switch (fieldName) {
         case "debug[1]":
         case "debug[2]":
@@ -1869,153 +1749,51 @@ const altitudeDecode = (v: number, ctx: DebugScaleContext, fieldName: string) =>
     }
 };
 
-const autopilotAltitudeDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!semver.gte(ctx.apiVersion, API_VERSION_1_49)) {
-        return f0(v);
-    }
-
+const gpsRescueVelocityDecode = (v: number, _ctx: DebugScaleContext, fieldName: string) => {
     switch (fieldName) {
-        case "debug[1]": // Target Altitude
-        case "debug[2]": // Current Altitude
-            return `${(v / 100).toFixed(2)} m`;
-        default:
-            return f0(v);
-    }
-};
-
-const autopilotPidDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!semver.gte(ctx.apiVersion, API_VERSION_1_49)) {
-        return f0(v);
-    }
-
-    switch (fieldName) {
-        case "debug[0]": // Velocity
-            return `${(v / 100).toFixed(2)} m/s`;
-        case "debug[1]": // Distance Error
-            return `${(v / 100).toFixed(2)} m`;
-        default:
-            return f0(v);
-    }
-};
-const positionNavDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!semver.gte(ctx.apiVersion, API_VERSION_1_49)) {
-        return f0(v);
-    }
-
-    switch (fieldName) {
-        case "debug[0]": // Target Velocity
-        case "debug[1]": // Velocity
-        case "debug[2]": // Velocity Error
-            return `${(v / 100).toFixed(2)} m/s`;
-        default:
-            return f0(v);
-    }
-};
-const autopilotStopDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!semver.gte(ctx.apiVersion, API_VERSION_1_49)) {
-        return f0(v);
-    }
-
-    switch (fieldName) {
-        case "debug[0]": // Velocity Error East
-        case "debug[1]": // Velocity Error North
-            return `${(v / 100).toFixed(2)} m/s`;
-        case "debug[4]": // Roll Angle
-        case "debug[5]": // Pitch Angle
-            return `${(v / 10).toFixed(1)} °`;
-        default:
-            return f0(v);
-    }
-};
-
-const gpsRescueVelocityDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!semver.gte(ctx.apiVersion, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]":
-            case "debug[1]":
-                return `${(v / 100).toFixed(1)} °`;
-            case "debug[2]":
-            case "debug[3]":
-                return `${(v / 100).toFixed(1)} m/s`;
-            case "debug[4]":
-            case "debug[5]":
-            case "debug[7]":
-                return `${(v / 100).toFixed(1)} °`;
-            default:
-                return f0(v);
-        }
-    }
-
-    switch (fieldName) {
-        case "debug[0]": // Target Velocity
-            return `${(v / 100).toFixed(2)} m/s`;
-        case "debug[1]": // Velocity / Phase - provisional mixed-use field
-            return f0(v);
-        case "debug[2]": // Step East * 100
-        case "debug[3]": // Step North * 100
-            return (v / 100).toFixed(2);
-        default:
-            return f0(v);
-    }
-};
-
-const gpsRescueHeadingDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!semver.gte(ctx.apiVersion, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]":
-                return `${(v / 100).toFixed(2)} m/s`;
-            case "debug[1]":
-            case "debug[2]":
-            case "debug[3]":
-                return `${(v / 10).toFixed(1)} °`;
-            case "debug[6]":
-                return `${(v / 100).toFixed(1)} °`;
-            default:
-                return f0(v);
-        }
-    }
-
-    switch (fieldName) {
-        case "debug[0]": // Ground Speed
-            return `${(v / 100).toFixed(2)} m/s`;
-        case "debug[1]": // GPS Ground Course
-        case "debug[2]": // Yaw Attitude
-        case "debug[3]": // Direction To Home
-        case "debug[4]": // Mag Yaw
-            return `${(v / 10).toFixed(1)} °`;
-        default:
-            return f0(v);
-    }
-};
-
-const gpsRescueTrackingDecode = (v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (!isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]":
-            case "debug[1]":
-                return `${(v / 100).toFixed(1)} m/s`;
-            case "debug[2]":
-            case "debug[3]":
-                return `${(v / 100).toFixed(1)} m`;
-            case "debug[4]":
-            case "debug[5]":
-                return `${(v / 10).toFixed(1)} °`;
-            case "debug[7]":
-                return `${(v / 100).toFixed(1)} °`;
-            default:
-                return f0(v);
-        }
-    }
-
-    switch (fieldName) {
-        case "debug[0]": // Velocity
+        case "debug[0]":
+        case "debug[1]":
+            return `${(v / 100).toFixed(1)} °`;
+        case "debug[2]":
+        case "debug[3]":
             return `${(v / 100).toFixed(1)} m/s`;
-        case "debug[2]": // Altitude
-        case "debug[3]": // Target Altitude
+        case "debug[4]":
+        case "debug[5]":
+        case "debug[7]":
+            return `${(v / 100).toFixed(1)} °`;
+        default:
+            return f0(v);
+    }
+};
+
+const gpsRescueHeadingDecode = (v: number, _ctx: DebugScaleContext, fieldName: string) => {
+    switch (fieldName) {
+        case "debug[0]":
+            return `${(v / 100).toFixed(2)} m/s`;
+        case "debug[1]":
+        case "debug[2]":
+        case "debug[3]":
+            return `${(v / 10).toFixed(1)} °`;
+        case "debug[6]":
+            return `${(v / 100).toFixed(1)} °`;
+        default:
+            return f0(v);
+    }
+};
+
+const gpsRescueTrackingDecode = (v: number, _ctx: DebugScaleContext, fieldName: string) => {
+    switch (fieldName) {
+        case "debug[0]":
+        case "debug[1]":
+            return `${(v / 100).toFixed(1)} m/s`;
+        case "debug[2]":
+        case "debug[3]":
             return `${(v / 100).toFixed(1)} m`;
-        case "debug[4]": // Aircraft Heading
-        case "debug[5]": // Bearing To Home
-            return `${v.toFixed(0)} °`;
+        case "debug[4]":
+        case "debug[5]":
+            return `${(v / 10).toFixed(1)} °`;
+        case "debug[7]":
+            return `${(v / 100).toFixed(1)} °`;
         default:
             return f0(v);
     }
@@ -2063,10 +1841,6 @@ const DEBUG_DECODE: Record<string, DebugDecodeEntry> = {
     ESC_SENSOR_RPM: (v: number) => `${v.toFixed(0)} rpm`,
     ESC_SENSOR_TMP: (v: number) => `${v.toFixed(0)} °C`,
     ALTITUDE: altitudeDecode,
-    AUTOPILOT_ALTITUDE: autopilotAltitudeDecode,
-    AUTOPILOT_PID: autopilotPidDecode,
-    POSITION_NAV: positionNavDecode,
-    AUTOPILOT_STOP: autopilotStopDecode,
 
     POSITION_EST: {
         "debug[0]": (v: number) => `${(v / 100).toFixed(2)} m`,
@@ -2286,7 +2060,7 @@ export function decodeDebugFieldToFriendly(
     }
 
     const entry = lookupByModeName(DEBUG_DECODE, scope.modeName);
-    if (entry === undefined) {
+    if (entry === undefined || isUnwrittenField(fieldName, scope)) {
         return value.toFixed(0);
     }
     if (typeof entry === "function") {
@@ -2335,161 +2109,62 @@ const cOpticalflow = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fi
     return cScale1000(toFriendly, v);
 };
 
-const cAltitude = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        return cScale100(toFriendly, v);
-    } else {
-        switch (fieldName) {
-            case "debug[1]":
-            case "debug[2]":
-            case "debug[3]":
-                return cScale100(toFriendly, v);
-            default:
-                return v;
-        }
+const cAltitude = (toFriendly: boolean, v: number, _ctx: DebugScaleContext, fieldName: string) => {
+    switch (fieldName) {
+        case "debug[1]":
+        case "debug[2]":
+        case "debug[3]":
+            return cScale100(toFriendly, v);
+        default:
+            return v;
     }
 };
 
-const cAutopilotAltitude = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[1]": // Target Altitude
-            case "debug[2]": // Current Altitude
-                return cScale100(toFriendly, v);
-            default:
-                return v;
-        }
-    } else {
-        return v;
+const cGpsRescueVelocity = (toFriendly: boolean, v: number, _ctx: DebugScaleContext, fieldName: string) => {
+    switch (fieldName) {
+        case "debug[0]":
+        case "debug[1]":
+        case "debug[2]":
+        case "debug[3]":
+        case "debug[4]":
+        case "debug[5]":
+        case "debug[7]":
+            return cScale100(toFriendly, v);
+        default:
+            return v;
     }
 };
 
-const cAutopilotPid = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]": // Velocity
-            case "debug[1]": // Distance Error
-                return cScale100(toFriendly, v);
-            default:
-                return v;
-        }
-    } else {
-        return v;
+const cGpsRescueHeading = (toFriendly: boolean, v: number, _ctx: DebugScaleContext, fieldName: string) => {
+    switch (fieldName) {
+        case "debug[0]":
+        case "debug[6]":
+            return cScale100(toFriendly, v);
+        case "debug[1]":
+        case "debug[2]":
+        case "debug[3]":
+            return cScale10(toFriendly, v);
+        default:
+            return v;
     }
 };
 
-const cPositionNav = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]": // Target Velocity
-            case "debug[1]": // Velocity
-            case "debug[2]": // Velocity Error
-                return cScale100(toFriendly, v);
-            default: // PIDs and status pass through unchanged
-                return v;
-        }
-    } else {
-        return v;
+const cGpsRescueTracking = (toFriendly: boolean, v: number, _ctx: DebugScaleContext, fieldName: string) => {
+    switch (fieldName) {
+        case "debug[0]":
+        case "debug[1]":
+        case "debug[2]":
+        case "debug[3]":
+        case "debug[7]":
+            return cScale100(toFriendly, v);
+        case "debug[4]":
+        case "debug[5]":
+            return cScale10(toFriendly, v);
+        default:
+            return v;
     }
 };
 
-const cAutopilotStop = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]": // Velocity Error East
-            case "debug[1]": // Velocity Error North
-                return cScale100(toFriendly, v);
-            case "debug[4]": // Roll Angle
-            case "debug[5]": // Pitch Angle
-                return cScale10(toFriendly, v);
-            default:
-                return v;
-        }
-    } else {
-        return v;
-    }
-};
-
-const cGpsRescueVelocity = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]": // Target Velocity
-            case "debug[2]": // Step East * 100
-            case "debug[3]": // Step North * 100
-                return cScale100(toFriendly, v);
-            default:
-                return v;
-        }
-    } else {
-        switch (fieldName) {
-            case "debug[0]":
-            case "debug[1]":
-            case "debug[2]":
-            case "debug[3]":
-            case "debug[4]":
-            case "debug[5]":
-            case "debug[7]":
-                return cScale100(toFriendly, v);
-            default:
-                return v;
-        }
-    }
-};
-
-const cGpsRescueHeading = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]": // Ground Speed
-                return cScale100(toFriendly, v);
-            case "debug[1]": // GPS Ground Course
-            case "debug[2]": // Yaw Attitude
-            case "debug[3]": // Direction To Home
-            case "debug[4]": // Mag Yaw
-                return cScale10(toFriendly, v);
-            default:
-                return v;
-        }
-    } else {
-        switch (fieldName) {
-            case "debug[0]":
-            case "debug[6]":
-                return cScale100(toFriendly, v);
-            case "debug[1]":
-            case "debug[2]":
-            case "debug[3]":
-                return cScale10(toFriendly, v);
-            default:
-                return v;
-        }
-    }
-};
-const cGpsRescueTracking = (toFriendly: boolean, v: number, ctx: DebugScaleContext, fieldName: string) => {
-    if (isApiAtLeast(ctx, API_VERSION_1_49)) {
-        switch (fieldName) {
-            case "debug[0]": // Velocity
-            case "debug[2]": // Altitude
-            case "debug[3]": // Target Altitude
-                return cScale100(toFriendly, v);
-            default:
-                // Heading/Bearing are already in degrees.
-                return v;
-        }
-    } else {
-        switch (fieldName) {
-            case "debug[0]":
-            case "debug[1]":
-            case "debug[2]":
-            case "debug[3]":
-            case "debug[7]":
-                return cScale100(toFriendly, v);
-            case "debug[4]":
-            case "debug[5]":
-                return cScale10(toFriendly, v);
-            default:
-                return v;
-        }
-    }
-};
 const DEBUG_CONVERT: Record<string, DebugConvertEntry> = {
     NONE: {
         "debug[2]": cScale100,
@@ -2515,10 +2190,6 @@ const DEBUG_CONVERT: Record<string, DebugConvertEntry> = {
         toFriendly ? ctx.rcCommandRawToThrottle(v) : ctx.throttleToRcCommandRaw!(v),
 
     ALTITUDE: cAltitude,
-    AUTOPILOT_ALTITUDE: cAutopilotAltitude,
-    AUTOPILOT_PID: cAutopilotPid,
-    POSITION_NAV: cPositionNav,
-    AUTOPILOT_STOP: cAutopilotStop,
 
     POSITION_EST: {
         "debug[0]": cScale100, // Position
@@ -2659,7 +2330,7 @@ export function convertDebugFieldValue(
     }
 
     const entry = lookupByModeName(DEBUG_CONVERT, scope.modeName);
-    if (entry === undefined) {
+    if (entry === undefined || isUnwrittenField(fieldName, scope)) {
         return value;
     }
     if (typeof entry === "function") {

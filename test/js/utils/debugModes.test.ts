@@ -258,6 +258,17 @@ describe("debugModes helper", () => {
     });
 
     describe("decodeDebugFieldToFriendly", () => {
+        it("leaves a field the firmware does not write plain, once it annotates the mode", () => {
+            // From 1.49 GPS_RESCUE_VELOCITY annotates debug[0..4] only; debug[7] was a
+            // heading in hundredths of a degree before that, and is not written any more.
+            const ctx49 = stubCtx({ apiVersion: API_VERSION_1_49 });
+            expect(decodeDebugFieldToFriendly("GPS_RESCUE_VELOCITY", "debug[7]", 500, ctx49)).toBe("500");
+            expect(convertDebugFieldValue("GPS_RESCUE_VELOCITY", "debug[7]", true, 500, ctx49)).toBe(500);
+
+            expect(decodeDebugFieldToFriendly("GPS_RESCUE_VELOCITY", "debug[7]", 500, stubCtx())).toBe("5.0 °");
+            expect(convertDebugFieldValue("GPS_RESCUE_VELOCITY", "debug[7]", true, 500, stubCtx())).toBe(5);
+        });
+
         it("formats units-only fields without touching ctx scaling", () => {
             expect(decodeDebugFieldToFriendly("BATTERY", "debug[1]", 123, stubCtx())).toBe("12.3 V");
             expect(decodeDebugFieldToFriendly("CYCLETIME", "debug[1]", 80, stubCtx())).toBe("80 %");

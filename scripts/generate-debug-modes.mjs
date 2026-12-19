@@ -14,11 +14,13 @@
  *                                     each `debug[n]`, read from the `//!<`
  *                                     annotations the firmware carries on its
  *                                     DEBUG_SET() call sites (see
- *                                     `src/main/build/debug.h`). A field with no
+ *                                     `src/main/build/debug.h`). A mode with no
  *                                     annotation is absent, and the
- *                                     hand-written table in
- *                                     `src/js/utils/debugModes.js` still
- *                                     supplies it.
+ *                                     hand-written tables in
+ *                                     `src/js/utils/debugModes.ts` still
+ *                                     supply it; within an annotated mode, a
+ *                                     field with none is one the firmware
+ *                                     does not write.
  *   test/generated/debug_field_usage.json
  *                                   - test fixture: which `debug[n]` indices
  *                                     each firmware version actually writes,

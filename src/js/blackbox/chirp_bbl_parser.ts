@@ -921,7 +921,7 @@ function skipToNextFrame(stream: ArrayDataStream) {
  * The firmware stores debug_mode as a numeric index into its `debug_mode_e`
  * enum, and that index shifts whenever the enum is reordered. Look up
  * CHIRP's current index via the shared debug-modes table (kept in sync
- * with firmware/debug.h via src/js/utils/debugModes.js).
+ * with firmware/debug.h via src/js/utils/debugModes.ts).
  *
  * Resolving CHIRP's index needs the firmware's API version. Prefer the API
  * version recorded in the log, then the caller-supplied version (e.g. from a

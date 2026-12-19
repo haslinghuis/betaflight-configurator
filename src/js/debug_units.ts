@@ -5,7 +5,7 @@
  * This is the only place a unit exists. `scripts/generate-debug-modes.mjs` takes
  * its accepted vocabulary from these keys, so an annotation naming a unit with no
  * entry here fails generation instead of reaching the app as a bare number; and
- * `src/js/utils/debugModes.js` and the blackbox viewer's graph config read the
+ * `src/js/utils/debugModes.ts` and the blackbox viewer's graph config read the
  * same entries, so a unit cannot be displayed one way and graphed another.
  *
  * The grammar that produces these units is documented above the `DEBUG_SET` macro

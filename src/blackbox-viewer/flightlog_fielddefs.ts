@@ -31,13 +31,6 @@ function makeReadOnly<T>(x: T): Readonly<T> {
     return x;
 }
 
-// Firmware type constants
-export const FIRMWARE_TYPE_UNKNOWN = 0;
-export const FIRMWARE_TYPE_BASEFLIGHT = 1;
-export const FIRMWARE_TYPE_CLEANFLIGHT = 2;
-export const FIRMWARE_TYPE_BETAFLIGHT = 3;
-export const FIRMWARE_TYPE_INAV = 4;
-
 // Some constants used at different places
 export const MAX_MOTOR_NUMBER = 8;
 export const DSHOT_MIN_VALUE = 48;
@@ -74,72 +67,24 @@ export const AXIS = makeReadOnly({
 /** Flight mode names for the loaded log's firmware; adjustFieldDefsList() replaces the contents. */
 export const FLIGHT_LOG_FLIGHT_MODE_NAME: readonly string[] = [];
 
-export const FLIGHT_LOG_FLIGHT_MODE_NAME_PRE_3_3 = makeReadOnly([
-    "ARM",
-    "ANGLE",
-    "HORIZON",
-    "BARO",
-    "ANTIGRAVITY",
-    "MAG",
-    "HEADFREE",
-    "HEADADJ",
-    "CAMSTAB",
-    "CAMTRIG",
-    "GPSHOME",
-    "GPSHOLD",
-    "PASSTHRU",
-    "BEEPER",
-    "LEDMAX",
-    "LEDLOW",
-    "LLIGHTS",
-    "CALIB",
-    "GOV",
-    "OSD",
-    "TELEMETRY",
-    "GTUNE",
-    "SONAR",
-    "SERVO1",
-    "SERVO2",
-    "SERVO3",
-    "BLACKBOX",
-    "FAILSAFE",
-    "AIRMODE",
-    "3DDISABLE",
-    "FPVANGLEMIX",
-    "BLACKBOXERASE",
-    "CAMERA1",
-    "CAMERA2",
-    "CAMERA3",
-    "FLIPOVERAFTERCRASH",
-    "PREARM",
-]);
-
-export const FLIGHT_LOG_FLIGHT_MODE_NAME_POST_3_3 = makeReadOnly([
+/** Flight mode names for Betaflight 4.3 up to 2025.12, in the firmware's `boxId_e` order. */
+export const FLIGHT_LOG_FLIGHT_MODE_NAME_4_3 = makeReadOnly([
     "ARM",
     "ANGLE",
     "HORIZON",
     "MAG",
-    "BARO",
-    "GPSHOME",
-    "GPSHOLD",
     "HEADFREE",
     "PASSTHRU",
-    "RANGEFINDER",
     "FAILSAFE",
     "GPSRESCUE",
     "ANTIGRAVITY",
     "HEADADJ",
     "CAMSTAB",
-    "CAMTRIG",
     "BEEPER",
-    "LEDMAX",
     "LEDLOW",
-    "LLIGHTS",
     "CALIB",
-    "GOV",
     "OSD",
     "TELEMETRY",
-    "GTUNE",
     "SERVO1",
     "SERVO2",
     "SERVO3",
@@ -166,7 +111,8 @@ export const FLIGHT_LOG_FLIGHT_MODE_NAME_POST_3_3 = makeReadOnly([
     "LAUNCHCONTROL",
 ]);
 
-export const FLIGHT_LOG_FLIGHT_MODE_NAME_POST_4_5 = makeReadOnly([
+/** Flight mode names from Betaflight 2025.12 on. */
+export const FLIGHT_LOG_FLIGHT_MODE_NAME_2025_12 = makeReadOnly([
     "ARM",
     "ANGLE",
     "HORIZON",
@@ -276,8 +222,6 @@ export const SERIALRX_PROVIDER = makeReadOnly([
 
 export const ANTI_GRAVITY_MODE = makeReadOnly(["SMOOTH", "STEP"]);
 
-export const RC_SMOOTHING_TYPE = makeReadOnly(["INTERPOLATION", "FILTER"]);
-
 export const RC_SMOOTHING_MODE = makeReadOnly(["OFF", "ON"]);
 
 export const RC_SMOOTHING_DEBUG_AXIS = makeReadOnly(["ROLL", "PITCH", "YAW", "THROTTLE"]);
@@ -290,13 +234,7 @@ export const FILTER_TYPE = makeReadOnly(["PT1", "BIQUAD", "PT2", "PT3"]);
 // store and the blackbox viewer. The blackbox parser resolves the log's
 // API version once (firmwareToApiVersion) and stores it on sysConfig.apiVersion.
 
-export const SUPER_EXPO_YAW = makeReadOnly(["OFF", "ON", "ALWAYS"]);
-
-export const GYRO_LPF = makeReadOnly(["OFF", "188HZ", "98HZ", "42HZ", "20HZ", "10HZ", "5HZ", "EXPERIMENTAL"]);
-
 export const GYRO_HARDWARE_LPF = makeReadOnly(["NORMAL", "EXPERIMENTAL", "1KHZ_SAMPLING"]);
-
-export const GYRO_32KHZ_HARDWARE_LPF = makeReadOnly(["NORMAL", "EXPERIMENTAL"]);
 
 /** Accelerometer names for the loaded log's firmware; adjustFieldDefsList() replaces the contents. */
 export const ACC_HARDWARE: readonly string[] = [];
@@ -409,13 +347,9 @@ function replaceNames(list: readonly string[], names: readonly string[]): void {
     target.push(...names);
 }
 
-function isBetaflightFrom(firmwareType: number, firmwareVersion: string, version: string): boolean {
-    return firmwareType === FIRMWARE_TYPE_BETAFLIGHT && semver.gte(firmwareVersion, version);
-}
-
-function accHardwareFor(firmwareType: number, firmwareVersion: string): string[] {
+function accHardwareFor(firmwareVersion: string): string[] {
     const accHardware = ACC_HARDWARE_COMPLETE.slice(0);
-    if (isBetaflightFrom(firmwareType, firmwareVersion, "2025.12.0")) {
+    if (semver.gte(firmwareVersion, "2025.12.0")) {
         accHardware.splice(accHardware.indexOf("ADXL345"), 1);
         accHardware.splice(accHardware.indexOf("MMA8452"), 1);
         accHardware.splice(accHardware.indexOf("BMA280"), 1);
@@ -425,43 +359,20 @@ function accHardwareFor(firmwareType: number, firmwareVersion: string): string[]
     return accHardware;
 }
 
-function magHardwareFor(firmwareType: number, firmwareVersion: string): string[] {
+function magHardwareFor(firmwareVersion: string): string[] {
     const magHardware = MAG_HARDWARE_COMPLETE.slice(0);
-    if (isBetaflightFrom(firmwareType, firmwareVersion, "4.5.0")) {
+    if (semver.gte(firmwareVersion, "4.5.0")) {
         magHardware.splice(magHardware.indexOf("LIS3MDL"), 0, "LIS2MDL");
         magHardware.push("IST8310");
     }
     return magHardware;
 }
 
-/** Flight mode names for Betaflight 3.3 and later. */
-function modernFlightModeNames(firmwareVersion: string): string[] {
-    if (semver.gte(firmwareVersion, "2025.12.0")) {
-        return FLIGHT_LOG_FLIGHT_MODE_NAME_POST_4_5.slice(0);
+function flightModeNamesFor(firmwareVersion: string): string[] {
+    if (semver.lt(firmwareVersion, "2025.12.0")) {
+        return FLIGHT_LOG_FLIGHT_MODE_NAME_4_3.slice(0);
     }
-    const modeNames = FLIGHT_LOG_FLIGHT_MODE_NAME_POST_3_3.slice(0);
-    const drop = (name: string) => modeNames.splice(modeNames.indexOf(name), 1);
-    if (semver.lt(firmwareVersion, "3.4.0")) {
-        drop("GPSRESCUE");
-    }
-    if (semver.gte(firmwareVersion, "3.5.0")) {
-        ["RANGEFINDER", "CAMTRIG", "LEDMAX", "LLIGHTS", "GOV", "GTUNE"].forEach(drop);
-    }
-    if (semver.gte(firmwareVersion, "4.0.0")) {
-        ["BARO", "GPSHOME", "GPSHOLD"].forEach(drop);
-    }
-    return modeNames;
-}
-
-function flightModeNamesFor(firmwareType: number, firmwareVersion: string): string[] {
-    if (!isBetaflightFrom(firmwareType, firmwareVersion, "3.3.0")) {
-        const modeNames = FLIGHT_LOG_FLIGHT_MODE_NAME_PRE_3_3.slice(0);
-        if (firmwareType === FIRMWARE_TYPE_BETAFLIGHT && semver.lte(firmwareVersion, "3.1.6")) {
-            modeNames.splice(modeNames.indexOf("ANTIGRAVITY"), 1);
-        }
-        return modeNames;
-    }
-    const modeNames = modernFlightModeNames(firmwareVersion);
+    const modeNames = FLIGHT_LOG_FLIGHT_MODE_NAME_2025_12.slice(0);
     if (semver.gte(firmwareVersion, "2026.6.0")) {
         modeNames.splice(modeNames.indexOf("GPSRESCUE") + 1, 0, "AUTOPILOT");
     }
@@ -469,11 +380,11 @@ function flightModeNamesFor(firmwareType: number, firmwareVersion: string): stri
 }
 
 /**
- * Point the hardware and flight mode name lists at the ones the given firmware uses. The
- * lists are module state, so this has to run before anything reads them for a new log.
+ * Point the hardware and flight mode name lists at the ones the given Betaflight version uses.
+ * The lists are module state, so this has to run before anything reads them for a new log.
  */
-export function adjustFieldDefsList(firmwareType: number, firmwareVersion: string): void {
-    replaceNames(ACC_HARDWARE, accHardwareFor(firmwareType, firmwareVersion));
-    replaceNames(MAG_HARDWARE, magHardwareFor(firmwareType, firmwareVersion));
-    replaceNames(FLIGHT_LOG_FLIGHT_MODE_NAME, flightModeNamesFor(firmwareType, firmwareVersion));
+export function adjustFieldDefsList(firmwareVersion: string): void {
+    replaceNames(ACC_HARDWARE, accHardwareFor(firmwareVersion));
+    replaceNames(MAG_HARDWARE, magHardwareFor(firmwareVersion));
+    replaceNames(FLIGHT_LOG_FLIGHT_MODE_NAME, flightModeNamesFor(firmwareVersion));
 }

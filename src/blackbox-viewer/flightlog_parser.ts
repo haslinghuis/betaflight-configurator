@@ -27,15 +27,7 @@ import {
     parseDebugFieldHeader,
 } from "../js/debug_annotation";
 import type { DebugSysConfig } from "../js/utils/debugModes";
-import {
-    adjustFieldDefsList,
-    FlightLogEvent,
-    FIRMWARE_TYPE_UNKNOWN,
-    FIRMWARE_TYPE_BASEFLIGHT,
-    FIRMWARE_TYPE_CLEANFLIGHT,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FIRMWARE_TYPE_INAV,
-} from "./flightlog_fielddefs";
+import { adjustFieldDefsList, FlightLogEvent } from "./flightlog_fielddefs";
 import { ArrayDataStream } from "../js/blackbox/datastream";
 // Patches the tag readers onto ArrayDataStream; parseFrame() calls them.
 import "../js/blackbox/decoders";
@@ -56,6 +48,7 @@ import {
     API_VERSION_1_47,
     API_VERSION_1_48,
     API_VERSION_1_49,
+    API_VERSION_ACCEPTED,
 } from "../js/data_storage";
 
 /** A frame type's field layout, from the header's `Field X ...` lines. */
@@ -334,6 +327,13 @@ const PARSE_INT_FIELDS = [
     "speed_curve_min",
     "speed_curve_max",
     "yaw_type",
+    "yaw_lpf_hz",
+    "gyro_lowpass_hz",
+    "gyro_lowpass2_hz",
+    "dterm_notch_hz",
+    "dterm_notch_cutoff",
+    "dterm_lpf_hz",
+    "dterm_lpf2_hz",
 ] as const;
 
 // Fields parsed as CSV and stored directly in sysConfig
@@ -371,21 +371,9 @@ const CSV_FIELDS = [
     "chirp_time_seconds",
     "dterm_lpf_dyn_hz",
     "rpm_filter_weights",
+    "gyro_notch_hz",
+    "gyro_notch_cutoff",
 ] as const;
-
-// Fields where parseInt value is divided by 100 on older firmware, raw on newer
-const VERSION_CONDITIONAL_INT_FIELDS = [
-    "yaw_lpf_hz",
-    "gyro_lowpass_hz",
-    "gyro_lowpass2_hz",
-    "dterm_notch_hz",
-    "dterm_notch_cutoff",
-    "dterm_lpf_hz",
-    "dterm_lpf2_hz",
-] as const;
-
-// Fields where value is CSV on newer firmware, parseInt/100 on older
-const VERSION_CONDITIONAL_CSV_FIELDS = ["gyro_notch_hz", "gyro_notch_cutoff"] as const;
 
 // Fields stored as raw string values
 const STRING_FIELDS = [
@@ -397,17 +385,14 @@ const STRING_FIELDS = [
     "Log start datetime",
 ] as const;
 
-// Fields where parseInt value is divided by 1000 on newer firmware
-const ACCEL_LIMIT_FIELDS = ["yawRateAccelLimit", "rateAccelLimit"] as const;
+// Fields where parseInt value is divided by 1000
+const DIVIDE_1000_FIELDS = ["yawRateAccelLimit", "rateAccelLimit"] as const;
 
 // Fields where parseInt value is divided by 100
 const DIVIDE_100_FIELDS = ["motor_idle", "digitalIdleOffset"] as const;
 
 type IntHeader =
-    | (typeof PARSE_INT_FIELDS)[number]
-    | (typeof VERSION_CONDITIONAL_INT_FIELDS)[number]
-    | (typeof ACCEL_LIMIT_FIELDS)[number]
-    | (typeof DIVIDE_100_FIELDS)[number];
+    (typeof PARSE_INT_FIELDS)[number] | (typeof DIVIDE_1000_FIELDS)[number] | (typeof DIVIDE_100_FIELDS)[number];
 type CsvHeader = (typeof CSV_FIELDS)[number];
 type StringHeader = (typeof STRING_FIELDS)[number];
 /** A list from parseCommaSeparatedString(), padded with `null`. */
@@ -418,8 +403,7 @@ interface SysConfigDefaults {
     frameIntervalI: number;
     frameIntervalPNum: number;
     frameIntervalPDenom: number;
-    firmwareType: number;
-    /** "Betaflight 4.5.1" gives "4.5.1"; "0.0.0" for firmware the parser does not recognise. Unset without a revision header. */
+    /** "Betaflight 4.5.1" gives "4.5.1". parseHeader() refuses a log without one. */
     firmwareVersion: string;
     firmware?: string | number;
     firmwarePatch?: string | number;
@@ -490,61 +474,38 @@ export type SysConfig = DebugSysConfig &
     } & { [K in StringHeader]?: string } & { [header: string]: unknown };
 
 /**
- * Maps a blackbox log's firmware revision (firmware type + version) to the MSP
- * API version whose debug-mode / debug-field definitions match it.
+ * Betaflight firmware releases and the MSP API version each one reports, newest
+ * first. A blackbox log header carries only the firmware revision, but the shared
+ * debug definitions (`getDebugModes` / `getDebugFieldNames` in
+ * `src/js/utils/debugModes.ts`) are keyed by API version. Resolving it here, where
+ * the log's firmware is identified, lets every consumer read `sysConfig.apiVersion`,
+ * the way the FC store exposes `config.apiVersion`.
  *
- * A blackbox log header carries only a firmware revision string (no API
- * version), but the shared debug definitions (`getDebugModes` /
- * `getDebugFieldNames` in `src/js/utils/debugModes.js`) are keyed by API
- * version. Resolving the version here — at the core, where the log's firmware
- * identity is established — lets every consumer simply read
- * `sysConfig.apiVersion`, mirroring how the FC store exposes `config.apiVersion`.
- *
- * The result is clamped to the configurator's supported range
- * [API_VERSION_1_44, API_VERSION_1_48]. Non-Betaflight firmware
- * (Cleanflight / iNav / Baseflight / unknown) and anything below the floor
- * resolve to API_VERSION_1_44, which yields the base definition tables.
- *
- * Known Betaflight version <-> API pairs:
- *   - 4.4.x          -> 1.45
- *   - 4.5.x          -> 1.46
- *   - 2025.12.x      -> 1.47
- *   - 2026.x and up  -> 1.48
- * Anything older (incl. legacy "0.0.0") -> 1.44.
- *
- * @param {number} firmwareType - sysConfig.firmwareType id.
- * @param {string} firmwareVersion - sysConfig.firmwareVersion, e.g. "4.5.0".
- * @returns {string} An API version string in [1.44.0, 1.48.0].
+ * Betaflight switched from 4.x to a year-based scheme (2025.12, 2026.x), so a
+ * calendar version always compares greater than any 4.x version.
  */
-function firmwareToApiVersion(firmwareType: number, firmwareVersion: string): string {
-    if (firmwareType !== FIRMWARE_TYPE_BETAFLIGHT) {
-        return API_VERSION_1_44;
-    }
+const FIRMWARE_API_VERSIONS: readonly (readonly [firmware: string, api: string])[] = [
+    ["2026.12.0", API_VERSION_1_49],
+    ["2026.0.0", API_VERSION_1_48],
+    ["2025.12.0", API_VERSION_1_47],
+    ["4.5.0", API_VERSION_1_46],
+    ["4.4.0", API_VERSION_1_45],
+    ["4.3.0", API_VERSION_1_44],
+];
 
-    const version = semver.valid(semver.coerce(firmwareVersion));
-    if (!version) {
-        return API_VERSION_1_44;
-    }
+/**
+ * The oldest firmware whose logs the viewer opens: the release that reports
+ * API_VERSION_ACCEPTED, the oldest API version the app connects to. Older logs, and
+ * logs from firmware other than Betaflight, are refused rather than shown with
+ * labels and scaling the app no longer keeps for them.
+ */
+export const OLDEST_ACCEPTED_FIRMWARE = FIRMWARE_API_VERSIONS.find(([, api]) => api === API_VERSION_ACCEPTED)![0];
 
-    // Betaflight switched from 4.x to a year-based scheme (2025.12, 2026.x),
-    // so a calendar version always compares greater than any 4.x version.
-    if (semver.gte(version, "2026.12.0")) {
-        return API_VERSION_1_49;
-    }
-    if (semver.gte(version, "2026.0.0")) {
-        return API_VERSION_1_48;
-    }
-    if (semver.gte(version, "2025.12.0")) {
-        return API_VERSION_1_47;
-    }
-    if (semver.gte(version, "4.5.0")) {
-        return API_VERSION_1_46;
-    }
-    if (semver.gte(version, "4.4.0")) {
-        return API_VERSION_1_45;
-    }
-
-    return API_VERSION_1_44;
+/** The API version a Betaflight release at or after OLDEST_ACCEPTED_FIRMWARE reports. */
+function firmwareToApiVersion(firmwareVersion: string): string {
+    return (
+        FIRMWARE_API_VERSIONS.find(([firmware]) => semver.gte(firmwareVersion, firmware))?.[1] ?? API_VERSION_ACCEPTED
+    );
 }
 
 function mapFieldNamesToIndex(fieldNames: string[]): Record<string, number> {
@@ -555,21 +516,6 @@ function mapFieldNamesToIndex(fieldNames: string[]): Record<string, number> {
     }
 
     return result;
-}
-
-/**
- * Translates old field names in the given array to their modern equivalents and return the passed array.
- */
-function translateLegacyFieldNames(names: string[]): string[] {
-    for (let i = 0; i < names.length; i++) {
-        const matches = /^gyroData(.+)$/.exec(names[i]);
-
-        if (matches) {
-            names[i] = `gyroADC${matches[1]}`;
-        }
-    }
-
-    return names;
 }
 
 export class FlightLogParser {
@@ -753,10 +699,9 @@ export class FlightLogParser {
             frameIntervalI: 32,
             frameIntervalPNum: 1,
             frameIntervalPDenom: 1,
-            firmwareType: FIRMWARE_TYPE_UNKNOWN,
             // Resolved from the firmware revision once headers are parsed (see
             // firmwareToApiVersion); consumers read this instead of mapping per call.
-            apiVersion: API_VERSION_1_44,
+            apiVersion: API_VERSION_ACCEPTED,
             rcRate: 90,
             vbatscale: 110,
             vbatref: 4095,
@@ -1122,51 +1067,18 @@ export class FlightLogParser {
         }
 
         /**
-         * Check if firmware meets the 3.0.1/2.0.0 version threshold for filter fields
-         */
-        const isModernFilterFirmware = () =>
-            (this.sysConfig.firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                semver.gte(this.sysConfig.firmwareVersion, "3.0.1")) ||
-            (this.sysConfig.firmwareType === FIRMWARE_TYPE_CLEANFLIGHT &&
-                semver.gte(this.sysConfig.firmwareVersion, "2.0.0"));
-
-        /**
-         * Parse "Firmware revision" header value and set firmware type/version in sysConfig
+         * Parse "Firmware revision" header value, e.g. "Betaflight 4.5.1 (77d01ba3b) STM32F7X2", and set the
+         * firmware version in sysConfig. Anything that does not start with a Betaflight release leaves it unset,
+         * and parseHeader() refuses the log.
          */
         const parseFirmwareRevision = (fieldValue: string) => {
-            // Extract the firmware revision in case of Betaflight/Raceflight/Cleanflight 2.x/Other
-            const fwMatches = /((?:Beta|Race|Clean|Base|Butter)flight)\s+(\d+)\.(\d+)(?:\.(\d+))?/i.exec(fieldValue);
-            const FIRMWARE_NAME_MAP: Record<string, number | undefined> = {
-                betaflight: FIRMWARE_TYPE_BETAFLIGHT,
-                raceflight: FIRMWARE_TYPE_BETAFLIGHT,
-                butterflight: FIRMWARE_TYPE_BETAFLIGHT,
-                cleanflight: FIRMWARE_TYPE_CLEANFLIGHT,
-                baseflight: FIRMWARE_TYPE_BASEFLIGHT,
-            };
-
-            if (fwMatches != null) {
-                this.sysConfig.firmwareType = FIRMWARE_NAME_MAP[fwMatches[1].toLowerCase()] ?? FIRMWARE_TYPE_BETAFLIGHT;
-
-                this.sysConfig.firmware = `${Number.parseInt(fwMatches[2], 10)}.${Number.parseInt(fwMatches[3], 10)}`;
-                this.sysConfig.firmwarePatch = fwMatches[4] ? Number.parseInt(fwMatches[4], 10) : "0";
-                this.sysConfig.firmwareVersion = `${this.sysConfig.firmware}.${this.sysConfig.firmwarePatch}`;
+            const fwMatches = /Betaflight\s+(\d+)\.(\d+)(?:\.(\d+))?/i.exec(fieldValue);
+            if (fwMatches == null) {
                 return;
             }
-
-            // Try to detect INAV
-            const inavMatches = /(INAV).* (\d+)\.(\d+)(?:\.(\d+))?/i.exec(fieldValue);
-            if (inavMatches != null) {
-                this.sysConfig.firmwareType = FIRMWARE_TYPE_INAV;
-                this.sysConfig.firmware = `${Number.parseInt(inavMatches[2], 10)}.${Number.parseInt(inavMatches[3], 10)}`;
-                this.sysConfig.firmwarePatch = inavMatches[4] ? Number.parseInt(inavMatches[4], 10) : "0";
-                this.sysConfig.firmwareVersion = `${this.sysConfig.firmware}.${this.sysConfig.firmwarePatch}`;
-                return;
-            }
-
-            // Legacy firmware versions
-            this.sysConfig.firmwareVersion = "0.0.0";
-            this.sysConfig.firmware = 0;
-            this.sysConfig.firmwarePatch = 0;
+            this.sysConfig.firmware = `${Number.parseInt(fwMatches[1], 10)}.${Number.parseInt(fwMatches[2], 10)}`;
+            this.sysConfig.firmwarePatch = fwMatches[3] ? Number.parseInt(fwMatches[3], 10) : "0";
+            this.sysConfig.firmwareVersion = `${this.sysConfig.firmware}.${this.sysConfig.firmwarePatch}`;
         };
 
         /**
@@ -1198,7 +1110,7 @@ export class FlightLogParser {
                     frameDef.encoding = parseCommaSeparatedString(fieldValue) as number[];
                 },
                 name: () => {
-                    frameDef.name = translateLegacyFieldNames(fieldValue.split(","));
+                    frameDef.name = fieldValue.split(",");
                     frameDef.count = frameDef.name.length;
                     frameDef.nameToIndex = mapFieldNamesToIndex(frameDef.name);
                     /*
@@ -1229,22 +1141,8 @@ export class FlightLogParser {
         const csvHandler: HeaderHandler = (fn, fv) => {
             this.sysConfig[fn] = parseCommaSeparatedString(fv);
         };
-        const versionCondIntHandler: HeaderHandler = (fn, fv) => {
-            this.sysConfig[fn] = isModernFilterFirmware() ? Number.parseInt(fv, 10) : Number.parseInt(fv, 10) / 100;
-        };
-        const versionCondCsvHandler: HeaderHandler = (fn, fv) => {
-            this.sysConfig[fn] = isModernFilterFirmware()
-                ? parseCommaSeparatedString(fv)
-                : Number.parseInt(fv, 10) / 100;
-        };
-        const accelLimitHandler: HeaderHandler = (fn, fv) => {
-            const isBfModern =
-                this.sysConfig.firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                semver.gte(this.sysConfig.firmwareVersion, "3.1.0");
-            const isCfModern =
-                this.sysConfig.firmwareType === FIRMWARE_TYPE_CLEANFLIGHT &&
-                semver.gte(this.sysConfig.firmwareVersion, "2.0.0");
-            this.sysConfig[fn] = isBfModern || isCfModern ? Number.parseInt(fv, 10) / 1000 : Number.parseInt(fv, 10);
+        const divide1000Handler: HeaderHandler = (fn, fv) => {
+            this.sysConfig[fn] = Number.parseInt(fv, 10) / 1000;
         };
         const divide100Handler: HeaderHandler = (fn, fv) => {
             this.sysConfig[fn] = Number.parseInt(fv, 10) / 100;
@@ -1274,17 +1172,8 @@ export class FlightLogParser {
             this.sysConfig.currentMeterScale = params[1];
         };
         const gyroScaleHandler: HeaderHandler = (_fn, fv) => {
-            this.sysConfig.gyroScale = hexToFloat(fv);
-            /* Legacy firmware uses a gyroScale that'll give radians per microsecond as output, whereas modern firmware produces degrees
-             * per second and leaves the conversion to radians per us to the IMU. Let's convert the scale to
-             * match the legacy format so we can use a consistent IMU for all firmware types: */
-            if (
-                this.sysConfig.firmwareType === FIRMWARE_TYPE_INAV ||
-                this.sysConfig.firmwareType === FIRMWARE_TYPE_CLEANFLIGHT ||
-                this.sysConfig.firmwareType === FIRMWARE_TYPE_BETAFLIGHT
-            ) {
-                this.sysConfig.gyroScale *= (Math.PI / 180) * 0.000001;
-            }
+            /* The firmware logs a gyro scale to degrees per second; the IMU works in radians per microsecond. */
+            this.sysConfig.gyroScale = hexToFloat(fv) * (Math.PI / 180) * 0.000001;
         };
         const noopHandler = () => {};
 
@@ -1295,14 +1184,8 @@ export class FlightLogParser {
         for (const field of CSV_FIELDS) {
             HEADER_HANDLERS[field] = csvHandler;
         }
-        for (const field of VERSION_CONDITIONAL_INT_FIELDS) {
-            HEADER_HANDLERS[field] = versionCondIntHandler;
-        }
-        for (const field of VERSION_CONDITIONAL_CSV_FIELDS) {
-            HEADER_HANDLERS[field] = versionCondCsvHandler;
-        }
-        for (const field of ACCEL_LIMIT_FIELDS) {
-            HEADER_HANDLERS[field] = accelLimitHandler;
+        for (const field of DIVIDE_1000_FIELDS) {
+            HEADER_HANDLERS[field] = divide1000Handler;
         }
         for (const field of DIVIDE_100_FIELDS) {
             HEADER_HANDLERS[field] = divide100Handler;
@@ -1340,9 +1223,8 @@ export class FlightLogParser {
         HEADER_HANDLERS["Data version"] = (_fn, fv) => {
             dataVersion = Number.parseInt(fv, 10);
         };
-        HEADER_HANDLERS["Firmware type"] = (_fn, fv) => {
-            this.sysConfig.firmwareType = fv === "Cleanflight" ? FIRMWARE_TYPE_CLEANFLIGHT : FIRMWARE_TYPE_BASEFLIGHT;
-        };
+        // Betaflight still writes "Cleanflight" here; the firmware is identified by its revision instead.
+        HEADER_HANDLERS["Firmware type"] = noopHandler;
         HEADER_HANDLERS["minthrottle"] = (fn, fv) => {
             this.sysConfig[fn] = Number.parseInt(fv, 10);
             this.sysConfig.motorOutput[0] = this.sysConfig[fn] as number;
@@ -2157,12 +2039,6 @@ export class FlightLogParser {
 
             readHeaderLines();
 
-            adjustFieldDefsList(this.sysConfig.firmwareType, this.sysConfig.firmwareVersion);
-            this.sysConfig.apiVersion = firmwareToApiVersion(
-                this.sysConfig.firmwareType,
-                this.sysConfig.firmwareVersion,
-            );
-
             if (!isFrameDefComplete(this.frameDefs.I)) {
                 throw new Error("Log is missing required definitions for I frames, header may be corrupt");
             }
@@ -2180,6 +2056,18 @@ export class FlightLogParser {
             if (!isFrameDefComplete(this.frameDefs.P)) {
                 throw new Error("Log is missing required definitions for P frames, header may be corrupt");
             }
+
+            // Checked after the frame definitions, so a damaged header that lost its revision line
+            // is reported as damaged rather than as a log from unsupported firmware.
+            const firmwareVersion = this.sysConfig.firmwareVersion;
+            if (!firmwareVersion || semver.lt(firmwareVersion, OLDEST_ACCEPTED_FIRMWARE)) {
+                const revision = this.sysConfig["Firmware revision"];
+                const source = revision ? ` (log is from ${revision})` : "";
+                throw new Error(`Unsupported log, needs Betaflight ${OLDEST_ACCEPTED_FIRMWARE} or newer${source}`);
+            }
+
+            adjustFieldDefsList(firmwareVersion);
+            this.sysConfig.apiVersion = firmwareToApiVersion(firmwareVersion);
 
             // Now we know our field counts, we can allocate arrays to hold parsed data
             allocateHistory(this.frameDefs.I);

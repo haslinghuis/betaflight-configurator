@@ -21,11 +21,7 @@
 
 import { describe, expect, it } from "vitest";
 import * as fieldDefs from "../../src/blackbox-viewer/flightlog_fielddefs";
-import {
-    adjustFieldDefsList,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FIRMWARE_TYPE_CLEANFLIGHT,
-} from "../../src/blackbox-viewer/flightlog_fielddefs";
+import { adjustFieldDefsList } from "../../src/blackbox-viewer/flightlog_fielddefs";
 
 // The header logs hardware as an index into these tables, so the position of every name
 // matters, not only which names are present. Flight mode names are covered with the
@@ -59,14 +55,14 @@ const MAG_COMPLETE = ["AUTO", "NONE", "HMC5883", "AK8975", "AK8963", "QMC5883", 
 
 describe("adjustFieldDefsList hardware names", () => {
     it("uses the complete lists before 4.5", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "4.4.0");
+        adjustFieldDefsList("4.4.0");
 
         expect(fieldDefs.ACC_HARDWARE).toEqual(ACC_COMPLETE);
         expect(fieldDefs.MAG_HARDWARE).toEqual(MAG_COMPLETE);
     });
 
     it("adds LIS2MDL and IST8310 to the magnetometers from 4.5", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "4.5.0");
+        adjustFieldDefsList("4.5.0");
 
         expect(fieldDefs.MAG_HARDWARE).toEqual([
             "AUTO",
@@ -84,7 +80,7 @@ describe("adjustFieldDefsList hardware names", () => {
     });
 
     it("drops the retired accelerometers and adds IIM42653 from 2025.12", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "2025.12.0");
+        adjustFieldDefsList("2025.12.0");
 
         expect(fieldDefs.ACC_HARDWARE).toEqual([
             "AUTO",
@@ -109,47 +105,33 @@ describe("adjustFieldDefsList hardware names", () => {
         ]);
     });
 
-    it("uses the complete lists for other firmware, whatever the version", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_CLEANFLIGHT, "2025.12.0");
-
-        expect(fieldDefs.ACC_HARDWARE).toEqual(ACC_COMPLETE);
-        expect(fieldDefs.MAG_HARDWARE).toEqual(MAG_COMPLETE);
-    });
-
     it("keeps each list and replaces its contents, so a reader holding one sees the next log's", () => {
         const acc = fieldDefs.ACC_HARDWARE;
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "2025.12.0");
+        adjustFieldDefsList("2025.12.0");
         expect(fieldDefs.ACC_HARDWARE).toBe(acc);
         expect(acc).toContain("IIM42653");
 
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "4.4.0");
+        adjustFieldDefsList("4.4.0");
         expect(acc).toEqual(ACC_COMPLETE);
     });
 });
 
-describe("adjustFieldDefsList 3.3 flight mode names", () => {
-    it("adds GPSRESCUE from 3.4", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "3.3.0");
-        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME).not.toContain("GPSRESCUE");
+describe("adjustFieldDefsList flight mode names", () => {
+    it("uses the 4.3 list up to 2025.12, with GPSRESCUE as bit 7", () => {
+        adjustFieldDefsList("4.3.0");
+        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME).toEqual(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME_4_3);
+        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME[7]).toBe("GPSRESCUE");
 
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "3.4.0");
-        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME[11]).toBe("GPSRESCUE");
-    });
-});
-
-describe("adjustFieldDefsList pre-3.3 flight mode names", () => {
-    it("drops ANTIGRAVITY up to Betaflight 3.1.6 and keeps it from 3.1.7", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "3.1.6");
-        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME).not.toContain("ANTIGRAVITY");
-        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME[4]).toBe("MAG");
-
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "3.1.7");
-        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME[4]).toBe("ANTIGRAVITY");
+        adjustFieldDefsList("4.5.1");
+        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME).toEqual(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME_4_3);
     });
 
-    it("keeps ANTIGRAVITY for other firmware", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_CLEANFLIGHT, "1.0.0");
+    it("switches to the 2025.12 list, and adds AUTOPILOT after GPSRESCUE from 2026.6", () => {
+        adjustFieldDefsList("2025.12.0");
+        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME).toEqual(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME_2025_12);
 
-        expect(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME).toEqual(fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME_PRE_3_3);
+        adjustFieldDefsList("2026.6.0");
+        const names = fieldDefs.FLIGHT_LOG_FLIGHT_MODE_NAME;
+        expect(names[names.indexOf("GPSRESCUE") + 1]).toBe("AUTOPILOT");
     });
 });

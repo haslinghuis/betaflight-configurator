@@ -19,7 +19,6 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import semver from "semver";
 import { FlightLogIndex, legacyRcCommandScale, type FieldScale, type IntraframeDirectory } from "./flightlog_index";
 import {
     FlightLogParser,
@@ -37,13 +36,10 @@ import {
     FlightLogEvent,
     AXIS,
     FAST_PROTOCOL,
-    SUPER_EXPO_YAW,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FIRMWARE_TYPE_CLEANFLIGHT,
 } from "./flightlog_fielddefs";
 import { IMU, type Attitude } from "./imu";
 import { FIFOCache } from "./cache";
-import { binarySearchOrPrevious, binarySearchOrNext, constrain, validate, firmwareGreaterOrEqual } from "./tools";
+import { binarySearchOrPrevious, binarySearchOrNext, constrain, firmwareGreaterOrEqual } from "./tools";
 
 const WARNING_RATE_DIFFERENCE = 0.05;
 
@@ -104,13 +100,11 @@ interface ComputedFieldContext {
     accSmooth: (number | undefined)[] | false;
     magADC: (number | undefined)[] | false;
     imuQuaternion: (number | undefined)[] | false;
-    rcCommand: (number | undefined)[] | false;
     setpoint: (number | undefined)[] | false;
     gpsCoord: (number | undefined)[] | false;
     gpsVelNED: (number | undefined)[] | false;
     axisPID: (number | undefined)[][] | false;
     numSatIndex: number | undefined;
-    flightModeFlagsIndex: number | undefined;
     sysConfig: SysConfig;
     disabledFields: DisabledFields;
 }
@@ -380,12 +374,9 @@ function smoothField(pass: SmoothingPass, fieldIndex: number, radius: number): v
 }
 
 /*
- * The rcCommandRawToDegreesPerSecond() curves are Betaflight version specific, due to the coding
- * improvements from v2.8.0 onwards. Header values are read through Number(), the coercion the
- * arithmetic applied to a missing (null) one.
+ * The setpoint rate curve behind rcCommandRawToDegreesPerSecond(). Header values are read
+ * through Number(), the coercion the arithmetic applied to a missing (null) one.
  */
-
-/** Betaflight 3.0+ / Cleanflight 2.0+: the setpoint rate curve. */
 function setpointRate(sysConfig: SysConfig, axis: number, rc: number): number {
     const RC_RATE_INCREMENTAL = 14.54;
     const RC_EXPO_POWER = 3;
@@ -415,68 +406,6 @@ function setpointRate(sysConfig: SysConfig, axis: number, rc: number): number {
         return constrain(angleRate * 4.1, -8190, 8190) >> 2; // Rate limit protection
     }
     return constrain(angleRate, -1 * limit, limit); // Rate limit protection (deg/sec)
-}
-
-/** Betaflight 2.8 to 3.0. */
-function rateFrom28(sysConfig: SysConfig, value: number, axis: number): number {
-    const FEATURE_SUPEREXPO_RATES = 1 << 23;
-    let angleRate;
-
-    if (Number(sysConfig.features) & FEATURE_SUPEREXPO_RATES) {
-        let rcFactor =
-            axis === AXIS.YAW
-                ? Math.abs(value) / (500 * (validate(sysConfig.rc_rates[2], 100) / 100))
-                : Math.abs(value) / (500 * (validate(sysConfig.rc_rates[0], 100) / 100));
-        rcFactor = 1 / constrain(1 - rcFactor * (validate(sysConfig.rates[axis], 100) / 100), 0.01, 1);
-
-        angleRate = rcFactor * ((27 * value) / 16);
-    } else {
-        angleRate = ((validate(sysConfig.rates[axis], 100) + 27) * value) / 16;
-    }
-
-    return constrain(angleRate, -8190, 8190); // Rate limit protection
-}
-
-/** Before Betaflight 2.8: the expo-plus curve, with super expo per axis and, on yaw, per mode. */
-function rateBefore28(
-    sysConfig: SysConfig,
-    value: number,
-    axis: number,
-    currentFlightMode: number | null | undefined,
-    hasSuperExpoMode: (flightMode: number) => boolean,
-): number {
-    let propFactor;
-    if (axis === AXIS.YAW && !sysConfig.superExpoYawMode) {
-        propFactor = 1;
-    } else {
-        const factor = axis === AXIS.YAW ? sysConfig.superExpoFactorYaw : sysConfig.superExpoFactor;
-        propFactor = 1 - (Number(factor) / 100) * (Math.abs(value) / 500);
-    }
-
-    let superExpoFactor = 1 / propFactor;
-
-    if (axis !== AXIS.YAW) {
-        /*ROLL or PITCH */
-        if (currentFlightMode == null) {
-            superExpoFactor = 1; // If we don't know the flight mode, then reset the super expo mode.
-        }
-        const rate = Number(axis === AXIS.ROLL ? sysConfig.rates[AXIS.ROLL] : sysConfig.rates[AXIS.PITCH]);
-        return (superExpoFactor * ((rate + 27) * value)) >> 6;
-    }
-
-    // The header logs the mode as an index into SUPER_EXPO_YAW.
-    const SUPER_EXPO_YAW_ON = SUPER_EXPO_YAW.indexOf("ON");
-    const SUPER_EXPO_YAW_ALWAYS = SUPER_EXPO_YAW.indexOf("ALWAYS");
-    if (sysConfig.superExpoYawMode === SUPER_EXPO_YAW_ON && currentFlightMode == null) {
-        superExpoFactor = 1; // If we don't know the flight mode, then reset the super expo mode.
-    }
-    if (
-        sysConfig.superExpoYawMode === SUPER_EXPO_YAW_ALWAYS ||
-        (sysConfig.superExpoYawMode === SUPER_EXPO_YAW_ON && hasSuperExpoMode(Number(currentFlightMode)))
-    ) {
-        return (superExpoFactor * ((Number(sysConfig.rates[AXIS.YAW]) + 47) * value)) >> 7;
-    }
-    return ((Number(sysConfig.rates[AXIS.YAW]) + 47) * value) >> 7;
 }
 
 export class FlightLog {
@@ -847,12 +776,7 @@ export class FlightLog {
             const sysConfig = this.getSysConfig();
             let i;
 
-            let refVoltage;
-            if (firmwareGreaterOrEqual(sysConfig, "3.1.0", "2.0.0")) {
-                refVoltage = sysConfig.vbatref;
-            } else {
-                refVoltage = this.vbatADCToMillivolts(sysConfig.vbatref) / 100;
-            }
+            const refVoltage = sysConfig.vbatref;
 
             //Are we even logging VBAT?
             if (fieldNameToIndex.vbatLatest) {
@@ -1272,8 +1196,7 @@ export class FlightLog {
         };
 
         /**
-         * Compute scaled RC commands (setpoint in deg/s, throttle in %).
-         * For BF 4.0+ copies real setpoint fields; for older versions calculates from rcCommand.
+         * Copy the logged setpoints as scaled RC commands (setpoint in deg/s, throttle in %).
          * Writes 4 fields to destFrame starting at fieldIndex.
          * Returns updated fieldIndex.
          */
@@ -1282,35 +1205,14 @@ export class FlightLog {
             destFrame: LogFrame,
             fieldIndex: number,
             setpoint: ComputedFieldContext["setpoint"],
-            rcCommand: ComputedFieldContext["rcCommand"],
-            currentFlightMode: number | null | undefined,
-            sysConfig: SysConfig,
         ): number => {
             // A log without the fields indexes `false`, which reads undefined, as before.
             const setpointIndexes = setpoint || [];
-            const rcCommandIndexes = rcCommand || [];
-            if (sysConfig.firmwareType === FIRMWARE_TYPE_BETAFLIGHT && semver.gte(sysConfig.firmwareVersion, "4.0.0")) {
-                for (let axis = 0; axis <= AXIS.YAW; axis++) {
-                    // Copied as logged; undefined only for a 4.0+ log without setpoint fields.
-                    destFrame[fieldIndex++] = fieldAt(srcFrame, setpointIndexes[axis]) as number | null;
-                }
-                destFrame[fieldIndex++] = fieldNumber(srcFrame, setpointIndexes[AXIS.YAW + 1]) / 10;
-            } else {
-                for (let axis = 0; axis <= AXIS.YAW; axis++) {
-                    destFrame[fieldIndex++] =
-                        rcCommandIndexes[axis] === undefined
-                            ? 0
-                            : this.rcCommandRawToDegreesPerSecond(
-                                  fieldNumber(srcFrame, rcCommandIndexes[axis]),
-                                  axis,
-                                  currentFlightMode,
-                              );
-                }
-                destFrame[fieldIndex++] =
-                    rcCommandIndexes[AXIS.YAW + 1] === undefined
-                        ? 0
-                        : this.rcCommandRawToThrottle(fieldNumber(srcFrame, rcCommandIndexes[AXIS.YAW + 1]));
+            for (let axis = 0; axis <= AXIS.YAW; axis++) {
+                // Copied as logged; undefined only for a log without setpoint fields.
+                destFrame[fieldIndex++] = fieldAt(srcFrame, setpointIndexes[axis]) as number | null;
             }
+            destFrame[fieldIndex++] = fieldNumber(srcFrame, setpointIndexes[AXIS.YAW + 1]) / 10;
             return fieldIndex;
         };
 
@@ -1427,12 +1329,6 @@ export class FlightLog {
                 fieldNameToIndex["imuQuaternion[1]"],
                 fieldNameToIndex["imuQuaternion[2]"],
             ];
-            let rcCommand: ComputedFieldContext["rcCommand"] = [
-                fieldNameToIndex["rcCommand[0]"],
-                fieldNameToIndex["rcCommand[1]"],
-                fieldNameToIndex["rcCommand[2]"],
-                fieldNameToIndex["rcCommand[3]"],
-            ];
             let setpoint: ComputedFieldContext["setpoint"] = [
                 fieldNameToIndex["setpoint[0]"],
                 fieldNameToIndex["setpoint[1]"],
@@ -1485,9 +1381,6 @@ export class FlightLog {
             if (!imuQuaternion[0]) {
                 imuQuaternion = false;
             }
-            if (!rcCommand[0]) {
-                rcCommand = false;
-            }
             if (!setpoint[0]) {
                 setpoint = false;
             }
@@ -1506,13 +1399,11 @@ export class FlightLog {
                 accSmooth,
                 magADC,
                 imuQuaternion,
-                rcCommand,
                 setpoint,
                 gpsCoord,
                 gpsVelNED,
                 axisPID,
                 numSatIndex: fieldNameToIndex["GPS_numSat"],
-                flightModeFlagsIndex: fieldNameToIndex["flightModeFlags"],
                 sysConfig: this.getSysConfig(),
                 disabledFields: this.isFieldDisabled(),
             };
@@ -1544,19 +1435,10 @@ export class FlightLog {
                 fieldIndex = computePidSums(srcFrame, destFrame, fieldIndex, ctx.axisPID || [], ctx.sysConfig);
             }
 
-            const currentFlightMode = fieldAt(srcFrame, ctx.flightModeFlagsIndex);
             const fieldIndexRcCommands = fieldIndex;
 
             if (!ctx.disabledFields.SETPOINT) {
-                fieldIndex = computeScaledRcCommands(
-                    srcFrame,
-                    destFrame,
-                    fieldIndex,
-                    ctx.setpoint,
-                    ctx.rcCommand,
-                    currentFlightMode,
-                    ctx.sysConfig,
-                );
+                fieldIndex = computeScaledRcCommands(srcFrame, destFrame, fieldIndex, ctx.setpoint);
             }
 
             if (!ctx.disabledFields.GYRO && !ctx.disabledFields.SETPOINT) {
@@ -1886,16 +1768,8 @@ export class FlightLog {
     **/
 
     // Convert rcCommand to degrees per second
-    rcCommandRawToDegreesPerSecond(value: number, axis: number, currentFlightMode: number | null | undefined): number {
-        const sysConfig = this.getSysConfig();
-
-        if (firmwareGreaterOrEqual(sysConfig, "3.0.0", "2.0.0")) {
-            return setpointRate(sysConfig, axis, value);
-        } else if (firmwareGreaterOrEqual(sysConfig, "2.8.0")) {
-            return rateFrom28(sysConfig, value, axis) >> 2; // the shift by 2 is to counterbalance the divide by 4 that occurs on the gyro to calculate the error
-        }
-        // earlier version of betaflight
-        return rateBefore28(sysConfig, value, axis, currentFlightMode, (mode) => this.getFlightMode(mode).SuperExpo);
+    rcCommandRawToDegreesPerSecond(value: number, axis: number): number {
+        return setpointRate(this.getSysConfig(), axis, value);
     }
 
     rcCommandRawToThrottle(value: number): number {
@@ -1978,73 +1852,7 @@ export class FlightLog {
     }
 
     getReferenceVoltageMillivolts(): number {
-        if (
-            this.getSysConfig().firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-            semver.gte(this.getSysConfig().firmwareVersion, "4.0.0")
-        ) {
-            return this.getSysConfig().vbatref * 10;
-        } else if (
-            (this.getSysConfig().firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                semver.gte(this.getSysConfig().firmwareVersion, "3.1.0")) ||
-            (this.getSysConfig().firmwareType === FIRMWARE_TYPE_CLEANFLIGHT &&
-                semver.gte(this.getSysConfig().firmwareVersion, "2.0.0"))
-        ) {
-            return this.getSysConfig().vbatref * 100;
-        } else {
-            return this.vbatADCToMillivolts(this.getSysConfig().vbatref);
-        }
-    }
-
-    vbatADCToMillivolts(vbatADC: number): number {
-        const ADCVREF = 33;
-
-        // ADC is 12 bit (i.e. max 0xFFF), voltage reference is 3.3V, vbatscale is premultiplied by 100
-        return (vbatADC * ADCVREF * 10 * this.getSysConfig().vbatscale) / 0xfff;
-    }
-
-    amperageADCToMillivolts(amperageADC: number): number {
-        const ADCVREF = 33;
-        let millivolts = (amperageADC * ADCVREF * 100) / 4095;
-
-        millivolts -= Number(this.getSysConfig().currentMeterOffset);
-
-        return (millivolts * 10000) / Number(this.getSysConfig().currentMeterScale);
-    }
-
-    getFlightMode(currentFlightMode: number): Record<string, boolean> {
-        return {
-            Arm: (currentFlightMode & 1) !== 0,
-            Angle: (currentFlightMode & (1 << 1)) !== 0,
-            Horizon: (currentFlightMode & (1 << 2)) !== 0,
-            Baro: (currentFlightMode & (1 << 3)) !== 0,
-            AntiGravity: (currentFlightMode & (1 << 4)) !== 0,
-            Headfree: (currentFlightMode & (1 << 5)) !== 0,
-            HeadAdj: (currentFlightMode & (1 << 6)) !== 0,
-            CamStab: (currentFlightMode & (1 << 7)) !== 0,
-            CamTrig: (currentFlightMode & (1 << 8)) !== 0,
-            GPSHome: (currentFlightMode & (1 << 9)) !== 0,
-            GPSHold: (currentFlightMode & (1 << 10)) !== 0,
-            Passthrough: (currentFlightMode & (1 << 11)) !== 0,
-            Beeper: (currentFlightMode & (1 << 12)) !== 0,
-            LEDMax: (currentFlightMode & (1 << 13)) !== 0,
-            LEDLow: (currentFlightMode & (1 << 14)) !== 0,
-            LLights: (currentFlightMode & (1 << 15)) !== 0,
-            Calib: (currentFlightMode & (1 << 16)) !== 0,
-            GOV: (currentFlightMode & (1 << 17)) !== 0,
-            OSD: (currentFlightMode & (1 << 18)) !== 0,
-            Telemetry: (currentFlightMode & (1 << 19)) !== 0,
-            GTune: (currentFlightMode & (1 << 20)) !== 0,
-            Sonar: (currentFlightMode & (1 << 21)) !== 0,
-            Servo1: (currentFlightMode & (1 << 22)) !== 0,
-            Servo2: (currentFlightMode & (1 << 23)) !== 0,
-            Servo3: (currentFlightMode & (1 << 24)) !== 0,
-            Blackbox: (currentFlightMode & (1 << 25)) !== 0,
-            Failsafe: (currentFlightMode & (1 << 26)) !== 0,
-            Airmode: (currentFlightMode & (1 << 27)) !== 0,
-            SuperExpo: (currentFlightMode & (1 << 28)) !== 0,
-            _3DDisableSwitch: (currentFlightMode & (1 << 29)) !== 0,
-            CheckboxItemCount: (currentFlightMode & (1 << 30)) !== 0,
-        };
+        return this.getSysConfig().vbatref * 10;
     }
 
     getFeatures(enabledFeatures: number): Record<string, boolean> {
@@ -2081,10 +1889,7 @@ export class FlightLog {
         // Without the header every bit tests as clear, as `&` made of a missing value.
         const disabledFields = Number(this.getSysConfig().fields_disabled_mask);
         const disabledFieldsFlags: DisabledFields = {};
-        if (
-            this.getSysConfig().firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-            firmwareGreaterOrEqual(this.getSysConfig(), "2025.12.0")
-        ) {
+        if (firmwareGreaterOrEqual(this.getSysConfig(), "2025.12.0")) {
             disabledFieldsFlags.PID = (disabledFields & 1) !== 0;
             disabledFieldsFlags.RC_COMMANDS = (disabledFields & (1 << 1)) !== 0;
             disabledFieldsFlags.SETPOINT = (disabledFields & (1 << 2)) !== 0;

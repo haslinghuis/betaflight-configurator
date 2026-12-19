@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { updateLegendValues, updateValuesChart } from "../../src/blackbox-viewer/values_display";
-import { adjustFieldDefsList, FIRMWARE_TYPE_BETAFLIGHT } from "../../src/blackbox-viewer/flightlog_fielddefs";
+import { adjustFieldDefsList } from "../../src/blackbox-viewer/flightlog_fielddefs";
 import type { FlightLog, LogFrame } from "../../src/blackbox-viewer/flightlog";
 import type { GraphFieldConfig } from "../../src/blackbox-viewer/graph_config";
 
@@ -15,7 +15,7 @@ function fakeLog(frame: LogFrame | false): FlightLog {
             const index = FIELDS.indexOf(name);
             return index === -1 ? undefined : index;
         },
-        getSysConfig: () => ({ firmwareType: 3, firmwareVersion: "4.5.0", gyro_scale: 1 }),
+        getSysConfig: () => ({ firmwareVersion: "4.5.0", gyro_scale: 1 }),
         getMinTime: () => 1_000_000,
         getMaxTime: () => 2_000_000,
         getChunksInTimeRange: () => [{ frames: frame ? [frame] : [] }],
@@ -137,7 +137,7 @@ describe("updateValuesChart", () => {
     });
 
     it("shows the flight mode by name", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "4.5.0");
+        adjustFieldDefsList("4.5.0");
         const s = stores([1, 1_250_000, 2, 1, 1]);
         run(s);
         expect(s.appStore.statusFlightMode).toBe("ANGLE");

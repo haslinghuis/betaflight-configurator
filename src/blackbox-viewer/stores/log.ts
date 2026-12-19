@@ -21,24 +21,9 @@
 
 import { defineStore } from "pinia";
 import { ref, shallowRef, computed } from "vue";
-import {
-    FIRMWARE_TYPE_BASEFLIGHT,
-    FIRMWARE_TYPE_CLEANFLIGHT,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FIRMWARE_TYPE_INAV,
-} from "../flightlog_fielddefs";
 import type { FlightLog } from "../flightlog";
 
 export type FlightLogInstance = InstanceType<typeof FlightLog>;
-
-const FIRMWARE_CLASS_MAP: Record<number, string> = {
-    [FIRMWARE_TYPE_BASEFLIGHT]: "isBaseF",
-    [FIRMWARE_TYPE_CLEANFLIGHT]: "isCF",
-    [FIRMWARE_TYPE_BETAFLIGHT]: "isBF",
-    [FIRMWARE_TYPE_INAV]: "isINAV",
-};
-
-export const FIRMWARE_CLASSES = Object.values(FIRMWARE_CLASS_MAP);
 
 export const useLogStore = defineStore("blackboxLog", () => {
     const flightLog = ref<FlightLogInstance | null>(null);
@@ -63,11 +48,6 @@ export const useLogStore = defineStore("blackboxLog", () => {
 
     const minTime = computed(() => flightLog.value?.getMinTime() ?? 0);
     const maxTime = computed(() => flightLog.value?.getMaxTime() ?? 0);
-
-    const firmwareClass = computed(() => {
-        const type = flightLog.value?.getSysConfig?.()?.firmwareType;
-        return type === undefined ? null : (FIRMWARE_CLASS_MAP[type] ?? null);
-    });
 
     function setFlightLog(log: FlightLogInstance | null) {
         flightLog.value = log;
@@ -101,7 +81,6 @@ export const useLogStore = defineStore("blackboxLog", () => {
         activeLogIndex,
         minTime,
         maxTime,
-        firmwareClass,
         setFlightLog,
         setFlightLogDataArray,
         setCurrentBlackboxTime,

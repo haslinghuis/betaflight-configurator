@@ -31,7 +31,7 @@ const PALETTE = GraphConfig.PALETTE.map((entry) => entry.color);
 const flightLog = {
     getMainFieldNames: () => ["motor[0]", "motor[1]", "motor[2]", "motor[3]", "setpoint[3]"],
     getMainFieldIndexByName: (name: string) => (name === "setpoint[3]" ? 4 : undefined),
-    getSysConfig: () => ({ debug_mode: 0, firmwareType: 3, firmwareVersion: "4.6.0" }),
+    getSysConfig: () => ({ debug_mode: 0, firmwareVersion: "4.6.0" }),
 } as unknown as FlightLog;
 
 function adaptedColors(config: GraphConfig, graphs: GraphPanelConfig[]) {

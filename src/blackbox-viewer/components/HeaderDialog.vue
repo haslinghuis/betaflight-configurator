@@ -63,7 +63,7 @@
                         </template>
 
                         <!-- PID Settings: single merged table -->
-                        <PidTable v-if="group === 'PID Settings'" :rows="allPids" :showDMax="showDMax" />
+                        <PidTable v-if="group === 'PID Settings'" :rows="allPids" showDMax />
 
                         <!-- Wing SPA -->
                         <SpaTable v-else-if="group === 'Wing SPA'" :rows="wingSpaParams" />
@@ -210,11 +210,9 @@ import {
     MOTOR_SYNC,
     SERIALRX_PROVIDER,
     ANTI_GRAVITY_MODE,
-    RC_SMOOTHING_TYPE,
     RC_SMOOTHING_MODE,
     RC_SMOOTHING_DEBUG_AXIS,
     FILTER_TYPE,
-    GYRO_LPF,
     GYRO_HARDWARE_LPF,
     ACC_HARDWARE,
     BARO_HARDWARE,
@@ -226,8 +224,6 @@ import {
     FF_AVERAGING,
     SIMPLIFIED_PIDS_MODE,
     THROTTLE_LIMIT_TYPE,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FIRMWARE_TYPE_INAV,
 } from "../flightlog_fielddefs";
 import { getDebugModes } from "../../js/utils/debugModes";
 import type { PropType } from "vue";
@@ -267,19 +263,14 @@ const filteredSc = computed((): Partial<SysConfig> => {
     }
     return result;
 });
-const fwType = computed(() => sc.value.firmwareType);
+// The parser only opens Betaflight logs, so every firmwareVersion here is a Betaflight release.
 const fwVer = computed(() => sc.value.firmwareVersion || "0.0.0");
-const isBF = computed(() => fwType.value === FIRMWARE_TYPE_BETAFLIGHT);
-const isINAV = computed(() => fwType.value === FIRMWARE_TYPE_INAV);
 
 function gte(ver: string) {
     return semver.gte(fwVer.value, ver);
 }
 function lt(ver: string) {
     return semver.lt(fwVer.value, ver);
-}
-function lte(ver: string) {
-    return semver.lte(fwVer.value, ver);
 }
 
 // Header values are whatever the log carried; Number() is the coercion `/` applied anyway.
@@ -336,9 +327,8 @@ function copyToClipboard() {
         formatParams(
             "PID Settings",
             allPids.value.map((r) => {
-                const dMax = showDMax.value ? ` DMax=${r.dMax}` : "";
                 const sTerm = r.s !== undefined ? ` S=${r.s}` : "";
-                return { name: r.label, value: `P=${r.p} I=${r.i} D=${r.d}${dMax} FF=${r.f}${sTerm}` };
+                return { name: r.label, value: `P=${r.p} I=${r.i} D=${r.d} DMax=${r.dMax} FF=${r.f}${sTerm}` };
             }),
         ),
         formatParams("PID Sliders", pidSliderParams.value),
@@ -382,7 +372,6 @@ const boardInfo = computed(() => (sc.value["Board information"] ? `Board: ${sc.v
 
 // --- PID Tables ---
 
-const showDMax = computed(() => isBF.value && gte("4.0.0"));
 const allPids = computed(() => [...mainPids.value, ...baroPids.value, ...magPids.value, ...gpsPids.value]);
 
 interface PidRowData {
@@ -465,9 +454,6 @@ const gpsPids = computed(() =>
 // --- PID Sliders ---
 
 const pidSliderParams = computed(() => {
-    if (!isBF.value || !gte("4.3.0")) {
-        return [];
-    }
     const s = filteredSc.value;
     return [
         param("Status", selectVal(s.simplified_pids_mode, SIMPLIFIED_PIDS_MODE)),
@@ -486,42 +472,31 @@ const pidSliderParams = computed(() => {
 
 const feedforwardParams = computed(() => {
     const s = filteredSc.value;
-    const result = [param("Transition", fmtVal(s.ff_transition, 2))];
-    if (isBF.value && gte("4.3.0")) {
-        result.push(
-            param("Average", selectVal(s.ff_averaging, FF_AVERAGING)),
-            param("Smoothing", fmtVal(s.ff_smooth_factor, 0)),
-            param("Jitter", fmtVal(s.ff_jitter_factor, 0)),
-            param("MaxRate", fmtVal(s.ff_max_rate_limit, 0)),
-        );
-    }
-    result.push(param("Boost", fmtVal(s.ff_boost, 0)));
-    return result.filter((p) => !p.missing);
+    return [
+        param("Transition", fmtVal(s.ff_transition, 2)),
+        param("Average", selectVal(s.ff_averaging, FF_AVERAGING)),
+        param("Smoothing", fmtVal(s.ff_smooth_factor, 0)),
+        param("Jitter", fmtVal(s.ff_jitter_factor, 0)),
+        param("MaxRate", fmtVal(s.ff_max_rate_limit, 0)),
+        param("Boost", fmtVal(s.ff_boost, 0)),
+    ].filter((p) => !p.missing);
 });
 
 // --- Rates ---
 
-function rateValue(rates: ArrayLike<number | null> | null | undefined, index: number, rMul: number, rDec: number) {
-    const rate = rates?.[index];
-    return fmtVal(rate == null ? null : rate * rMul, rDec);
-}
-
 const rateParams = computed(() => {
     const s = filteredSc.value;
-    const isI = isINAV.value;
-    const rMul = isI ? 10 : 1;
-    const rDec = isI ? 0 : 2;
     return [
         param("Rates Type", selectVal(s.rates_type, RATES_TYPE)),
         param("RC Roll Rate", fmtVal(s.rc_rates?.[0], 2)),
         param("RC Roll Expo", fmtVal(s.rc_expo?.[0], 2)),
-        param("Roll Rate", rateValue(s.rates, 0, rMul, rDec)),
+        param("Roll Rate", fmtVal(s.rates?.[0], 2)),
         param("RC Pitch Rate", fmtVal(s.rc_rates?.[1], 2)),
         param("RC Pitch Expo", fmtVal(s.rc_expo?.[1], 2)),
-        param("Pitch Rate", rateValue(s.rates, 1, rMul, rDec)),
+        param("Pitch Rate", fmtVal(s.rates?.[1], 2)),
         param("RC Yaw Rate", fmtVal(s.rc_rates?.[2], 2)),
         param("RC Yaw Expo", fmtVal(s.rc_expo?.[2], 2)),
-        param("Yaw Rate", rateValue(s.rates, 2, rMul, rDec)),
+        param("Yaw Rate", fmtVal(s.rates?.[2], 2)),
     ].filter((p) => !p.missing);
 });
 
@@ -529,7 +504,8 @@ const rateParams = computed(() => {
 
 const pidControllerParams = computed(() => {
     const s = filteredSc.value;
-    const gainDec = isBF.value && gte("3.1.0") && lte("4.3.9") ? 3 : 0;
+    // 4.3 logs the anti gravity gain in thousandths.
+    const gainDec = lt("4.4.0") ? 3 : 0;
 
     const dMaxParams = [
         param("D Max Roll", fmtVal(s.d_max?.[0], 0)),
@@ -540,8 +516,7 @@ const pidControllerParams = computed(() => {
     ];
 
     return [
-        // D Max (BF 4.0+)
-        ...(isBF.value && gte("4.0.0") ? dMaxParams : []),
+        ...dMaxParams,
         // Anti Gravity, TPA, PID limits & modifiers
         param("AG Mode", selectVal(s.anti_gravity_mode, ANTI_GRAVITY_MODE)),
         param("AG Gain", fmtVal(s.anti_gravity_gain, gainDec)),
@@ -558,21 +533,16 @@ const pidControllerParams = computed(() => {
         param("I-Term Relax Type", selectVal(s.iterm_relax_type, ITERM_RELAX_TYPE)),
         param("I-Term Relax Cutoff", fmtVal(s.iterm_relax_cutoff, 0)),
         // abs_control_gain removed in BF 2026.6
-        ...(isBF.value && lt("2026.6.0") ? [param("Abs Control Gain", fmtVal(s.abs_control_gain, 0))] : []),
+        ...(lt("2026.6.0") ? [param("Abs Control Gain", fmtVal(s.abs_control_gain, 0))] : []),
         param("PID At Min Throttle", selectVal(s.pidAtMinThrottle, OFF_ON)),
         // use_integrated_yaw removed in BF 2026.12
-        ...(isBF.value && lt("2026.12.0")
-            ? [param("Use Integrated Yaw", selectVal(s.use_integrated_yaw, OFF_ON))]
-            : []),
+        ...(lt("2026.12.0") ? [param("Use Integrated Yaw", selectVal(s.use_integrated_yaw, OFF_ON))] : []),
     ].filter((p) => !p.missing);
 });
 
 // --- Rate Limits ---
 
 const rateLimitParams = computed(() => {
-    if (!isBF.value || !gte("4.0.0")) {
-        return [];
-    }
     const s = filteredSc.value;
     return [
         param("Roll", fmtVal(s.rate_limits?.[0], 0)),
@@ -585,7 +555,6 @@ const rateLimitParams = computed(() => {
 
 const generalParams = computed(() => {
     const s = filteredSc.value;
-    const vDec = isBF.value && gte("4.0.0") ? 2 : 1;
     const result = [
         param("Loop Time", fmtVal(s.looptime, 0)),
         param("Gyro Sync", fmtVal(s.gyro_sync_denom, 0)),
@@ -595,21 +564,15 @@ const generalParams = computed(() => {
         param("Yaw Deadband", fmtVal(s.yaw_deadband, 0)),
         param("Vbat Scale", fmtVal(s.vbatscale, 0)),
         param("Vbat Ref", fmtVal(s.vbatref, 0)),
-        param("Vbat Min Cell", fmtVal(s.vbatmincellvoltage, vDec)),
-        param("Vbat Max Cell", fmtVal(s.vbatmaxcellvoltage, vDec)),
-        param("Vbat Warning", fmtVal(s.vbatwarningcellvoltage, vDec)),
+        param("Vbat Min Cell", fmtVal(s.vbatmincellvoltage, 2)),
+        param("Vbat Max Cell", fmtVal(s.vbatmaxcellvoltage, 2)),
+        param("Vbat Warning", fmtVal(s.vbatwarningcellvoltage, 2)),
         param("Min Throttle", fmtVal(s.minthrottle, 0)),
         param("Max Throttle", fmtVal(s.maxthrottle, 0)),
         param("THR Mid", fmtVal(s.thrMid, 2)),
         param("THR Expo", fmtVal(s.thrExpo, 2)),
-        param(
-            "Yaw Rate Accel Limit",
-            isBF.value && gte("3.1.0") ? fmtFloat(s.yawRateAccelLimit, 2) : fmtVal(s.yawRateAccelLimit, 1),
-        ),
-        param(
-            "Rate Accel Limit",
-            isBF.value && gte("3.1.0") ? fmtFloat(s.rateAccelLimit, 2) : fmtVal(s.rateAccelLimit, 1),
-        ),
+        param("Yaw Rate Accel Limit", fmtFloat(s.yawRateAccelLimit, 2)),
+        param("Rate Accel Limit", fmtFloat(s.rateAccelLimit, 2)),
         param("Setpoint Relax Ratio", fmtVal(s.setpointRelaxRatio, 2)),
         // Hardware (was "Other")
         param("Acc Hardware", selectVal(s.acc_hardware, ACC_HARDWARE)),
@@ -619,9 +582,9 @@ const generalParams = computed(() => {
         param("Current Scale", fmtVal(s.currentMeterScale, 0)),
     ];
     // Gyro selection
-    if (isBF.value && gte("2025.12.0")) {
+    if (gte("2025.12.0")) {
         result.push(param("Gyro Bitmask", bitmaskVal(s.gyro_enabled_bitmask, 8)));
-    } else if (isBF.value && gte("4.3.0")) {
+    } else {
         result.push(param("Gyro To Use", selectVal(s.gyro_to_use, GYRO_TO_USE)));
     }
     return result.filter((p) => !p.missing);
@@ -631,9 +594,8 @@ const generalParams = computed(() => {
 
 const gyroFilterParams = computed(() => {
     const s = filteredSc.value;
-    const lpfList = isBF.value && gte("3.4.0") ? GYRO_HARDWARE_LPF : GYRO_LPF;
     const result = [
-        param("Hardware LPF", selectVal(s.gyro_lpf, lpfList)),
+        param("Hardware LPF", selectVal(s.gyro_lpf, GYRO_HARDWARE_LPF)),
         param("LPF Type", selectVal(s.gyro_soft_type, FILTER_TYPE)),
         param("LPF Hz", fmtVal(s.gyro_lowpass_hz, 0)),
         param("LPF2 Type", selectVal(s.gyro_soft2_type, FILTER_TYPE)),
@@ -643,7 +605,7 @@ const gyroFilterParams = computed(() => {
     // Dynamic gyro LPF
     // A missing (null) bound compares as 0, as it did before typing.
     const gyroDyn = s.gyro_lowpass_dyn_hz;
-    if (isBF.value && gte("4.0.0") && gyroDyn && (gyroDyn[0] ?? 0) > 0 && (gyroDyn[1] ?? 0) > (gyroDyn[0] ?? 0)) {
+    if (gyroDyn && (gyroDyn[0] ?? 0) > 0 && (gyroDyn[1] ?? 0) > (gyroDyn[0] ?? 0)) {
         result.push(
             param("Dyn LPF Type", selectVal(s.gyro_soft_type, FILTER_TYPE)),
             param("Dyn LPF Min", fmtVal(gyroDyn[0], 0)),
@@ -651,28 +613,14 @@ const gyroFilterParams = computed(() => {
         );
     }
 
-    // Notch filters
-    if (Array.isArray(s.gyro_notch_hz)) {
-        result.push(
-            param("Notch 1 Hz", fmtVal(s.gyro_notch_hz[0], 0)),
-            param("Notch 1 Cutoff", fmtVal(headerItem(s.gyro_notch_cutoff, 0), 0)),
-            param("Notch 2 Hz", fmtVal(s.gyro_notch_hz[1], 0)),
-            param("Notch 2 Cutoff", fmtVal(headerItem(s.gyro_notch_cutoff, 1), 0)),
-        );
-    } else {
-        result.push(
-            param("Notch Hz", fmtVal(s.gyro_notch_hz, 0)),
-            param("Notch Cutoff", fmtVal(s.gyro_notch_cutoff, 0)),
-        );
-    }
-
-    // Simplified gyro filter
-    if (isBF.value && gte("4.3.0")) {
-        result.push(
-            param("Simplified Filter", selectVal(s.simplified_gyro_filter, OFF_ON)),
-            param("Simplified Multiplier", fmtVal(s.simplified_gyro_filter_multiplier, 0)),
-        );
-    }
+    result.push(
+        param("Notch 1 Hz", fmtVal(headerItem(s.gyro_notch_hz, 0), 0)),
+        param("Notch 1 Cutoff", fmtVal(headerItem(s.gyro_notch_cutoff, 0), 0)),
+        param("Notch 2 Hz", fmtVal(headerItem(s.gyro_notch_hz, 1), 0)),
+        param("Notch 2 Cutoff", fmtVal(headerItem(s.gyro_notch_cutoff, 1), 0)),
+        param("Simplified Filter", selectVal(s.simplified_gyro_filter, OFF_ON)),
+        param("Simplified Multiplier", fmtVal(s.simplified_gyro_filter_multiplier, 0)),
+    );
 
     // Yaw + Acc LPF
     result.push(
@@ -700,7 +648,7 @@ const dtermFilterParams = computed(() => {
 
     // Dynamic D-term LPF
     const dtermDyn = s.dterm_lpf_dyn_hz;
-    if (isBF.value && gte("4.0.0") && dtermDyn && (dtermDyn[0] ?? 0) > 0 && (dtermDyn[1] ?? 0) > (dtermDyn[0] ?? 0)) {
+    if (dtermDyn && (dtermDyn[0] ?? 0) > 0 && (dtermDyn[1] ?? 0) > (dtermDyn[0] ?? 0)) {
         result.push(
             param("Dyn Type", selectVal(s.dterm_filter_type, FILTER_TYPE)),
             param("Dyn Min Hz", fmtVal(dtermDyn[0], 0)),
@@ -708,13 +656,10 @@ const dtermFilterParams = computed(() => {
         );
     }
 
-    // Simplified D-term filter
-    if (isBF.value && gte("4.3.0")) {
-        result.push(
-            param("Simplified Filter", selectVal(s.simplified_dterm_filter, OFF_ON)),
-            param("Simplified Multiplier", fmtVal(s.simplified_dterm_filter_multiplier, 0)),
-        );
-    }
+    result.push(
+        param("Simplified Filter", selectVal(s.simplified_dterm_filter, OFF_ON)),
+        param("Simplified Multiplier", fmtVal(s.simplified_dterm_filter_multiplier, 0)),
+    );
 
     return result.filter((p) => !p.missing);
 });
@@ -722,14 +667,9 @@ const dtermFilterParams = computed(() => {
 // --- Dynamic Notch ---
 
 const dynNotchParams = computed(() => {
-    if (!isBF.value || !gte("4.1.0")) {
-        return [];
-    }
     const s = filteredSc.value;
-    const countLabel = gte("4.3.0") ? "Count" : "Width %";
-    const countVal = gte("4.3.0") ? s.dyn_notch_count : s.dyn_notch_width_percent;
     return [
-        param(countLabel, fmtVal(countVal, 0)),
+        param("Count", fmtVal(s.dyn_notch_count, 0)),
         param("Q", fmtVal(s.dyn_notch_q, 0)),
         param("Min Hz", fmtVal(s.dyn_notch_min_hz, 0)),
         param("Max Hz", fmtVal(s.dyn_notch_max_hz, 0)),
@@ -758,7 +698,7 @@ const rpmFilterParams = computed(() => {
 
 // --- RC Smoothing ---
 
-function buildRcSmoothing43(s: Partial<SysConfig>) {
+function buildRcSmoothing(s: Partial<SysConfig>) {
     const result = [
         param("Mode", selectVal(s.rc_smoothing_mode, RC_SMOOTHING_MODE)),
         param("Setpoint Hz", fmtVal(s.rc_smoothing_setpoint_hz, 0)),
@@ -787,34 +727,9 @@ function buildRcSmoothing43(s: Partial<SysConfig>) {
     return result;
 }
 
-function buildRcSmoothing34(s: Partial<SysConfig>) {
-    const result = [param("Mode", selectVal(s.rc_smoothing_mode, RC_SMOOTHING_TYPE))];
-    const cutoffs = s.rc_smoothing_cutoffs;
-    if (cutoffs) {
-        result.push(param("Feedforward Hz", fmtVal(cutoffs[0], 0)), param("Setpoint Hz", fmtVal(cutoffs[1], 0)));
-    }
-    result.push(param("Auto Factor Setpoint", fmtVal(s.rc_smoothing_auto_factor_setpoint, 0)));
-    const ac = s.rc_smoothing_active_cutoffs;
-    if (ac) {
-        result.push(param("Active Cutoff FF", fmtVal(ac[0], 0)), param("Active Cutoff SP", fmtVal(ac[1], 0)));
-    }
-    return result;
-}
-
 const rcSmoothingParams = computed(() => {
-    if (!isBF.value) {
-        return [];
-    }
     const s = filteredSc.value;
-    let result: HeaderParam[];
-
-    if (gte("4.3.0")) {
-        result = buildRcSmoothing43(s);
-    } else if (gte("3.4.0")) {
-        result = buildRcSmoothing34(s);
-    } else {
-        result = [];
-    }
+    const result = buildRcSmoothing(s);
 
     if (gte("4.5.0")) {
         result.push(param("Rx Smoothed", fmtVal(s.rc_smoothing_rx_smoothed, 0)));
@@ -1007,45 +922,11 @@ const featuresList = computed(() => {
             description: "Forward aux channels",
         },
         { bit: 21, name: "TRANSPONDER", description: "Race transponder" },
+        { bit: 18, name: "OSD", description: "On-screen display" },
+        { bit: 22, name: "AIRMODE", description: "Airmode always enabled" },
+        { bit: 27, name: "ESC_SENSOR", description: "KISS ESC telemetry" },
+        { bit: 28, name: "ANTI_GRAVITY", description: "Anti-gravity boost" },
     ];
-
-    if (lte("3.2.0")) {
-        features.push(
-            { bit: 1, name: "VBAT", description: "Battery monitoring" },
-            { bit: 11, name: "CURRENT_METER", description: "Current monitoring" },
-            { bit: 8, name: "FAILSAFE", description: "Failsafe" },
-            { bit: 19, name: "BLACKBOX", description: "Blackbox recorder" },
-        );
-    }
-    if (gte("2.8.0")) {
-        features.push({
-            bit: 22,
-            name: "AIRMODE",
-            description: "Airmode always enabled",
-        });
-    }
-    if (gte("2.8.0") && lt("3.0.0")) {
-        features.push(
-            { bit: 23, name: "SUPEREXPO_RATES", description: "Super expo" },
-            { bit: 18, name: "ONESHOT125", description: "Oneshot 125" },
-        );
-    }
-    if (gte("3.0.0")) {
-        features.push({ bit: 18, name: "OSD", description: "On-screen display" });
-    }
-    if (gte("3.1.0")) {
-        features.push(
-            { bit: 27, name: "ESC_SENSOR", description: "KISS ESC telemetry" },
-            { bit: 28, name: "ANTI_GRAVITY", description: "Anti-gravity boost" },
-        );
-        if (lt("4.3.0")) {
-            features.push({
-                bit: 29,
-                name: "DYNAMIC_FILTER",
-                description: "Dynamic gyro notch",
-            });
-        }
-    }
 
     return features
         .sort((a, b) => a.bit - b.bit)
@@ -1061,7 +942,7 @@ const featuresList = computed(() => {
 
 const disabledFieldsList = computed(() => {
     const s = filteredSc.value;
-    if (!isBF.value || !gte("4.3.0") || s.fields_disabled_mask == null) {
+    if (s.fields_disabled_mask == null) {
         return [];
     }
     const value = s.fields_disabled_mask;
@@ -1467,7 +1348,6 @@ function formatHeaderValue(val: unknown): string | null {
 
 const HEADER_SKIP_KEYS = new Set([
     "unknownHeaders",
-    "firmwareType",
     "Craft_name",
     "firmware",
     "firmwareVersion",

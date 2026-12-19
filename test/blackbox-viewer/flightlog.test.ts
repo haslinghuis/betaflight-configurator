@@ -21,7 +21,6 @@
 
 import { describe, expect, it } from "vitest";
 import { FlightLog } from "../../src/blackbox-viewer/flightlog";
-import { FIRMWARE_TYPE_BETAFLIGHT } from "../../src/blackbox-viewer/flightlog_fielddefs";
 import { flightModeEvent, HEADER, headerBytes, mixedLog } from "./syntheticLog";
 
 function open(groups = 6, extraHeader: string[] = []) {
@@ -54,7 +53,6 @@ describe("FlightLog", () => {
         expect(flightLog.getMainFieldIndexByName("motor[1]")).toBe(3);
         expect(flightLog.getMainFieldIndexByName("gyroADC[0]")).toBeUndefined();
         expect(flightLog.getNumMotors()).toBe(2);
-        expect(flightLog.getSysConfig().firmwareType).toBe(FIRMWARE_TYPE_BETAFLIGHT);
     });
 
     it("decodes every I- and P-frame into the chunks, in order", () => {
@@ -213,40 +211,5 @@ describe("FlightLog unit conversions", () => {
         const revision = "H Firmware revision:Betaflight 2025.12.0 (abcdef) STM32F405";
         const { flightLog } = open(1, [revision, "H fields_disabled_mask:256"]);
         expect(flightLog.isFieldDisabled()).toMatchObject({ ACC: false, ATTITUDE: true });
-    });
-
-    it("decodes flight mode flags by bit", () => {
-        const modes = open(1).flightLog.getFlightMode((1 << 0) | (1 << 28));
-
-        expect(modes.Arm).toBe(true);
-        expect(modes.SuperExpo).toBe(true);
-        expect(modes.Angle).toBe(false);
-    });
-});
-
-describe("FlightLog yaw rate before Betaflight 2.8", () => {
-    // Yaw at a stick of 250 with rates[2] = 30: plain, ((30 + 47) * 250) >> 7 = 150. With
-    // super expo the factor is 1 / (1 - 0.5 * 250 / 500) = 4/3, giving 200.
-    const legacy = (mode: number) =>
-        open(1, [
-            "H Firmware revision:Betaflight 2.7.0 (abcdef) NAZE",
-            `H superExpoYawMode:${mode}`,
-            "H superExpoFactor:50,50",
-            "H rates:40,40,30",
-        ]).flightLog;
-    const SUPER_EXPO_MODE = 1 << 28;
-
-    it("never applies super expo when the yaw mode is OFF", () => {
-        expect(legacy(0).rcCommandRawToDegreesPerSecond(250, 2, SUPER_EXPO_MODE)).toBe(150);
-    });
-
-    it("applies it under ON only while the flight mode has super expo", () => {
-        expect(legacy(1).rcCommandRawToDegreesPerSecond(250, 2, SUPER_EXPO_MODE)).toBe(200);
-        expect(legacy(1).rcCommandRawToDegreesPerSecond(250, 2, 0)).toBe(150);
-        expect(legacy(1).rcCommandRawToDegreesPerSecond(250, 2, null)).toBe(150);
-    });
-
-    it("always applies it under ALWAYS", () => {
-        expect(legacy(2).rcCommandRawToDegreesPerSecond(250, 2, 0)).toBe(200);
     });
 });

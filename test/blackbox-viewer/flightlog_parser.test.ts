@@ -20,13 +20,15 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { FlightLogParser } from "../../src/blackbox-viewer/flightlog_parser";
+import { FlightLogParser, OLDEST_ACCEPTED_FIRMWARE } from "../../src/blackbox-viewer/flightlog_parser";
+import { API_VERSION_ACCEPTED } from "../../src/js/data_storage";
 
 // A minimal log: two fields, an I-frame at iteration 0 and a P-frame after it. The P-frame's
 // iteration is predicted from the sampling interval, which is what these tests vary.
 const HEADER = [
     "H Product:Blackbox flight data recorder by Nicholas Sherlock",
     "H Data version:2",
+    "H Firmware revision:Betaflight 4.5.0 (abcdef) STM32F405",
     "H Field I name:loopIteration,time",
     "H Field I signed:0,0",
     "H Field I predictor:0,0",
@@ -87,5 +89,71 @@ describe("FlightLogParser sampling interval", () => {
 
     it("still clamps an I interval below 1", () => {
         expect(parse("H I interval:0").parser.sysConfig.frameIntervalI).toBe(1);
+    });
+});
+
+describe("FlightLogParser firmware floor", () => {
+    /** Parse just the header of a log whose revision line is `revision`, or that has none. */
+    function parseHeaderWith(revision: string | null, ...extraHeader: string[]) {
+        const lines = HEADER.filter((line) => !line.startsWith("H Firmware revision:"));
+        if (revision !== null) {
+            lines.push(`H Firmware revision:${revision}`);
+        }
+        const text = `${[...lines, ...extraHeader].join("\n")}\n`;
+        const bytes = new Uint8Array([...text].map((c) => c.codePointAt(0)!));
+        const parser = new FlightLogParser(bytes);
+        parser.parseHeader(0, bytes.length);
+        return parser;
+    }
+
+    it("takes the oldest firmware from the oldest API version the app accepts", () => {
+        expect(OLDEST_ACCEPTED_FIRMWARE).toBe("4.3.0");
+        expect(parseHeaderWith("Betaflight 4.3.0 (abcdef) STM32F405").sysConfig.apiVersion).toBe(API_VERSION_ACCEPTED);
+    });
+
+    it.each([
+        ["Betaflight 4.3.0 (abcdef) STM32F405", "1.44.0"],
+        ["Betaflight 4.4.2 (abcdef) STM32F405", "1.45.0"],
+        ["Betaflight 4.5.1 (abcdef) STM32F405", "1.46.0"],
+        ["Betaflight 2025.12.0 (abcdef) STM32F405", "1.47.0"],
+        ["Betaflight 2026.6.0 (abcdef) STM32F405", "1.48.0"],
+        ["Betaflight 2026.12.0 (abcdef) STM32F405", "1.49.0"],
+    ])("resolves %s to API %s", (revision, apiVersion) => {
+        expect(parseHeaderWith(revision).sysConfig.apiVersion).toBe(apiVersion);
+    });
+
+    it.each([
+        ["Betaflight 4.2.11 (abcdef) STM32F405"],
+        ["Betaflight 3.5.7 (abcdef) STM32F405"],
+        ["Cleanflight 2.5.0 (abcdef) STM32F405"],
+        ["INAV 7.1.0 (abcdef) MATEKF405"],
+        ["Butterflight 3.6.0 (abcdef) STM32F405"],
+    ])("refuses a log from %s, naming the firmware it needs", (revision) => {
+        expect(() => parseHeaderWith(revision)).toThrow(
+            `Unsupported log, needs Betaflight 4.3.0 or newer (log is from ${revision})`,
+        );
+    });
+
+    it("refuses a log without a firmware revision", () => {
+        expect(() => parseHeaderWith(null)).toThrow("Unsupported log, needs Betaflight 4.3.0 or newer");
+    });
+
+    it("identifies Betaflight by its revision, not the Cleanflight firmware type it still writes", () => {
+        const parser = parseHeaderWith("Betaflight 4.5.0 (abcdef) STM32F405", "H Firmware type:Cleanflight");
+
+        expect(parser.sysConfig.firmwareVersion).toBe("4.5.0");
+    });
+
+    it("reads the filter cutoffs, notches and acceleration limits the way 4.3 and later log them", () => {
+        const { sysConfig } = parseHeaderWith(
+            "Betaflight 4.3.0 (abcdef) STM32F405",
+            "H gyro_lowpass_hz:250",
+            "H gyro_notch_hz:0,300",
+            "H rateAccelLimit:500",
+        );
+
+        expect(sysConfig.gyro_lowpass_hz).toBe(250);
+        expect(sysConfig.gyro_notch_hz).toEqual([0, 300]);
+        expect(sysConfig.rateAccelLimit).toBe(0.5);
     });
 });

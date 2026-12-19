@@ -20,7 +20,6 @@
  */
 
 import semver from "semver";
-import { FIRMWARE_TYPE_BETAFLIGHT, FIRMWARE_TYPE_CLEANFLIGHT } from "./flightlog_fielddefs";
 
 //Convert a hexadecimal string (that represents a binary 32-bit float) into a float
 export function hexToFloat(string: string): number {
@@ -432,32 +431,12 @@ export const mouseNotification: MouseNotification = {
     },
 };
 
-/** The two sysConfig fields firmwareGreaterOrEqual() reads. */
-export interface FirmwareIdentity {
-    firmwareType: number;
-    firmwareVersion: string;
-}
-
-export function firmwareGreaterOrEqual(sysConfig: FirmwareIdentity, bf_version: string, cf_version?: string): boolean {
-    /***
-     * Check if firmware version is higher or equal to requested version
-     *
-     * sysConfig            System config structure
-     * bf_version           Betaflight version to check, e.g. '3.1.0' (string)
-     * cf_version           Legacy firmware version to check, e.g. '2.3.0' (optional, string)
-     *
-     * returns              True when firmware version is higher or equal to requested version
-     *                      False when firmware version is lower than the requested version
-     ***/
-    if (cf_version === undefined) {
-        return sysConfig.firmwareType === FIRMWARE_TYPE_BETAFLIGHT && semver.gte(sysConfig.firmwareVersion, bf_version);
-    } else {
-        return (
-            (sysConfig.firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                semver.gte(sysConfig.firmwareVersion, bf_version)) ||
-            (sysConfig.firmwareType === FIRMWARE_TYPE_CLEANFLIGHT && semver.gte(sysConfig.firmwareVersion, cf_version))
-        );
-    }
+/**
+ * True when the log was recorded with Betaflight `version` or newer, e.g. "2025.12.0". False before a
+ * log has opened, when there is no firmware version yet.
+ */
+export function firmwareGreaterOrEqual(sysConfig: { firmwareVersion?: string }, version: string): boolean {
+    return !!sysConfig.firmwareVersion && semver.gte(sysConfig.firmwareVersion, version);
 }
 
 export function escapeRegExp(string: string): string {

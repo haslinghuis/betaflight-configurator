@@ -29,7 +29,6 @@ vi.mock("sortablejs", () => ({
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 
 import HeaderDialog from "../../src/blackbox-viewer/components/HeaderDialog.vue";
-import { FIRMWARE_TYPE_BETAFLIGHT } from "../../src/blackbox-viewer/flightlog_fielddefs";
 import type { SysConfig } from "../../src/blackbox-viewer/flightlog_parser";
 
 // The header's text as the copy button builds it: every section, one "  name: value" line per field.
@@ -62,7 +61,6 @@ async function copiedHeader(sysConfig: Record<string, unknown>): Promise<string>
                 open: true,
                 // A partial header: the dialog treats every field it is not given as absent.
                 sysConfig: {
-                    firmwareType: FIRMWARE_TYPE_BETAFLIGHT,
                     firmwareVersion: "4.5.0",
                     ...sysConfig,
                 } as SysConfig,
@@ -115,12 +113,6 @@ describe("HeaderDialog notch rows", () => {
 
         expect(text).toContain("  Notch 1 Hz: 400\n  Notch 2 Hz: 300");
         expect(text).not.toContain("Notch 1 Cutoff");
-    });
-
-    it("shows one notch for a single logged value", async () => {
-        const text = await copiedHeader({ gyro_notch_hz: 400, gyro_notch_cutoff: 300 });
-
-        expect(text).toContain("  Notch Hz: 400\n  Notch Cutoff: 300");
     });
 });
 

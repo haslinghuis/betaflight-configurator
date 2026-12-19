@@ -786,9 +786,9 @@ export class GraphConfig {
                     );
                 default:
                     return Math.max(
-                        flightLog.rcCommandRawToDegreesPerSecond(500, 0, undefined) * scale,
-                        flightLog.rcCommandRawToDegreesPerSecond(500, 1, undefined) * scale,
-                        flightLog.rcCommandRawToDegreesPerSecond(500, 2, undefined) * scale,
+                        flightLog.rcCommandRawToDegreesPerSecond(500, 0) * scale,
+                        flightLog.rcCommandRawToDegreesPerSecond(500, 1) * scale,
+                        flightLog.rcCommandRawToDegreesPerSecond(500, 2) * scale,
                     );
             }
         };

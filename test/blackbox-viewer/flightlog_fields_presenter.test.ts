@@ -26,11 +26,7 @@ import { useDisplayUnits } from "../../src/composables/useDisplayUnits";
 import { useSettingsStore } from "../../src/blackbox-viewer/stores/settings";
 import { mixedLog } from "./syntheticLog";
 import { FlightLogFieldPresenter } from "../../src/blackbox-viewer/flightlog_fields_presenter";
-import {
-    adjustFieldDefsList,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FLIGHT_LOG_FLIGHT_MODE_NAME,
-} from "../../src/blackbox-viewer/flightlog_fielddefs";
+import { adjustFieldDefsList, FLIGHT_LOG_FLIGHT_MODE_NAME } from "../../src/blackbox-viewer/flightlog_fielddefs";
 
 // `flightModeFlags` carries the firmware's rcModeActivationMask, so bit 31 is a real
 // mode: PREARM on 2025.12, CRASHFLIP on 2026.6. presentFlags used a signed `>>=`,
@@ -66,38 +62,30 @@ describe("presentFlags", () => {
     });
 
     it("names the real 2025.12 bit 31 alongside ARM", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "2025.12.0");
+        adjustFieldDefsList("2025.12.0");
         expect(FlightLogFieldPresenter.presentFlags(0x80000001, FLIGHT_LOG_FLIGHT_MODE_NAME)).toBe("ARM|PREARM");
     });
 
     // 2026.6 inserts AUTOPILOT after GPSRESCUE, which shifts the table up one and
     // moves FLIPOVERAFTERCRASH (firmware BOXCRASHFLIP) into bit 31.
     it("names the real 2026.6 bit 31 alongside ARM", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "2026.6.0");
+        adjustFieldDefsList("2026.6.0");
         expect(FlightLogFieldPresenter.presentFlags(0x80000001, FLIGHT_LOG_FLIGHT_MODE_NAME)).toBe(
             "ARM|FLIPOVERAFTERCRASH",
         );
     });
 
-    // 4.0 dropped BARO, GPSHOME and GPSHOLD from boxId_e, which pulls BOXPARALYZE
-    // down to boxId 31 for the whole 4.0-4.5 range. PARALYZE is a sticky mode
+    // BOXPARALYZE is boxId 31 for the whole 4.3-4.5 range. PARALYZE is a sticky mode
     // (rc_modes.c puts it in stickyModes), so once the switch fires the bit latches
     // until the next power cycle and the mode field carries it for the rest of the log.
-    it("names the real 4.0 bit 31 alongside ARM", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "4.0.0");
+    it("names the real 4.3 bit 31 alongside ARM", () => {
+        adjustFieldDefsList("4.3.0");
         expect(FlightLogFieldPresenter.presentFlags(0x80000001, FLIGHT_LOG_FLIGHT_MODE_NAME)).toBe("ARM|PARALYZE");
     });
 
     it("names the real 4.5 bit 31 alongside ARM", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "4.5.0");
+        adjustFieldDefsList("4.5.0");
         expect(FlightLogFieldPresenter.presentFlags(0x80000001, FLIGHT_LOG_FLIGHT_MODE_NAME)).toBe("ARM|PARALYZE");
-    });
-
-    // On 3.5 PARALYZE sits past boxId 31, outside the 32-bit field, so naming it
-    // must not disturb what bit 31 resolves to there.
-    it("leaves the 3.5 bit 31 as PREARM", () => {
-        adjustFieldDefsList(FIRMWARE_TYPE_BETAFLIGHT, "3.5.0");
-        expect(FlightLogFieldPresenter.presentFlags(0x80000001, FLIGHT_LOG_FLIGHT_MODE_NAME)).toBe("ARM|PREARM");
     });
 });
 

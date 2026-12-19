@@ -30,6 +30,7 @@ const headerBytes = (...extra) => {
     const text = [
         "H Product:Blackbox flight data recorder by Nicholas Sherlock",
         "H Data version:2",
+        "H Firmware revision:Betaflight 4.5.0 (abcdef) STM32F405",
         `H Firmware API version:${CHIRP_API}`,
         `H debug_mode:${chirpIndex}`,
         "H looptime:125",

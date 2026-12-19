@@ -122,7 +122,7 @@ import type { GraphPanelConfig } from "./stores/graph";
 import type { UserSettings } from "./stores/app";
 import { useGraphStore } from "./stores/graph";
 import { useAppStore } from "./stores/app";
-import { useLogStore, FIRMWARE_CLASSES } from "./stores/log";
+import { useLogStore } from "./stores/log";
 import { usePlaybackStore } from "./stores/playback";
 import { useSettingsStore } from "./stores/settings";
 import { useWorkspaceStore } from "./stores/workspace";
@@ -193,11 +193,6 @@ watchEffect(() => {
     cl.toggle("has-grid-override", !!settingsStore.userSettings.graphGridOverride);
     // Dark theme
     cl.toggle("dark", appStore.darkThemeEnabled);
-    // Firmware type (map icon color filters)
-    const fwClass = logStore.firmwareClass;
-    for (const c of FIRMWARE_CLASSES) {
-        cl.toggle(c, c === fwClass);
-    }
 });
 
 // Derived state from stores

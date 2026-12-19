@@ -41,7 +41,6 @@ import {
     uint32ToFloat,
     validate,
 } from "../../src/blackbox-viewer/tools";
-import { FIRMWARE_TYPE_BETAFLIGHT, FIRMWARE_TYPE_CLEANFLIGHT } from "../../src/blackbox-viewer/flightlog_fielddefs";
 
 describe("blackbox tools: header values", () => {
     it("reads a 32-bit float from hex and from its bit pattern", () => {
@@ -167,16 +166,16 @@ describe("blackbox tools: numbers and firmware", () => {
         expect(validate(0, 7)).toBe(0);
     });
 
-    it("compares Betaflight against the first version and Cleanflight against the second", () => {
-        const bf = { firmwareType: FIRMWARE_TYPE_BETAFLIGHT, firmwareVersion: "3.1.0" };
-        const cf = { firmwareType: FIRMWARE_TYPE_CLEANFLIGHT, firmwareVersion: "2.0.0" };
+    it("compares the log's Betaflight version against the given one", () => {
+        const log = { firmwareVersion: "2025.12.0" };
 
-        expect(firmwareGreaterOrEqual(bf, "3.1.0")).toBe(true);
-        expect(firmwareGreaterOrEqual(bf, "3.1.1")).toBe(false);
-        expect(firmwareGreaterOrEqual(cf, "3.1.0")).toBe(false);
-        expect(firmwareGreaterOrEqual(cf, "3.1.0", "2.0.0")).toBe(true);
-        expect(firmwareGreaterOrEqual(cf, "3.1.0", "2.0.1")).toBe(false);
-        expect(firmwareGreaterOrEqual(bf, "3.1.0", "9.0.0")).toBe(true);
+        expect(firmwareGreaterOrEqual(log, "2025.12.0")).toBe(true);
+        expect(firmwareGreaterOrEqual(log, "4.5.0")).toBe(true);
+        expect(firmwareGreaterOrEqual(log, "2026.6.0")).toBe(false);
+    });
+
+    it("answers false before a log has opened", () => {
+        expect(firmwareGreaterOrEqual({}, "4.3.0")).toBe(false);
     });
 });
 

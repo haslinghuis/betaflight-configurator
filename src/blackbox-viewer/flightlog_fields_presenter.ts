@@ -19,15 +19,12 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import semver from "semver";
 import {
     FLIGHT_LOG_FLIGHT_MODE_NAME,
     FLIGHT_LOG_FEATURES,
     FLIGHT_LOG_FLIGHT_STATE_NAME,
     FLIGHT_LOG_FAILSAFE_PHASE_NAME,
     FFT_CALC_STEPS,
-    FIRMWARE_TYPE_BETAFLIGHT,
-    FIRMWARE_TYPE_CLEANFLIGHT,
 } from "./flightlog_fielddefs";
 import { formatTime } from "./tools";
 import {
@@ -64,9 +61,13 @@ export type PresentedFlightLog = Pick<
     | "getPIDPercentage"
     | "getNumCellsEstimate"
     | "getNumMotors"
-    | "vbatADCToMillivolts"
-    | "amperageADCToMillivolts"
 >;
+
+/** vbatLatest is logged in centivolts. */
+const VBAT_DIVISOR = 100;
+
+/** amperageLatest is logged in centiamps. */
+const AMPERAGE_DIVISOR = 100;
 
 /**
  * What the log itself says about its debug fields, falling back to the
@@ -398,58 +399,19 @@ const FIELD_DECODERS = fieldTable<FieldDecoder>([
     [
         ["vbatLatest"],
         (value, { flightLog }) => {
-            if (
-                flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                semver.gte(flightLog.getSysConfig().firmwareVersion, "4.0.0")
-            ) {
-                return (
-                    `${(value / 100).toFixed(2)}V` +
-                    `, ${(value / 100 / Number(flightLog.getNumCellsEstimate())).toFixed(2)} V/cell`
-                );
-            } else if (
-                (flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                    semver.gte(flightLog.getSysConfig().firmwareVersion, "3.1.0")) ||
-                (flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_CLEANFLIGHT &&
-                    semver.gte(flightLog.getSysConfig().firmwareVersion, "2.0.0"))
-            ) {
-                return (
-                    `${(value / 10).toFixed(2)}V` +
-                    `, ${(value / 10 / Number(flightLog.getNumCellsEstimate())).toFixed(2)} V/cell`
-                );
-            } else {
-                return (
-                    `${(flightLog.vbatADCToMillivolts(value) / 1000).toFixed(2)}V` +
-                    `, ${(
-                        flightLog.vbatADCToMillivolts(value) /
-                        1000 /
-                        Number(flightLog.getNumCellsEstimate())
-                    ).toFixed(2)} V/cell`
-                );
-            }
+            return (
+                `${(value / VBAT_DIVISOR).toFixed(2)}V` +
+                `, ${(value / VBAT_DIVISOR / Number(flightLog.getNumCellsEstimate())).toFixed(2)} V/cell`
+            );
         },
     ],
     [
         ["amperageLatest"],
         (value, { flightLog }) => {
-            // Betaflight 3.1.0+ and Cleanflight 2.0.0+ log centiamps (3.1.7+ is a subset of the first).
-            if (
-                (flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_BETAFLIGHT &&
-                    semver.gte(flightLog.getSysConfig().firmwareVersion, "3.1.0")) ||
-                (flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_CLEANFLIGHT &&
-                    semver.gte(flightLog.getSysConfig().firmwareVersion, "2.0.0"))
-            ) {
-                return (
-                    `${(value / 100).toFixed(2)}A` +
-                    `, ${(value / 100 / Number(flightLog.getNumMotors())).toFixed(2)} A/motor`
-                );
-            } else {
-                return (
-                    `${(flightLog.amperageADCToMillivolts(value) / 1000).toFixed(2)}A` +
-                    `, ${(flightLog.amperageADCToMillivolts(value) / 1000 / Number(flightLog.getNumMotors())).toFixed(
-                        2,
-                    )} A/motor`
-                );
-            }
+            return (
+                `${(value / AMPERAGE_DIVISOR).toFixed(2)}A` +
+                `, ${(value / AMPERAGE_DIVISOR / Number(flightLog.getNumMotors())).toFixed(2)} A/motor`
+            );
         },
     ],
     [
@@ -585,35 +547,6 @@ function motorPoles(flightLog: PresentedFlightLog): number {
     return Number(flightLog.getSysConfig()["motor_poles"]);
 }
 
-function isFirmwareFrom(flightLog: PresentedFlightLog, firmwareType: number, version: string): boolean {
-    return (
-        flightLog.getSysConfig().firmwareType === firmwareType &&
-        semver.gte(flightLog.getSysConfig().firmwareVersion, version)
-    );
-}
-
-/** What vbatLatest is divided by for volts: centivolts from Betaflight 4.0, decivolts from 3.1 or Cleanflight 2.0, else millivolts. */
-function vbatDivisor(flightLog: PresentedFlightLog): number {
-    if (isFirmwareFrom(flightLog, FIRMWARE_TYPE_BETAFLIGHT, "4.0.0")) {
-        return 100;
-    }
-    if (
-        isFirmwareFrom(flightLog, FIRMWARE_TYPE_BETAFLIGHT, "3.1.0") ||
-        isFirmwareFrom(flightLog, FIRMWARE_TYPE_CLEANFLIGHT, "2.0.0")
-    ) {
-        return 10;
-    }
-    return 1000;
-}
-
-/** What amperageLatest is divided by for amps: centiamps from Betaflight 3.1.0 (3.1.7+ is a subset) or Cleanflight 2.0, else milliamps. */
-function amperageDivisor(flightLog: PresentedFlightLog): number {
-    const centiamps =
-        isFirmwareFrom(flightLog, FIRMWARE_TYPE_BETAFLIGHT, "3.1.0") ||
-        isFirmwareFrom(flightLog, FIRMWARE_TYPE_CLEANFLIGHT, "2.0.0");
-    return centiamps ? 100 : 1000;
-}
-
 /** ConvertFieldValue() for each field it scales; any other field (flags, enums, counts) is passed through. */
 const FIELD_CONVERTERS = fieldTable<FieldConverter>([
     [
@@ -703,15 +636,15 @@ const FIELD_CONVERTERS = fieldTable<FieldConverter>([
     [
         ["vbatLatest"],
         {
-            toFriendly: (value, { flightLog }) => value / vbatDivisor(flightLog),
-            fromFriendly: (value, { flightLog }) => value * vbatDivisor(flightLog),
+            toFriendly: (value) => value / VBAT_DIVISOR,
+            fromFriendly: (value) => value * VBAT_DIVISOR,
         },
     ],
     [
         ["amperageLatest"],
         {
-            toFriendly: (value, { flightLog }) => value / amperageDivisor(flightLog),
-            fromFriendly: (value, { flightLog }) => value * amperageDivisor(flightLog),
+            toFriendly: (value) => value / AMPERAGE_DIVISOR,
+            fromFriendly: (value) => value * AMPERAGE_DIVISOR,
         },
     ],
     [

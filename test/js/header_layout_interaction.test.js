@@ -8,7 +8,6 @@ vi.mock("sortablejs", () => ({
 }));
 
 import HeaderDialog from "../../src/blackbox-viewer/components/HeaderDialog.vue";
-import { FIRMWARE_TYPE_BETAFLIGHT } from "../../src/blackbox-viewer/flightlog_fielddefs.js";
 import { loadHeaderLayout, saveHeaderLayout } from "../../src/blackbox-viewer/header_layout";
 
 const ElementStub = defineComponent({
@@ -39,7 +38,6 @@ describe("Blackbox header layout interactions", () => {
                 h(HeaderDialog, {
                     open: true,
                     sysConfig: {
-                        firmwareType: FIRMWARE_TYPE_BETAFLIGHT,
                         firmwareVersion: "4.5.0",
                         rates_type: 0,
                         rates: [1, 1, 1],

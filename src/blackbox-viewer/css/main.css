@@ -217,16 +217,8 @@
 }
 
 /* This filters change the color of a black png image. For new colors check: https://codepen.io/sosuke/pen/Pjoqqp */
-.isBF #mapContainer .icon {
+#mapContainer .icon {
     filter: invert(36%) sepia(28%) saturate(3957%) hue-rotate(28deg) brightness(93%) contrast(103%);
-}
-
-.isCF #mapContainer .icon {
-    filter: invert(28%) sepia(100%) saturate(2050%) hue-rotate(134deg) brightness(100%) contrast(104%);
-}
-
-.isINAV #mapContainer .icon {
-    filter: invert(14%) sepia(100%) saturate(4698%) hue-rotate(244deg) brightness(64%) contrast(130%);
 }
 
 .analyser:hover .non-shift .spectrum-buttons {

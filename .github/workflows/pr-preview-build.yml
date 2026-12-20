@@ -1,0 +1,28 @@
+name: 'PR Preview Build'
+
+# Builds the PWA and debug APK for a pull request. This runs the PR's own code,
+# so it uses pull_request: a read-only token and no secrets, even for forks.
+# pr-preview-deploy.yml picks up the artifacts when this workflow completes and
+# does the parts that need secrets or write access (Cloudflare, PR comment).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
+      - '*-maintenance'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      debug_build: true
+      preview_build: true
+      commit_ref: ${{ github.event.pull_request.head.sha }}

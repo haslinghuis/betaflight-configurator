@@ -1224,6 +1224,10 @@ async function openBoardAlignmentWizard() {
     } finally {
         launchingWizard.value = false;
     }
+    // readAccCalibration() returns null when a tab change cancels its request.
+    if (!isMounted.value) {
+        return;
+    }
 
     dialog.open(
         "BoardAlignmentWizardDialog",

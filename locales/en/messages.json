@@ -531,6 +531,60 @@
     "sensorConfigMagNeedsCalibration": {
         "message": "Magnetometer calibration offsets are zero. Please calibrate for accurate heading."
     },
+    "sensorSetupStepsLabel": {
+        "message": "Sensor setup steps"
+    },
+    "sensorSetupStepBoard": {
+        "message": "Board alignment"
+    },
+    "sensorSetupStepAcc": {
+        "message": "Accelerometer"
+    },
+    "sensorSetupStepMag": {
+        "message": "Magnetometer"
+    },
+    "sensorSetupStatusDone": {
+        "message": "Done"
+    },
+    "sensorSetupStatusDefault": {
+        "message": "Default, check it matches the mount"
+    },
+    "sensorSetupStatusSet": {
+        "message": "Set, check it matches the mount"
+    },
+    "sensorSetupStatusWaiting": {
+        "message": "Calibrated, finish the step before"
+    },
+    "sensorSetupAcceptBoardAlignment": {
+        "message": "Accept board alignment"
+    },
+    "sensorSetupAcceptBoardAlignmentHelp": {
+        "message": "Tilt and turn the craft. Accept when the 3D model follows it: the nose and the roll and pitch directions match. If not, run the wizard or correct the angles and save."
+    },
+    "sensorSetupStatusPending": {
+        "message": "Unsaved"
+    },
+    "sensorSetupStatusBlocked": {
+        "message": "Save board alignment first"
+    },
+    "sensorSetupStatusNeeded": {
+        "message": "Calibrate"
+    },
+    "sensorSetupStatusStale": {
+        "message": "Calibrate again"
+    },
+    "sensorSetupSaveBoardAlignmentFirst": {
+        "message": "Save the board alignment before calibrating. The flight controller calibrates in the frame of the board alignment it applies, so a calibration run now would be wrong once the new alignment is saved."
+    },
+    "sensorSetupAcceptBoardAlignmentFirst": {
+        "message": "Accept the board alignment first. The flight controller calibrates in the frame of the board alignment, so check that the 3D model follows the craft, then press Accept board alignment or run the wizard."
+    },
+    "sensorSetupCalibrateAccFirst": {
+        "message": "Calibrate the accelerometer first. The magnetometer calibration uses the attitude, which the accelerometer drives."
+    },
+    "sensorSetupRecalibrateAfterBoardAlignment": {
+        "message": "The board alignment changed after this sensor was calibrated. Calibrate it again."
+    },
     "sensorConfigCalibrate": {
         "message": "Calibrate"
     },
@@ -1686,8 +1740,8 @@
     "boardAlignmentWizard-NoAccelerometer": {
         "message": "An accelerometer is required to run this wizard."
     },
-    "boardAlignmentWizard-AccNeedsCalibration": {
-        "message": "Please calibrate the accelerometer before running this wizard."
+    "boardAlignmentWizard-AccCalibrationUnknown": {
+        "message": "Could not read the accelerometer calibration. If it was made with a different board alignment, for example before the board was mounted tilted or upside down, the result can be wrong."
     },
     "boardAlignmentWizard-AlignmentReadFailed": {
         "message": "Could not read the board alignment from the flight controller. The wizard was not started."

@@ -5,12 +5,16 @@ import { ref } from "vue";
 import UButton from "@nuxt/ui/components/Button.vue";
 import SensorsTab from "../../src/components/tabs/SensorsTab.vue";
 import AlignmentAngles from "../../src/components/elements/AlignmentAngles.vue";
+import SensorSetupSteps from "../../src/components/tabs/sensors/SensorSetupSteps.vue";
+import UiBox from "../../src/components/elements/UiBox.vue";
+import { useSensorCalibrationStore, fcCalibrationKey } from "../../src/stores/sensorCalibration";
 import * as timers from "../../src/js/timers";
 import { useFlightControllerStore } from "../../src/stores/fc";
 import { ipCoordinates } from "../../src/js/utils/ipGeolocation";
 import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
 import { gui_log } from "../../src/js/gui_log";
+import { isMspCliSupported, send as cliSend } from "../../src/composables/useMspCliSession";
 
 const data = vi.hoisted(() => ({
     loadSensorsConfig: vi.fn(),
@@ -94,6 +98,10 @@ vi.mock("../../src/js/localization", () => ({
 }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 const dialogOpen = vi.hoisted(() => vi.fn());
+vi.mock("../../src/composables/useMspCliSession", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../src/composables/useMspCliSession")>();
+    return { ...original, isMspCliSupported: vi.fn(original.isMspCliSupported), send: vi.fn(original.send) };
+});
 vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({ open: dialogOpen, close: vi.fn() }) }));
 
 function mountTab() {
@@ -124,6 +132,76 @@ function replyOf(request: ReturnType<typeof vi.fn>) {
     return request.mock.lastCall?.[0] as () => void;
 }
 
+/** Calibrating waits for an accepted board alignment; the FC in these tests applies 0/0/0. */
+function acceptDefaultBoardAlignment() {
+    useSensorCalibrationStore().confirmBoardAlignment(fcCalibrationKey(useFlightControllerStore().config.uid), {
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+    });
+}
+
+describe("SensorsTab setup order", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        gates.length = 0;
+        setActivePinia(createPinia());
+        localStorage.clear();
+        data.loadSensorsConfig.mockResolvedValue(undefined);
+        data.loadGpsData.mockResolvedValue(undefined);
+        const fcStore = useFlightControllerStore();
+        fcStore.config.apiVersion = "1.48.0";
+        fcStore.config.activeSensors = 0b101; // acc + mag
+        fcStore.config.configurationProblems = 1; // PROBLEM_ACC_NEEDS_CALIBRATION
+    });
+
+    const box = (wrapper: Wrapper, title: string) =>
+        wrapper.findAllComponents(UiBox).find((b) => b.props("title") === title)!;
+    const calibrate = (wrapper: Wrapper) =>
+        wrapper.findAllComponents(UButton).find((b) => b.props("label") === "sensorConfigCalibrate")!;
+
+    it("locks and collapses the calibrations until the earlier steps are done", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+
+        expect(calibrate(wrapper).props("disabled")).toBe(true);
+        expect(wrapper.text()).toContain("sensorSetupAcceptBoardAlignmentFirst");
+        expect(box(wrapper, "sensorConfigAccelerometer").props("open")).toBe(false);
+        expect(box(wrapper, "sensorConfigMagnetometer").props("open")).toBe(false);
+
+        clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
+        await flushPromises();
+
+        // The accelerometer may calibrate now; the magnetometer waits for it.
+        expect(calibrate(wrapper).props("disabled")).toBe(false);
+        expect(box(wrapper, "sensorConfigAccelerometer").props("open")).toBe(true);
+        expect(box(wrapper, "sensorConfigMagnetometer").props("open")).toBe(false);
+        expect(wrapper.text()).toContain("sensorSetupCalibrateAccFirst");
+
+        useFlightControllerStore().config.configurationProblems = 0;
+        await flushPromises();
+        expect(box(wrapper, "sensorConfigMagnetometer").props("open")).toBe(true);
+        expect(wrapper.text()).not.toContain("sensorSetupCalibrateAccFirst");
+    });
+
+    it("opens the sections when the earlier steps were done before", async () => {
+        acceptDefaultBoardAlignment();
+        useFlightControllerStore().config.configurationProblems = 0;
+        const wrapper = mountTab();
+        await flushPromises();
+
+        expect(box(wrapper, "sensorConfigAccelerometer").props("open")).toBe(true);
+        expect(box(wrapper, "sensorConfigMagnetometer").props("open")).toBe(true);
+    });
+
+    it("remembers the accepted board alignment across app sessions", async () => {
+        acceptDefaultBoardAlignment();
+        setActivePinia(createPinia()); // a new session reads it back from storage
+        const key = fcCalibrationKey(useFlightControllerStore().config.uid);
+        expect(useSensorCalibrationStore().confirmedBoardAlignment(key)).toEqual({ roll: 0, pitch: 0, yaw: 0 });
+    });
+});
+
 describe("SensorsTab MSP wiring", () => {
     beforeEach(() => {
         vi.resetAllMocks();
@@ -139,6 +217,7 @@ describe("SensorsTab MSP wiring", () => {
         const fcStore = useFlightControllerStore();
         fcStore.config.apiVersion = "1.48.0";
         fcStore.config.activeSensors = 0b11; // acc + baro
+        acceptDefaultBoardAlignment();
     });
 
     it("holds the rest of the load back until the config has loaded", async () => {
@@ -290,7 +369,60 @@ describe("SensorsTab board alignment wizard", () => {
         expect(dialogOpen.mock.calls[0][1]).toEqual({
             currentAlignment: { roll: 0, pitch: 0, yaw: 90 },
             pendingAlignment: { roll: 45, pitch: 180, yaw: 270 },
+            accCalibration: null,
         });
+    });
+
+    it("passes the FC's accelerometer calibration so the wizard can undo it", async () => {
+        vi.mocked(isMspCliSupported).mockReturnValue(true);
+        vi.mocked(cliSend).mockResolvedValue(["acc_calibration = 12,-34,-4096,1"]);
+        const wrapper = mountTab();
+        await flushPromises();
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+
+        expect(cliSend).toHaveBeenCalledWith("get acc_calibration");
+        expect(dialogOpen.mock.calls[0][1]).toMatchObject({ accCalibration: [12, -34, -4096] });
+    });
+
+    it("accepts the saved board alignment, which lets the later steps turn done", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        const steps = () => wrapper.findComponent(SensorSetupSteps).props("steps") as { id: string; status: string }[];
+        expect(steps()[0]).toEqual({ id: "board", status: "set" });
+
+        clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
+        await flushPromises();
+
+        expect(steps()[0]).toEqual({ id: "board", status: "done" });
+        const accept = wrapper
+            .findAllComponents(UButton)
+            .find((b) => b.props("label") === "sensorSetupAcceptBoardAlignment");
+        expect(accept).toBeUndefined();
+    });
+
+    it("offers no accept for an unsaved board alignment", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        wrapper.findAllComponents(AlignmentAngles)[0].vm.$emit("update:roll", 45);
+        await flushPromises();
+
+        const accept = wrapper
+            .findAllComponents(UButton)
+            .find((b) => b.props("label") === "sensorSetupAcceptBoardAlignment");
+        expect(accept).toBeUndefined();
+    });
+
+    it("launches the wizard on an uncalibrated accelerometer", async () => {
+        useFlightControllerStore().config.configurationProblems = 1; // PROBLEM_ACC_NEEDS_CALIBRATION
+        const wrapper = mountTab();
+        await flushPromises();
+
+        const launch = wrapper
+            .findAllComponents(UButton)
+            .find((b) => b.props("label") === "boardAlignmentWizard-Launch");
+        expect(launch?.props("disabled")).toBe(false);
     });
 
     it("does not launch the wizard when the alignment cannot be read from the FC", async () => {
@@ -451,6 +583,7 @@ describe("SensorsTab legacy magnetometer calibration", () => {
         const fcStore = useFlightControllerStore();
         fcStore.config.apiVersion = "1.46.0"; // no guided calibration: plain Calibrate button
         fcStore.config.activeSensors = 0b100; // mag only
+        acceptDefaultBoardAlignment();
     });
 
     afterEach(() => {

@@ -233,6 +233,38 @@ export function snapTo45(deg: number, step = 45): number {
     return snapped === 0 ? 0 : snapped;
 }
 
+/** MSP_RAW_IMU accel counts per unit, as MSPHelper decodes them. */
+export const MSP_RAW_IMU_ACC_SCALE = 2048;
+
+/**
+ * Parse `acc_calibration` from `get acc_calibration` ("x,y,z,completed") into its x, y, z
+ * offsets in raw accel counts. null if the value is missing or malformed.
+ */
+export function parseAccCalibration(value: string | null): Vec3 | null {
+    const parts = value?.split(",").map((part) => Number(part.trim()));
+    if (!parts || parts.length < 3 || parts.slice(0, 3).some((n) => !Number.isInteger(n))) {
+        return null;
+    }
+    return [parts[0], parts[1], parts[2]];
+}
+
+/**
+ * Undo the accelerometer calibration on an MSP_RAW_IMU accel sample.
+ *
+ * The firmware subtracts acc_calibration after the board alignment, and the calibration itself
+ * stored "level reading minus 1 g on Z" in the frame of the alignment active at the time. Under a
+ * wrong alignment that offset absorbs the mount: a board upside down at 0/0/0 stores about
+ * (0, 0, -2 g), and the level pose then reads +1 g as if upright. Adding it back gives the gravity
+ * direction the wizard needs, rotated by the current alignment only.
+ */
+export function withoutAccCalibration(sample: readonly number[], accCalibration: readonly number[]): Vec3 {
+    return [
+        sample[0] + accCalibration[0] / MSP_RAW_IMU_ACC_SCALE,
+        sample[1] + accCalibration[1] / MSP_RAW_IMU_ACC_SCALE,
+        sample[2] + accCalibration[2] / MSP_RAW_IMU_ACC_SCALE,
+    ];
+}
+
 /**
  * Average a list of 3-vectors. Returns a 3-vector or null if `samples` is empty.
  */

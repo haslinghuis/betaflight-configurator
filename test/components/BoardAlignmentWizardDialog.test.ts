@@ -22,9 +22,9 @@ const ButtonStub = {
     template: `<button :disabled="disabled" @click="$emit('click', $event)">{{ label }}</button>`,
 };
 
-function mountDialog() {
+function mountDialog(accCalibration: number[] | null = null) {
     return mount(BoardAlignmentWizardDialog, {
-        props: { currentAlignment: { roll: 0, pitch: 0, yaw: 0 } },
+        props: { currentAlignment: { roll: 0, pitch: 0, yaw: 0 }, accCalibration },
         global: { stubs: { UButton: ButtonStub }, mocks: { $t: (key: string) => key } },
     });
 }
@@ -94,6 +94,36 @@ describe("BoardAlignmentWizardDialog IMU polling", () => {
         wrapper.unmount();
     });
 
+    it("adds the FC's accelerometer calibration back to each reading", async () => {
+        // The store reads zero; the FC subtracted an offset of 1 g on Z, so gravity is there.
+        const wrapper = mountDialog([0, 0, -2048]);
+        await button(wrapper, "boardAlignmentWizard-Start").trigger("click");
+        for (let i = 0; i < 6; i++) {
+            lastReply()();
+            vi.advanceTimersByTime(50);
+        }
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.find(".wizard-detail").text()).not.toContain("No accel signal");
+        wrapper.unmount();
+    });
+
+    it("starts on an uncalibrated accelerometer", () => {
+        useFlightControllerStore().config.configurationProblems = 1; // PROBLEM_ACC_NEEDS_CALIBRATION
+        const wrapper = mountDialog();
+        expect(button(wrapper, "boardAlignmentWizard-Start").attributes("disabled")).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it("warns only when a calibration exists that it could not read", () => {
+        const unread = mountDialog(null);
+        expect(unread.text()).toContain("boardAlignmentWizard-AccCalibrationUnknown");
+        unread.unmount();
+        const read = mountDialog([0, 0, 0]);
+        expect(read.text()).not.toContain("boardAlignmentWizard-AccCalibrationUnknown");
+        read.unmount();
+    });
+
     it.each([
         [
             "the wizard is cancelled",
@@ -144,18 +174,23 @@ describe("BoardAlignmentWizardDialog result", () => {
         await wrapper.vm.$nextTick();
         await wrapper.vm.$nextTick();
         const phase = vm.phase;
+        confirmed = wrapper.emitted("confirm") ?? [];
         wrapper.unmount();
         return phase;
     }
+    let confirmed: unknown[][] = [];
 
     it("reports no change when the detection matches the FC and the form", async () => {
         expect(await resultFor(null)).toBe("result_nochange");
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 0 })).toBe("result_nochange");
         // another spelling of the same rotation
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 360 })).toBe("result_nochange");
+        // the measurement accepts the alignment the FC applies
+        expect(confirmed).toEqual([[{ roll: 0, pitch: 0, yaw: 0 }]]);
     });
 
     it("offers Apply when the form holds an unsaved value the detection contradicts", async () => {
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 90 })).toBe("test");
+        expect(confirmed).toEqual([]);
     });
 });

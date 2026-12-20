@@ -15,8 +15,8 @@
                         <div v-if="!hasAccSensor" class="wizard-warning">
                             {{ i18nMessage("boardAlignmentWizard-NoAccelerometer") }}
                         </div>
-                        <div v-else-if="accNeedsCalibration" class="wizard-warning">
-                            {{ i18nMessage("boardAlignmentWizard-AccNeedsCalibration") }}
+                        <div v-else-if="accCalibrationUnknown" class="wizard-warning">
+                            {{ i18nMessage("boardAlignmentWizard-AccCalibrationUnknown") }}
                         </div>
                     </div>
 
@@ -190,6 +190,7 @@ import {
     detectBoardAlignment,
     meanVec3,
     sameBoardRotation,
+    withoutAccCalibration,
     tiltAngleDeg,
     matrixToEuler,
 } from "@/js/utils/boardAlignment";
@@ -213,9 +214,15 @@ const props = defineProps<{
     currentAlignment: Alignment;
     /** The value the tab would save (the form, which may hold unsaved edits); unset = currentAlignment. */
     pendingAlignment?: Alignment | null;
+    /**
+     * The FC's acc_calibration x, y, z (raw counts), added back to each sample so a calibration made
+     * under another board alignment cannot skew the result. null when it could not be read.
+     */
+    accCalibration?: readonly number[] | null;
 }>();
 
-const emit = defineEmits<{ apply: [alignment: Alignment]; close: [] }>();
+// confirm: the measurement matches the alignment the FC applies, so it needs no change.
+const emit = defineEmits<{ apply: [alignment: Alignment]; confirm: [alignment: Alignment]; close: [] }>();
 
 const fcStore = useFlightControllerStore();
 const dialogRef = ref<HTMLDialogElement | null>(null);
@@ -310,15 +317,16 @@ const hasAccSensor = computed(() => {
     return have_sensor(sensors, "acc");
 });
 
-const accNeedsCalibration = computed(() => {
+// The wizard reads gravity, which an uncalibrated accelerometer reports well within the 45° snap,
+// so it does not need a calibration. It needs the absence of one it cannot undo: a calibration made
+// under another board alignment shifts the level reading to "upright" whatever the mount.
+const accHasBeenCalibrated = computed(() => {
     const flags = fcStore.config?.configurationProblems;
-    if (flags === undefined) {
-        return false;
-    }
-    return bit_check(flags, ACC_NEEDS_CALIBRATION_BIT);
+    return flags !== undefined && !bit_check(flags, ACC_NEEDS_CALIBRATION_BIT);
 });
+const accCalibrationUnknown = computed(() => !props.accCalibration && accHasBeenCalibrated.value);
 
-const canStartWizard = computed(() => hasAccSensor.value && !accNeedsCalibration.value);
+const canStartWizard = computed(() => hasAccSensor.value);
 
 const isCollectingPhase = computed(() => COLLECTING_PHASES.has(phase.value));
 const isConfirmedPhase = computed(() => CONFIRMED_PHASES.has(phase.value));
@@ -549,11 +557,12 @@ let tiltHistory: number[] = [];
 let phaseEnteredAt = 0;
 
 function onImuSample() {
-    const accel = [
+    const reported = [
         fcStore.sensorData.accelerometer[0],
         fcStore.sensorData.accelerometer[1],
         fcStore.sensorData.accelerometer[2],
     ];
+    const accel = props.accCalibration ? withoutAccCalibration(reported, props.accCalibration) : reported;
     const gyro = [fcStore.sensorData.gyroscope[0], fcStore.sensorData.gyroscope[1], fcStore.sensorData.gyroscope[2]];
 
     accelBuf.push(accel);
@@ -791,6 +800,7 @@ function runComputation() {
         const pending = props.pendingAlignment ?? props.currentAlignment;
         if (sameBoardRotation(result, props.currentAlignment) && sameBoardRotation(result, pending)) {
             phase.value = "result_nochange";
+            emit("confirm", { roll: result.roll, pitch: result.pitch, yaw: result.yaw });
         } else {
             enterTestPhase();
         }

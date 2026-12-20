@@ -24,11 +24,15 @@ import {
     boardMatrixOf,
     detectBoardAlignment,
     matrixToEuler,
+    MSP_RAW_IMU_ACC_SCALE,
+    parseAccCalibration,
     sameBoardRotation,
+    withoutAccCalibration,
     snapBoardAlignment,
     snapTo45,
 } from "../../src/js/utils/boardAlignment";
 import { eulerToMatrix, mat3mul, mat3mulVec, mat3transpose, type Mat3 } from "../../src/js/utils/magAlignment";
+import type { EulerAngles } from "../../src/js/utils/boardAlignment";
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -426,5 +430,62 @@ describe("detectBoardAlignment - input validation", () => {
             currentAlignment: { roll: 0, pitch: 0, yaw: 0 },
         });
         expect(result.error).toBe("no_roll_tilt");
+    });
+});
+
+describe("accelerometer calibration made under another board alignment", () => {
+    // The firmware's accel calibration, run with the craft level: the mean reading after the board
+    // alignment, minus 1 g on Z, in raw counts. MSP_RAW_IMU then reports reading - offset.
+    // makeSamples() reports 1 g as 1, i.e. acc_1G = MSP_RAW_IMU_ACC_SCALE counts.
+    function calibrateLevel(flatAccel: number[]): number[] {
+        return [flatAccel[0], flatAccel[1], flatAccel[2] - 1].map((v) => Math.round(v * MSP_RAW_IMU_ACC_SCALE));
+    }
+    const reported = (sample: number[], offset: number[]) =>
+        sample.map((v, i) => v - offset[i] / MSP_RAW_IMU_ACC_SCALE);
+
+    for (const mount of [
+        { roll: 180, pitch: 0, yaw: 0 },
+        { roll: 90, pitch: 0, yaw: 0 },
+        { roll: 0, pitch: 45, yaw: 90 },
+    ]) {
+        it(`detects roll ${mount.roll}, pitch ${mount.pitch}, yaw ${mount.yaw} once the offset is added back`, () => {
+            const currentAlignment = { roll: 0, pitch: 0, yaw: 0 };
+            const truth = makeSamples(mount.roll, mount.pitch, mount.yaw, currentAlignment);
+            const offset = calibrateLevel(truth.flatAccel);
+            const fromFc = {
+                ...truth,
+                flatAccel: reported(truth.flatAccel, offset),
+                pitchAccel: reported(truth.pitchAccel, offset),
+                rollAccel: reported(truth.rollAccel, offset),
+            };
+
+            // As reported, the level pose reads upright whatever the mount.
+            expect(fromFc.flatAccel[2]).toBeCloseTo(1, 3);
+            const skewed = detectBoardAlignment({ ...fromFc, currentAlignment });
+            expect(skewed.error === undefined && sameBoardRotation(skewed as EulerAngles, mount)).toBe(false);
+
+            const restored = {
+                ...fromFc,
+                flatAccel: withoutAccCalibration(fromFc.flatAccel, offset),
+                pitchAccel: withoutAccCalibration(fromFc.pitchAccel, offset),
+                rollAccel: withoutAccCalibration(fromFc.rollAccel, offset),
+            };
+            const result = detectBoardAlignment({ ...restored, currentAlignment });
+            expect(result.error).toBeUndefined();
+            expect(sameBoardRotation(result as EulerAngles, mount)).toBe(true);
+        });
+    }
+});
+
+describe("parseAccCalibration", () => {
+    it("reads x, y, z from the CLI value", () => {
+        expect(parseAccCalibration("12,-34,-4096,1")).toEqual([12, -34, -4096]);
+        expect(parseAccCalibration(" 0, 0, 0, 0 ")).toEqual([0, 0, 0]);
+    });
+
+    it("rejects a missing or malformed value", () => {
+        expect(parseAccCalibration(null)).toBeNull();
+        expect(parseAccCalibration("1,2")).toBeNull();
+        expect(parseAccCalibration("a,b,c,d")).toBeNull();
     });
 });

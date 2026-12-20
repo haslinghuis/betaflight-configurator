@@ -559,7 +559,7 @@
         "message": "Accept board alignment"
     },
     "sensorSetupAcceptBoardAlignmentHelp": {
-        "message": "Tilt and turn the craft. Accept when the 3D model follows it: the nose and the roll and pitch directions match. If not, run the wizard or correct the angles and save."
+        "message": "Tilt and turn the craft. Accept when the 3D model follows it: the nose and the roll and pitch directions match. Accepting saves the configuration to the flight controller, which reboots, before calibration unlocks. If the model does not follow, run the wizard or correct the angles and save."
     },
     "sensorSetupStatusPending": {
         "message": "Unsaved"

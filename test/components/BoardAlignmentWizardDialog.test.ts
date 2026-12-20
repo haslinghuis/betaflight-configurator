@@ -174,23 +174,38 @@ describe("BoardAlignmentWizardDialog result", () => {
         await wrapper.vm.$nextTick();
         await wrapper.vm.$nextTick();
         const phase = vm.phase;
-        confirmed = wrapper.emitted("confirm") ?? [];
         wrapper.unmount();
         return phase;
     }
-    let confirmed: unknown[][] = [];
 
     it("reports no change when the detection matches the FC and the form", async () => {
         expect(await resultFor(null)).toBe("result_nochange");
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 0 })).toBe("result_nochange");
         // another spelling of the same rotation
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 360 })).toBe("result_nochange");
-        // the measurement accepts the alignment the FC applies
-        expect(confirmed).toEqual([[{ roll: 0, pitch: 0, yaw: 0 }]]);
+    });
+
+    it("accepts a no-change result only when the user presses Accept", async () => {
+        const wrapper = mount(BoardAlignmentWizardDialog, {
+            props: { currentAlignment: { roll: 0, pitch: 0, yaw: 0 } },
+            global: { stubs: { UButton: ButtonStub }, mocks: { $t: (key: string) => key } },
+        });
+        const vm = wrapper.vm as unknown as ResultVm;
+        Object.assign(vm.captured, LEVEL_POSES);
+        vm.runComputation();
+        await wrapper.vm.$nextTick();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.emitted("confirm")).toBeUndefined();
+
+        await wrapper
+            .findAll("button")
+            .find((b) => b.text() === "sensorSetupAcceptBoardAlignment")!
+            .trigger("click");
+        expect(wrapper.emitted("confirm")).toEqual([[{ roll: 0, pitch: 0, yaw: 0 }]]);
+        wrapper.unmount();
     });
 
     it("offers Apply when the form holds an unsaved value the detection contradicts", async () => {
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 90 })).toBe("test");
-        expect(confirmed).toEqual([]);
     });
 });

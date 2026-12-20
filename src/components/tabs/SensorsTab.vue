@@ -179,6 +179,8 @@
                         <UButton
                             v-if="canAcceptBoardAlignment"
                             :label="$t('sensorSetupAcceptBoardAlignment')"
+                            :disabled="isSaving || isSavingCal || launchingWizard"
+                            :loading="isSaving"
                             icon="i-lucide-check"
                             variant="outline"
                             size="xs"
@@ -1201,6 +1203,16 @@ const dialog = useDialog();
 
 const launchingWizard = ref(false);
 
+/**
+ * Accept a board alignment: each setup step is committed to the FC before the next one unlocks,
+ * so the acceptance only counts once the save (EEPROM write and reboot) went through.
+ */
+async function commitBoardAlignment(alignment: { roll: number; pitch: number; yaw: number }) {
+    if (await saveConfig()) {
+        sensorCalibration.confirmBoardAlignment(fcKey.value, alignment);
+    }
+}
+
 /** The FC's acc_calibration x, y, z, or null when the CLI is unavailable or the read fails. */
 async function readAccCalibration(): Promise<number[] | null> {
     if (!isMspCliSupported()) {
@@ -1257,17 +1269,19 @@ async function openBoardAlignmentWizard() {
         },
         {
             apply: async ({ roll, pitch, yaw }: { roll: number; pitch: number; yaw: number }) => {
-                // The wizard measured this mount; it counts as accepted once the FC applies it.
-                sensorCalibration.confirmBoardAlignment(fcKey.value, { roll, pitch, yaw });
                 boardAlignment.roll = roll;
                 boardAlignment.pitch = pitch;
                 boardAlignment.yaw = yaw;
                 dialog.close();
                 await nextTick();
-                await saveConfig();
+                await commitBoardAlignment({ roll, pitch, yaw });
             },
-            confirm: (alignment: { roll: number; pitch: number; yaw: number }) =>
-                sensorCalibration.confirmBoardAlignment(fcKey.value, alignment),
+            // The measurement matches what the FC applies; accepting still commits it.
+            confirm: async (alignment: { roll: number; pitch: number; yaw: number }) => {
+                dialog.close();
+                await nextTick();
+                await commitBoardAlignment(alignment);
+            },
             close: () => dialog.close(),
         },
     );
@@ -2218,7 +2232,7 @@ function stepStatus(id: SensorSetupStepId) {
 const canAcceptBoardAlignment = computed(() => ["default", "set"].includes(stepStatus("board") ?? ""));
 
 function acceptBoardAlignment() {
-    sensorCalibration.confirmBoardAlignment(fcKey.value, savedBoardAlignment);
+    void commitBoardAlignment({ ...savedBoardAlignment });
 }
 
 // Calibrating waits for the step before: the accelerometer for an accepted board alignment, the

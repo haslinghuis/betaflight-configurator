@@ -398,11 +398,25 @@ describe("SensorsTab board alignment wizard", () => {
         clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
         await flushPromises();
 
+        // Accepting commits the step to the FC first.
+        expect(saveToEeprom).toHaveBeenCalledOnce();
         expect(steps()[0]).toEqual({ id: "board", status: "done" });
         const accept = wrapper
             .findAllComponents(UButton)
             .find((b) => b.props("label") === "sensorSetupAcceptBoardAlignment");
         expect(accept).toBeUndefined();
+    });
+
+    it("does not accept when the save fails", async () => {
+        saveToEeprom.mockRejectedValue(new Error("timeout"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const wrapper = mountTab();
+        await flushPromises();
+
+        clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
+        await flushPromises();
+
+        expect(wrapper.findComponent(SensorSetupSteps).props("steps")[0]).toEqual({ id: "board", status: "set" });
     });
 
     it("offers no accept for an unsaved board alignment", async () => {

@@ -1258,7 +1258,7 @@ async function openBoardAlignmentWizard() {
         {
             apply: async ({ roll, pitch, yaw }: { roll: number; pitch: number; yaw: number }) => {
                 // The wizard measured this mount; it counts as accepted once the FC applies it.
-                sensorCalibration.confirmBoardAlignment(fcKey.value, { roll, pitch, yaw }, fcAccCalibrated.value);
+                sensorCalibration.confirmBoardAlignment(fcKey.value, { roll, pitch, yaw });
                 boardAlignment.roll = roll;
                 boardAlignment.pitch = pitch;
                 boardAlignment.yaw = yaw;
@@ -1267,7 +1267,7 @@ async function openBoardAlignmentWizard() {
                 await saveConfig();
             },
             confirm: (alignment: { roll: number; pitch: number; yaw: number }) =>
-                sensorCalibration.confirmBoardAlignment(fcKey.value, alignment, fcAccCalibrated.value),
+                sensorCalibration.confirmBoardAlignment(fcKey.value, alignment),
             close: () => dialog.close(),
         },
     );
@@ -2193,18 +2193,6 @@ const accNeedsCalibration = computed(() => {
 const calibratingAccel = ref(false);
 const { addTimeout } = useTimeout();
 
-// The FC's accelerometer calibrated flag, or null without an accelerometer or before it is read.
-// Only a configuration reset clears it, so the store uses it to drop an acceptance after a reset.
-const fcAccCalibrated = computed<boolean | null>(() => {
-    if (!hasAccSensor.value || fcStore.config?.configurationProblems === undefined) {
-        return null;
-    }
-    return !accNeedsCalibration.value;
-});
-watch([fcKey, fcAccCalibrated], ([key, calibrated]) => sensorCalibration.observeAccCalibration(key, calibrated), {
-    immediate: true,
-});
-
 // --- Setup steps (board alignment -> accelerometer -> magnetometer) ---
 
 const setupSteps = computed(() =>
@@ -2230,7 +2218,7 @@ function stepStatus(id: SensorSetupStepId) {
 const canAcceptBoardAlignment = computed(() => ["default", "set"].includes(stepStatus("board") ?? ""));
 
 function acceptBoardAlignment() {
-    sensorCalibration.confirmBoardAlignment(fcKey.value, savedBoardAlignment, fcAccCalibrated.value);
+    sensorCalibration.confirmBoardAlignment(fcKey.value, savedBoardAlignment);
 }
 
 // Calibrating waits for the step before: the accelerometer for an accepted board alignment, the

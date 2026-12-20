@@ -134,11 +134,11 @@ function replyOf(request: ReturnType<typeof vi.fn>) {
 
 /** Calibrating waits for an accepted board alignment; the FC in these tests applies 0/0/0. */
 function acceptDefaultBoardAlignment() {
-    useSensorCalibrationStore().confirmBoardAlignment(
-        fcCalibrationKey(useFlightControllerStore().config.uid),
-        { roll: 0, pitch: 0, yaw: 0 },
-        null,
-    );
+    useSensorCalibrationStore().confirmBoardAlignment(fcCalibrationKey(useFlightControllerStore().config.uid), {
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+    });
 }
 
 describe("SensorsTab setup order", () => {
@@ -194,44 +194,14 @@ describe("SensorsTab setup order", () => {
         expect(box(wrapper, "sensorConfigMagnetometer").props("open")).toBe(true);
     });
 
-    it("starts over after a configuration reset, shown by the accelerometer losing its calibration", async () => {
-        const fcStore = useFlightControllerStore();
-        fcStore.config.configurationProblems = 0; // calibrated
-        const first = mountTab();
-        await flushPromises();
-        clickButton(first, "sensorSetupAcceptBoardAlignment");
-        await flushPromises();
-        first.unmount();
-
-        // Reset: alignment back to 0/0/0 (unchanged here) and the calibration gone.
-        setActivePinia(createPinia());
-        const afterReset = useFlightControllerStore();
-        afterReset.config.apiVersion = "1.48.0";
-        afterReset.config.activeSensors = 0b101;
-        afterReset.config.configurationProblems = 1;
-        const wrapper = mountTab();
-        await flushPromises();
-
-        expect(wrapper.findComponent(SensorSetupSteps).props("steps")[0]).toEqual({ id: "board", status: "default" });
-        expect(wrapper.text()).toContain("sensorSetupAcceptBoardAlignmentFirst");
-    });
-
-    it("keeps an acceptance made before the first accelerometer calibration", async () => {
-        const wrapper = mountTab(); // fresh board: uncalibrated
-        await flushPromises();
-        clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
-        await flushPromises();
-
-        useFlightControllerStore().config.configurationProblems = 0; // calibrated afterwards
-        await flushPromises();
-        expect(wrapper.findComponent(SensorSetupSteps).props("steps")[0]).toEqual({ id: "board", status: "done" });
-    });
-
-    it("remembers the accepted board alignment across app sessions", async () => {
+    it("keeps the accepted board alignment for the app session only", async () => {
         acceptDefaultBoardAlignment();
-        setActivePinia(createPinia()); // a new session reads it back from storage
         const key = fcCalibrationKey(useFlightControllerStore().config.uid);
         expect(useSensorCalibrationStore().confirmedBoardAlignment(key)).toEqual({ roll: 0, pitch: 0, yaw: 0 });
+
+        setActivePinia(createPinia()); // a new app session
+        expect(useSensorCalibrationStore().confirmedBoardAlignment(key)).toBeNull();
+        expect(localStorage.length).toBe(0);
     });
 });
 

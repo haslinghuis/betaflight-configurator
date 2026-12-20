@@ -764,7 +764,13 @@ export function useFirmwareFlashing(params: FirmwareFlashingParams) {
         const onDeviceRemoved = async (devicePath: unknown) => {
             console.log(`${logHead} Device removed:`, devicePath);
 
-            if (connectionStore.connectLock || connectionStore.bootloaderRebootMode) {
+            // The backup taken before a flash ends with "exit", which reboots the board; the firmware about to be
+            // flashed must stay loaded
+            if (
+                connectionStore.connectLock ||
+                connectionStore.bootloaderRebootMode ||
+                connectionStore.flashingInProgress
+            ) {
                 return;
             }
 

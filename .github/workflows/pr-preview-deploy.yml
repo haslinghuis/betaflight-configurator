@@ -1,0 +1,105 @@
+name: 'PR Preview Deploy'
+
+# Deploys the artifacts built by pr-preview-build.yml and links them on the PR.
+# workflow_run always runs the default branch's copy of this file and never
+# checks out or executes PR code: the build output is only uploaded to
+# Cloudflare as static files. Everything that identifies the PR comes from the
+# workflow_run event payload, not from the untrusted run's artifacts.
+#
+# Maintainer gate: pr-preview-build.yml is a pull_request workflow, so fork PRs
+# that need approval hold it with the rest of their CI ("Approve workflows to
+# run"). This only runs after that build has succeeded.
+on:
+  workflow_run:
+    workflows: ['PR Preview Build']
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  find_pr:
+    name: Find Pull Request
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.pr.outputs.number }}
+      apk_url: ${{ steps.apk.outputs.url }}
+    steps:
+      # Fork PRs leave workflow_run.pull_requests empty, so look the PR up by
+      # its head owner:branch and keep it only if its head is the built commit.
+      # A newer push gets its own build and deploy, so a mismatch is skipped.
+      - name: Resolve PR number
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          NUMBER=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+            --jq '[.[] | select(.head.sha == env.HEAD_SHA) | .number] | first // empty')
+          echo "PR for $HEAD_OWNER:$HEAD_BRANCH@$HEAD_SHA: ${NUMBER:-none}"
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve APK artifact URL
+        id: apk
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
+            --jq '[.artifacts[] | select(.name == "betaflight-app-apk") | .id] | first // empty')
+          # Without the artifact, link the build run so testers can still find it.
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          if [ -n "$ID" ]; then
+            URL="$URL/artifacts/$ID"
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy
+    needs: find_pr
+    if: needs.find_pr.outputs.pr_number != ''
+    permissions:
+      actions: read
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/deploy_cloudflare.yml
+    with:
+      branch_name: PR${{ needs.find_pr.outputs.pr_number }}
+      commit_ref: ${{ github.event.workflow_run.head_sha }}
+      run_id: ${{ format('{0}', github.event.workflow_run.id) }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  pr_comment:
+    name: Add PR Comment
+    needs: [find_pr, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      # mode: recreate deletes the previous comment with this tag, so older
+      # links don't pile up on the PR.
+      - name: Add deployment comment
+        uses: thollander/actions-comment-pull-request@24bffb9b452ba05a4f3f77933840a6a841d1b32b # v3.0.1
+        with:
+          pr-number: ${{ needs.find_pr.outputs.pr_number }}
+          message: |
+            🎉 Do you want to test this code? 🎉
+
+            - 🌐 **[Progressive Web Application (PWA)](${{ needs.deploy.outputs.deployment_alias_url }})**
+            - 🤖 **[Android APK](${{ needs.find_pr.outputs.apk_url }})**
+
+            ⚠️ **CAUTION**: The build may be unstable and result in corrupted configurations or data loss. Use only for testing! ⚠️
+          comment-tag: 'deployment-comment'
+          mode: recreate

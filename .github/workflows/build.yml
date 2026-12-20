@@ -53,7 +53,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    # Runs untrusted PR code on pull_request_target; keep the token read-only.
+    # Runs untrusted PR code (pr-preview-build.yml); keep the token read-only.
     permissions:
       contents: read
 
@@ -68,7 +68,6 @@ jobs:
         with:
           ref: ${{ inputs.commit_ref }}
           persist-credentials: false  # Don't persist GitHub token
-          allow-unsafe-pr-checkout: true  # checkout@v5 fork-checkout gate; job is contents:read, no secrets
 
       - name: Cache node_modules
         uses: actions/cache@v5
@@ -147,12 +146,13 @@ jobs:
         id: apk_name_set
         env:
           IS_DEBUG: ${{ inputs.debug_build }}
+          COMMIT_REF: ${{ inputs.commit_ref }}
         run: |
           VERSION=$(jq -r '.version' package.json)
           mkdir -p artifacts
           if [[ "$IS_DEBUG" == "true" ]]; then
             echo "--- DEBUG MODE ---"
-            SHA=$(echo ${{ github.event.pull_request.head.sha }} | head -c 8)
+            SHA=$(echo "$COMMIT_REF" | head -c 8)
             apk_name=betaflight-app-$VERSION-$SHA.apk
             apk_path=android/app/build/outputs/apk/debug/app-debug.apk
           else

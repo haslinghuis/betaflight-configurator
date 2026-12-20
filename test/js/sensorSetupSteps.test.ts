@@ -119,7 +119,10 @@ describe("sensorSetupSteps", () => {
 });
 
 describe("useSensorCalibrationStore", () => {
-    beforeEach(() => setActivePinia(createPinia()));
+    beforeEach(() => {
+        localStorage.clear();
+        setActivePinia(createPinia());
+    });
 
     it("seeds once per FC and records later calibrations", () => {
         const store = useSensorCalibrationStore();
@@ -143,9 +146,63 @@ describe("useSensorCalibrationStore", () => {
         const store = useSensorCalibrationStore();
         const key = fcCalibrationKey([1, 2, 3]);
         expect(store.confirmedBoardAlignment(key)).toBeNull();
-        store.confirmBoardAlignment(key, YAW90);
+        store.confirmBoardAlignment(key, YAW90, null);
         expect(store.confirmedBoardAlignment(key)).toEqual(YAW90);
         expect(store.confirmedBoardAlignment(fcCalibrationKey([4, 5, 6]))).toBeNull();
+    });
+
+    describe("configuration reset", () => {
+        const key = fcCalibrationKey([1, 2, 3]);
+
+        it("drops an acceptance once a calibrated accelerometer reads uncalibrated", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, true);
+            store.observeAccCalibration(key, true);
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+
+            store.observeAccCalibration(key, false);
+            expect(store.confirmedBoardAlignment(key)).toBeNull();
+            setActivePinia(createPinia());
+            expect(useSensorCalibrationStore().confirmedBoardAlignment(key)).toBeNull();
+        });
+
+        it("keeps an acceptance made on an uncalibrated accelerometer, then watches for a reset", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, false);
+            store.observeAccCalibration(key, false);
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+
+            store.observeAccCalibration(key, true); // first calibration
+            setActivePinia(createPinia()); // across sessions
+            const next = useSensorCalibrationStore();
+            next.observeAccCalibration(key, false); // reset
+            expect(next.confirmedBoardAlignment(key)).toBeNull();
+        });
+
+        it("keeps the acceptance through a backup restore, which carries the calibration", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, YAW90, true);
+            store.observeAccCalibration(key, true);
+            expect(store.confirmedBoardAlignment(key)).toEqual(YAW90);
+        });
+
+        it("ignores an unknown calibration state", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, true);
+            store.observeAccCalibration(key, null);
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+        });
+
+        it("reads an acceptance stored as bare angles", () => {
+            localStorage.setItem(
+                "sensor_board_alignment_accepted",
+                JSON.stringify({ sensor_board_alignment_accepted: { [key]: YAW90 } }),
+            );
+            const store = useSensorCalibrationStore();
+            expect(store.confirmedBoardAlignment(key)).toEqual(YAW90);
+            store.observeAccCalibration(key, false); // unknown at acceptance: not taken as a reset
+            expect(store.confirmedBoardAlignment(key)).toEqual(YAW90);
+        });
     });
 
     it("formats the UID as 24 hex digits", () => {

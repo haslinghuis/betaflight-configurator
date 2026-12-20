@@ -580,9 +580,14 @@ describe("SensorsTab board alignment wizard", () => {
             cal: { samples: unknown[] };
             acceptFullCal: (geoRef: unknown) => Promise<void>;
         };
-        // a save that failed after writing the store leaves the attempted values there
-        // The FC applies yaw 90 (loaded above).
-        Object.assign(useFlightControllerStore().boardAlignment, { roll: 0, pitch: 0, yaw: 180 });
+        // The FC applies yaw 90 (loaded above). A save that sent yaw 180 and then failed makes
+        // the FC report yaw 180, which the wizard's re-read puts in the store.
+        data.loadBoardAlignment.mockImplementation(async () => {
+            Object.assign(useFlightControllerStore().boardAlignment, { roll: 0, pitch: 0, yaw: 180 });
+        });
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+        expect(data.loadBoardAlignment).toHaveBeenCalledOnce();
         vm.cal.samples = Array.from({ length: 40 }, () => ({ x: 0, y: 0, z: 0 }));
         vi.mocked(characterizeTumble).mockReturnValue({ ok: true } as ReturnType<typeof characterizeTumble>);
 

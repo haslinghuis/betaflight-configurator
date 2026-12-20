@@ -1172,8 +1172,9 @@ const boardAlignment = reactive({
     yaw: 0,
 });
 
-// What the FC applies: set on load and by the wizard's re-read. Not fcStore.boardAlignment,
-// which saveConfig() overwrites with the form before persisting and keeps on failure.
+// What the FC applies: set on load, as only a save and reboot change it. Not fcStore.boardAlignment,
+// which saveConfig() overwrites with the form before persisting and keeps on failure. The FC
+// reports a sent but unapplied alignment, so a later re-read must not update this.
 const savedBoardAlignment = reactive({
     roll: 0,
     pitch: 0,
@@ -1238,7 +1239,6 @@ async function openBoardAlignmentWizard() {
     let accCalibration: number[] | null;
     try {
         await loadBoardAlignment();
-        setSavedBoardAlignment(fcStore.boardAlignment);
         // The FC subtracts this from the readings, in the frame of whichever alignment it was
         // made under; the wizard adds it back. Read after the alignment: both describe one state.
         accCalibration = await readAccCalibration();

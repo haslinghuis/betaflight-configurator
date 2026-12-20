@@ -1922,11 +1922,8 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
                       yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
                   }
                 : null;
-        const boardAtCapture = {
-            roll: fcStore.boardAlignment.roll,
-            pitch: fcStore.boardAlignment.pitch,
-            yaw: fcStore.boardAlignment.yaw,
-        };
+        // The alignment the FC applies: a failed save leaves its attempt in fcStore.boardAlignment.
+        const boardAtCapture = { ...savedBoardAlignment };
         const R_cur = currentMatrixOf(align_mag, customAngles);
         if (!R_cur) {
             // Unreachable: customAngles is set whenever align_mag is CUSTOM, the one case that yields null.

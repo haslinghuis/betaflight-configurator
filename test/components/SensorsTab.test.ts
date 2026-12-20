@@ -15,6 +15,7 @@ import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
 import { gui_log } from "../../src/js/gui_log";
 import { isMspCliSupported, send as cliSend } from "../../src/composables/useMspCliSession";
+import { characterizeTumble } from "../../src/js/utils/magCharacterizationCompute";
 
 const data = vi.hoisted(() => ({
     loadSensorsConfig: vi.fn(),
@@ -98,6 +99,10 @@ vi.mock("../../src/js/localization", () => ({
 }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 const dialogOpen = vi.hoisted(() => vi.fn());
+vi.mock("../../src/js/utils/magCharacterizationCompute", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../src/js/utils/magCharacterizationCompute")>();
+    return { ...original, characterizeTumble: vi.fn(original.characterizeTumble) };
+});
 vi.mock("../../src/composables/useMspCliSession", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../src/composables/useMspCliSession")>();
     return { ...original, isMspCliSupported: vi.fn(original.isMspCliSupported), send: vi.fn(original.send) };
@@ -565,6 +570,25 @@ describe("SensorsTab board alignment wizard", () => {
 
         expect(vm.cal.writeCalValues).not.toHaveBeenCalled();
         expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullApplied");
+    });
+
+    it("solves the full calibration for the board alignment the FC applies, not a failed save's attempt", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        const vm = wrapper.vm as unknown as {
+            fullCalResult: { capturedUnder: { boardAlignment: unknown } } | null;
+            cal: { samples: unknown[] };
+            acceptFullCal: (geoRef: unknown) => Promise<void>;
+        };
+        // a save that failed after writing the store leaves the attempted values there
+        // The FC applies yaw 90 (loaded above).
+        Object.assign(useFlightControllerStore().boardAlignment, { roll: 0, pitch: 0, yaw: 180 });
+        vm.cal.samples = Array.from({ length: 40 }, () => ({ x: 0, y: 0, z: 0 }));
+        vi.mocked(characterizeTumble).mockReturnValue({ ok: true } as ReturnType<typeof characterizeTumble>);
+
+        await vm.acceptFullCal({ inclination: 60, declination: 0 });
+
+        expect(vm.fullCalResult?.capturedUnder.boardAlignment).toEqual({ roll: 0, pitch: 0, yaw: 90 });
     });
 
     it("reports a failure instead of success when the full Apply's save is refused", async () => {

@@ -134,11 +134,11 @@ function replyOf(request: ReturnType<typeof vi.fn>) {
 
 /** Calibrating waits for an accepted board alignment; the FC in these tests applies 0/0/0. */
 function acceptDefaultBoardAlignment() {
-    useSensorCalibrationStore().confirmBoardAlignment(fcCalibrationKey(useFlightControllerStore().config.uid), {
-        roll: 0,
-        pitch: 0,
-        yaw: 0,
-    });
+    useSensorCalibrationStore().confirmBoardAlignment(
+        fcCalibrationKey(useFlightControllerStore().config.uid),
+        { roll: 0, pitch: 0, yaw: 0 },
+        null,
+    );
 }
 
 describe("SensorsTab setup order", () => {
@@ -192,6 +192,35 @@ describe("SensorsTab setup order", () => {
 
         expect(box(wrapper, "sensorConfigAccelerometer").props("open")).toBe(true);
         expect(box(wrapper, "sensorConfigMagnetometer").props("open")).toBe(true);
+    });
+
+    it("starts over when a reset clears the accelerometer calibration", async () => {
+        const fcStore = useFlightControllerStore();
+        fcStore.config.configurationProblems = 0; // calibrated
+        const wrapper = mountTab();
+        await flushPromises();
+        clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
+        await flushPromises();
+        const board = () => wrapper.findComponent(SensorSetupSteps).props("steps")[0];
+        expect(board()).toEqual({ id: "board", status: "done" });
+
+        fcStore.config.configurationProblems = 1; // after a reset
+        await flushPromises();
+
+        expect(board()).toEqual({ id: "board", status: "default" });
+        expect(wrapper.text()).toContain("sensorSetupAcceptBoardAlignmentFirst");
+    });
+
+    it("keeps an acceptance made before the first accelerometer calibration", async () => {
+        const wrapper = mountTab(); // fresh board: uncalibrated
+        await flushPromises();
+        clickButton(wrapper, "sensorSetupAcceptBoardAlignment");
+        await flushPromises();
+
+        const board = () => wrapper.findComponent(SensorSetupSteps).props("steps")[0];
+        expect(board()).toEqual({ id: "board", status: "done" });
+        const calibrate = wrapper.findAllComponents(UButton).find((b) => b.props("label") === "sensorConfigCalibrate")!;
+        expect(calibrate.props("disabled")).toBe(false);
     });
 
     it("keeps the accepted board alignment for the app session only", async () => {

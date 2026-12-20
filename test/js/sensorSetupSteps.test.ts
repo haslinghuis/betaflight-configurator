@@ -143,9 +143,48 @@ describe("useSensorCalibrationStore", () => {
         const store = useSensorCalibrationStore();
         const key = fcCalibrationKey([1, 2, 3]);
         expect(store.confirmedBoardAlignment(key)).toBeNull();
-        store.confirmBoardAlignment(key, YAW90);
+        store.confirmBoardAlignment(key, YAW90, null);
         expect(store.confirmedBoardAlignment(key)).toEqual(YAW90);
         expect(store.confirmedBoardAlignment(fcCalibrationKey([4, 5, 6]))).toBeNull();
+    });
+
+    describe("configuration reset", () => {
+        const key = fcCalibrationKey([1, 2, 3]);
+
+        it("drops the acceptance once a calibrated accelerometer reads uncalibrated", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, true);
+            store.observeAccCalibration(key, true); // recalibrating keeps the flag set
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+
+            store.observeAccCalibration(key, false);
+            expect(store.confirmedBoardAlignment(key)).toBeNull();
+        });
+
+        it("keeps an acceptance made before the first calibration, then catches a reset", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, false);
+            store.observeAccCalibration(key, false); // still uncalibrated: calibration must stay reachable
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+
+            store.observeAccCalibration(key, true);
+            store.observeAccCalibration(key, false);
+            expect(store.confirmedBoardAlignment(key)).toBeNull();
+        });
+
+        it("cannot see a reset before the first calibration: the FC reads as when accepted", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, false);
+            store.observeAccCalibration(key, false); // reset, same state
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+        });
+
+        it("ignores an unknown calibration state", () => {
+            const store = useSensorCalibrationStore();
+            store.confirmBoardAlignment(key, ZERO, true);
+            store.observeAccCalibration(key, null);
+            expect(store.confirmedBoardAlignment(key)).toEqual(ZERO);
+        });
     });
 
     it("formats the UID as 24 hex digits", () => {

@@ -1209,7 +1209,7 @@ const launchingWizard = ref(false);
  */
 async function commitBoardAlignment(alignment: { roll: number; pitch: number; yaw: number }) {
     if (await saveConfig()) {
-        sensorCalibration.confirmBoardAlignment(fcKey.value, alignment);
+        sensorCalibration.confirmBoardAlignment(fcKey.value, alignment, fcAccCalibrated.value);
     }
 }
 
@@ -2206,6 +2206,18 @@ const accNeedsCalibration = computed(() => {
 });
 const calibratingAccel = ref(false);
 const { addTimeout } = useTimeout();
+
+// The FC's accelerometer calibrated flag, or null without an accelerometer or before it is read.
+// Only a configuration reset clears it, so the store uses it to drop an acceptance after a reset.
+const fcAccCalibrated = computed<boolean | null>(() => {
+    if (!hasAccSensor.value || fcStore.config?.configurationProblems === undefined) {
+        return null;
+    }
+    return !accNeedsCalibration.value;
+});
+watch([fcKey, fcAccCalibrated], ([key, calibrated]) => sensorCalibration.observeAccCalibration(key, calibrated), {
+    immediate: true,
+});
 
 // --- Setup steps (board alignment -> accelerometer -> magnetometer) ---
 

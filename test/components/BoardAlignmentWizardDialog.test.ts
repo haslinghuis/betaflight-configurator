@@ -185,26 +185,6 @@ describe("BoardAlignmentWizardDialog result", () => {
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 360 })).toBe("result_nochange");
     });
 
-    it("accepts a no-change result only when the user presses Accept", async () => {
-        const wrapper = mount(BoardAlignmentWizardDialog, {
-            props: { currentAlignment: { roll: 0, pitch: 0, yaw: 0 } },
-            global: { stubs: { UButton: ButtonStub }, mocks: { $t: (key: string) => key } },
-        });
-        const vm = wrapper.vm as unknown as ResultVm;
-        Object.assign(vm.captured, LEVEL_POSES);
-        vm.runComputation();
-        await wrapper.vm.$nextTick();
-        await wrapper.vm.$nextTick();
-        expect(wrapper.emitted("confirm")).toBeUndefined();
-
-        await wrapper
-            .findAll("button")
-            .find((b) => b.text() === "sensorSetupAcceptBoardAlignment")!
-            .trigger("click");
-        expect(wrapper.emitted("confirm")).toEqual([[{ roll: 0, pitch: 0, yaw: 0 }]]);
-        wrapper.unmount();
-    });
-
     it("offers Apply when the form holds an unsaved value the detection contradicts", async () => {
         expect(await resultFor({ roll: 0, pitch: 0, yaw: 90 })).toBe("test");
     });

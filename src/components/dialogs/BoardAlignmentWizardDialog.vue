@@ -122,15 +122,7 @@
                         />
                         <UButton
                             v-if="phase === 'result_nochange'"
-                            :label="i18nMessage('sensorSetupAcceptBoardAlignment')"
-                            size="sm"
-                            @click.prevent="onAcceptNoChange"
-                        />
-                        <UButton
-                            v-if="phase === 'result_nochange'"
                             :label="i18nMessage('close')"
-                            color="neutral"
-                            variant="outline"
                             size="sm"
                             @click.prevent="onCancel"
                         />
@@ -229,8 +221,7 @@ const props = defineProps<{
     accCalibration?: readonly number[] | null;
 }>();
 
-// confirm: the measurement matches the alignment the FC applies, and the user accepts it.
-const emit = defineEmits<{ apply: [alignment: Alignment]; confirm: [alignment: Alignment]; close: [] }>();
+const emit = defineEmits<{ apply: [alignment: Alignment]; close: [] }>();
 
 const fcStore = useFlightControllerStore();
 const dialogRef = ref<HTMLDialogElement | null>(null);
@@ -851,13 +842,6 @@ function enterTestPhase() {
 function onApply() {
     cleanup();
     emit("apply", { roll: detected.roll, pitch: detected.pitch, yaw: detected.yaw });
-    closeDialog();
-    emit("close");
-}
-
-function onAcceptNoChange() {
-    cleanup();
-    emit("confirm", { roll: detected.roll, pitch: detected.pitch, yaw: detected.yaw });
     closeDialog();
     emit("close");
 }

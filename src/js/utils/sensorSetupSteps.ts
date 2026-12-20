@@ -34,17 +34,14 @@ export type SensorSetupStepId = "board" | "acc" | "mag";
  * the board alignment it was made under, and the magnetometer's tilt solve uses the attitude,
  * which the accelerometer drives.
  *
- * - `done`: confirmed (board alignment) or calibrated, with every earlier step done.
- * - `default`: board alignment 0/0/0, not yet accepted. Right for a board mounted arrow forward,
- *   but nothing tells the app it was checked.
- * - `set`: a non-default board alignment is saved, not yet accepted.
+ * - `done`: saved (board alignment) or calibrated, with every earlier step done.
  * - `pending`: the board alignment form holds an unsaved change.
  * - `blocked`: cannot calibrate until the board alignment is saved.
  * - `needed`: the FC reports no calibration.
  * - `stale`: calibrated under a different board alignment than the FC now applies.
  * - `waiting`: calibrated, but an earlier step is not done.
  */
-export type SensorSetupStepStatus = "done" | "default" | "set" | "pending" | "blocked" | "needed" | "stale" | "waiting";
+export type SensorSetupStepStatus = "done" | "pending" | "blocked" | "needed" | "stale" | "waiting";
 
 export interface SensorSetupStep {
     id: SensorSetupStepId;
@@ -56,8 +53,6 @@ export interface SensorSetupInput {
     savedBoardAlignment: EulerAngles;
     /** Board alignment in the form, possibly unsaved. */
     formBoardAlignment: EulerAngles;
-    /** Board alignment the user accepted (or the wizard measured), or null if none. */
-    confirmedBoardAlignment: EulerAngles | null;
     hasAcc: boolean;
     accNeedsCalibration: boolean;
     /** Board alignment the accelerometer was last calibrated under, or null if unknown. */
@@ -71,16 +66,6 @@ export interface SensorSetupInput {
 /** True when the form's board alignment is a different rotation from the one the FC applies. */
 export function boardAlignmentUnsaved(input: Pick<SensorSetupInput, "savedBoardAlignment" | "formBoardAlignment">) {
     return !sameBoardRotation(input.savedBoardAlignment, input.formBoardAlignment);
-}
-
-function boardStatus(input: SensorSetupInput): SensorSetupStepStatus {
-    if (boardAlignmentUnsaved(input)) {
-        return "pending";
-    }
-    if (input.confirmedBoardAlignment && sameBoardRotation(input.confirmedBoardAlignment, input.savedBoardAlignment)) {
-        return "done";
-    }
-    return sameBoardRotation(input.savedBoardAlignment, { roll: 0, pitch: 0, yaw: 0 }) ? "default" : "set";
 }
 
 function calibrationStatus(
@@ -105,7 +90,7 @@ function calibrationStatus(
 /** The steps to show, in setup order. Sensors the board lacks are left out. */
 export function sensorSetupSteps(input: SensorSetupInput): SensorSetupStep[] {
     const boardPending = boardAlignmentUnsaved(input);
-    const steps: SensorSetupStep[] = [{ id: "board", status: boardStatus(input) }];
+    const steps: SensorSetupStep[] = [{ id: "board", status: boardPending ? "pending" : "done" }];
     const sensors = [
         { id: "acc" as const, has: input.hasAcc, needed: input.accNeedsCalibration, under: input.accCalibratedUnder },
         { id: "mag" as const, has: input.hasMag, needed: input.magNeedsCalibration, under: input.magCalibratedUnder },

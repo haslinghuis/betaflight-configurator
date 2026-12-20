@@ -546,20 +546,8 @@
     "sensorSetupStatusDone": {
         "message": "Done"
     },
-    "sensorSetupStatusDefault": {
-        "message": "Default, check it matches the mount"
-    },
-    "sensorSetupStatusSet": {
-        "message": "Set, check it matches the mount"
-    },
     "sensorSetupStatusWaiting": {
         "message": "Calibrated, finish the step before"
-    },
-    "sensorSetupAcceptBoardAlignment": {
-        "message": "Accept board alignment"
-    },
-    "sensorSetupAcceptBoardAlignmentHelp": {
-        "message": "Tilt and turn the craft. Accept when the 3D model follows it: the nose and the roll and pitch directions match. Accepting unlocks the calibration. If the model does not follow, run the wizard or correct the angles and save."
     },
     "sensorSetupStatusPending": {
         "message": "Unsaved"
@@ -575,9 +563,6 @@
     },
     "sensorSetupSaveBoardAlignmentFirst": {
         "message": "Save the board alignment before calibrating. The flight controller calibrates in the frame of the board alignment it applies, so a calibration run now would be wrong once the new alignment is saved."
-    },
-    "sensorSetupAcceptBoardAlignmentFirst": {
-        "message": "Accept the board alignment first. The flight controller calibrates in the frame of the board alignment, so check that the 3D model follows the craft, then press Accept board alignment or run the wizard."
     },
     "sensorSetupCalibrateAccFirst": {
         "message": "Calibrate the accelerometer first. The magnetometer calibration uses the attitude, which the accelerometer drives."

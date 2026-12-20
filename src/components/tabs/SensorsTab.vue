@@ -176,20 +176,6 @@
                             class="w-fit"
                             @click="openBoardAlignmentWizard"
                         />
-                        <UButton
-                            v-if="canAcceptBoardAlignment"
-                            :label="$t('sensorSetupAcceptBoardAlignment')"
-                            :disabled="isSaving || isSavingCal || launchingWizard"
-                            icon="i-lucide-check"
-                            variant="outline"
-                            size="xs"
-                            class="w-fit"
-                            @click="acceptBoardAlignment"
-                        >
-                            <template #trailing>
-                                <HelpIcon :text="$t('sensorSetupAcceptBoardAlignmentHelp')" />
-                            </template>
-                        </UButton>
 
                         <!-- Gyro alignment dropdowns (Legacy, API < 1.47) -->
                         <template v-if="showSensorAlignment">
@@ -1203,11 +1189,6 @@ const dialog = useDialog();
 
 const launchingWizard = ref(false);
 
-/** Accept a board alignment that the FC has saved and applies. */
-function confirmBoardAlignment(alignment: { roll: number; pitch: number; yaw: number }) {
-    sensorCalibration.confirmBoardAlignment(fcKey.value, alignment, fcAccCalibrated.value);
-}
-
 /** The FC's acc_calibration x, y, z, or null when the CLI is unavailable or the read fails. */
 async function readAccCalibration(): Promise<number[] | null> {
     if (!isMspCliSupported()) {
@@ -1268,15 +1249,7 @@ async function openBoardAlignmentWizard() {
                 boardAlignment.yaw = yaw;
                 dialog.close();
                 await nextTick();
-                // A changed alignment is committed (EEPROM write and reboot) before calibration unlocks.
-                if (await saveConfig()) {
-                    confirmBoardAlignment({ roll, pitch, yaw });
-                }
-            },
-            // The measurement matches what the FC applies, so there is nothing to save.
-            confirm: (alignment: { roll: number; pitch: number; yaw: number }) => {
-                dialog.close();
-                confirmBoardAlignment(alignment);
+                await saveConfig();
             },
             close: () => dialog.close(),
         },
@@ -2200,25 +2173,12 @@ const accNeedsCalibration = computed(() => {
 const calibratingAccel = ref(false);
 const { addTimeout } = useTimeout();
 
-// The FC's accelerometer calibrated flag, or null without an accelerometer or before it is read.
-// Only a configuration reset clears it, so the store uses it to drop an acceptance after a reset.
-const fcAccCalibrated = computed<boolean | null>(() => {
-    if (!hasAccSensor.value || fcStore.config?.configurationProblems === undefined) {
-        return null;
-    }
-    return !accNeedsCalibration.value;
-});
-watch([fcKey, fcAccCalibrated], ([key, calibrated]) => sensorCalibration.observeAccCalibration(key, calibrated), {
-    immediate: true,
-});
-
 // --- Setup steps (board alignment -> accelerometer -> magnetometer) ---
 
 const setupSteps = computed(() =>
     sensorSetupSteps({
         savedBoardAlignment,
         formBoardAlignment: boardAlignment,
-        confirmedBoardAlignment: sensorCalibration.confirmedBoardAlignment(fcKey.value),
         hasAcc: hasAccSensor.value,
         accNeedsCalibration: accNeedsCalibration.value,
         accCalibratedUnder: sensorCalibration.calibratedUnder(fcKey.value, "acc"),
@@ -2232,24 +2192,12 @@ function stepStatus(id: SensorSetupStepId) {
     return setupSteps.value.find((step) => step.id === id)?.status;
 }
 
-// Shown while the saved alignment is unconfirmed. Not offered for an unsaved one: accepting it would
-// vouch for a value the FC is not applying, so the 3D model is not showing it either.
-const canAcceptBoardAlignment = computed(() => ["default", "set"].includes(stepStatus("board") ?? ""));
-
-// The FC has saved and applies this alignment, so accepting needs no save or reboot.
-function acceptBoardAlignment() {
-    confirmBoardAlignment({ ...savedBoardAlignment });
-}
-
-// Calibrating waits for the step before: the accelerometer for an accepted board alignment, the
+// Calibrating waits for the step before: the accelerometer for a saved board alignment, the
 // magnetometer for the accelerometer (its tilt solve uses the attitude), or for the board alignment
 // on a board without one. Each value is the note explaining why, or null when calibrating is allowed.
 function lockReason(previous: SensorSetupStepId): string | null {
     if (boardAlignmentPending.value) {
         return "sensorSetupSaveBoardAlignmentFirst";
-    }
-    if (stepStatus("board") !== "done") {
-        return "sensorSetupAcceptBoardAlignmentFirst";
     }
     if (stepStatus(previous) !== "done") {
         return "sensorSetupCalibrateAccFirst";

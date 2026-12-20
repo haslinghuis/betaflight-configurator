@@ -50,8 +50,6 @@ const TITLES: Record<SensorSetupStepId, string> = {
 
 const STATUS_TEXT: Record<SensorSetupStepStatus, string> = {
     done: "sensorSetupStatusDone",
-    default: "sensorSetupStatusDefault",
-    set: "sensorSetupStatusSet",
     pending: "sensorSetupStatusPending",
     blocked: "sensorSetupStatusBlocked",
     needed: "sensorSetupStatusNeeded",
@@ -72,8 +70,6 @@ const TONE: Partial<Record<SensorSetupStepStatus, { index: string; icon: string 
 
 const ICONS: Record<SensorSetupStepStatus, string> = {
     done: "i-lucide-circle-check",
-    default: "i-lucide-circle-dashed",
-    set: "i-lucide-circle-dashed",
     pending: "i-lucide-save",
     blocked: "i-lucide-lock",
     needed: "i-lucide-alert-triangle",

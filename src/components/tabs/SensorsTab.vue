@@ -180,7 +180,6 @@
                             v-if="canAcceptBoardAlignment"
                             :label="$t('sensorSetupAcceptBoardAlignment')"
                             :disabled="isSaving || isSavingCal || launchingWizard"
-                            :loading="isSaving"
                             icon="i-lucide-check"
                             variant="outline"
                             size="xs"
@@ -1204,14 +1203,9 @@ const dialog = useDialog();
 
 const launchingWizard = ref(false);
 
-/**
- * Accept a board alignment: each setup step is committed to the FC before the next one unlocks,
- * so the acceptance only counts once the save (EEPROM write and reboot) went through.
- */
-async function commitBoardAlignment(alignment: { roll: number; pitch: number; yaw: number }) {
-    if (await saveConfig()) {
-        sensorCalibration.confirmBoardAlignment(fcKey.value, alignment, fcAccCalibrated.value);
-    }
+/** Accept a board alignment that the FC has saved and applies. */
+function confirmBoardAlignment(alignment: { roll: number; pitch: number; yaw: number }) {
+    sensorCalibration.confirmBoardAlignment(fcKey.value, alignment, fcAccCalibrated.value);
 }
 
 /** The FC's acc_calibration x, y, z, or null when the CLI is unavailable or the read fails. */
@@ -1274,13 +1268,15 @@ async function openBoardAlignmentWizard() {
                 boardAlignment.yaw = yaw;
                 dialog.close();
                 await nextTick();
-                await commitBoardAlignment({ roll, pitch, yaw });
+                // A changed alignment is committed (EEPROM write and reboot) before calibration unlocks.
+                if (await saveConfig()) {
+                    confirmBoardAlignment({ roll, pitch, yaw });
+                }
             },
-            // The measurement matches what the FC applies; accepting still commits it.
-            confirm: async (alignment: { roll: number; pitch: number; yaw: number }) => {
+            // The measurement matches what the FC applies, so there is nothing to save.
+            confirm: (alignment: { roll: number; pitch: number; yaw: number }) => {
                 dialog.close();
-                await nextTick();
-                await commitBoardAlignment(alignment);
+                confirmBoardAlignment(alignment);
             },
             close: () => dialog.close(),
         },
@@ -2240,8 +2236,9 @@ function stepStatus(id: SensorSetupStepId) {
 // vouch for a value the FC is not applying, so the 3D model is not showing it either.
 const canAcceptBoardAlignment = computed(() => ["default", "set"].includes(stepStatus("board") ?? ""));
 
+// The FC has saved and applies this alignment, so accepting needs no save or reboot.
 function acceptBoardAlignment() {
-    void commitBoardAlignment({ ...savedBoardAlignment });
+    confirmBoardAlignment({ ...savedBoardAlignment });
 }
 
 // Calibrating waits for the step before: the accelerometer for an accepted board alignment, the

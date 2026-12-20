@@ -398,6 +398,27 @@ describe("SensorsTab board alignment wizard", () => {
         expect(gui_log).toHaveBeenCalledWith("boardAlignmentWizard-AlignmentReadFailed");
     });
 
+    it("does not open the wizard when the tab closes during the accelerometer read", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        vi.mocked(isMspCliSupported).mockReturnValue(true);
+        let cancel!: (reason: Error) => void;
+        vi.mocked(cliSend).mockImplementation(
+            () =>
+                new Promise((_, reject) => {
+                    cancel = reject;
+                }),
+        );
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+        wrapper.unmount();
+        cancel(new Error("cancelled")); // a tab change cancels the pending request
+        await flushPromises();
+
+        expect(dialogOpen).not.toHaveBeenCalled();
+    });
+
     it("does not save while the alignment is being read", async () => {
         const wrapper = mountTab();
         await flushPromises();

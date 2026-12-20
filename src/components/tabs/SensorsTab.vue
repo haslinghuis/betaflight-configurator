@@ -2294,12 +2294,8 @@ function scrollToSetupStep(id: SensorSetupStepId) {
     // The board alignment rows sit inside the hardware box; when it is collapsed they have no
     // layout box (offsetParent is null), so scroll to the box instead.
     const anchor = boardAlignmentSection.value;
-    const target =
-        id === "board"
-            ? anchor?.offsetParent
-                ? anchor
-                : hardwareBox.value?.$el
-            : (id === "acc" ? accBox : magBox).value?.$el;
+    const board = anchor?.offsetParent ? anchor : hardwareBox.value?.$el;
+    const target = { board, acc: accBox.value?.$el, mag: magBox.value?.$el }[id];
     target?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 

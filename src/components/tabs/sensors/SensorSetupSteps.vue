@@ -3,14 +3,23 @@
         <ol>
             <li v-for="(step, index) in steps" :key="step.id" :class="`step-${step.status}`">
                 <button type="button" class="step-button" @click="emit('select', step.id)">
-                    <span class="step-index" aria-hidden="true">
+                    <span
+                        class="step-index"
+                        :class="TONE[step.status]?.index ?? 'bg-[var(--surface-200)]'"
+                        aria-hidden="true"
+                    >
                         <UIcon v-if="step.status === 'done'" name="i-lucide-check" class="size-3.5" />
                         <template v-else>{{ index + 1 }}</template>
                     </span>
                     <span class="step-text">
                         <span class="step-title">{{ $t(TITLES[step.id]) }}</span>
                         <span class="step-status">
-                            <UIcon :name="ICONS[step.status]" class="size-3.5 shrink-0" aria-hidden="true" />
+                            <UIcon
+                                :name="ICONS[step.status]"
+                                class="size-3.5 shrink-0"
+                                :class="TONE[step.status]?.icon"
+                                aria-hidden="true"
+                            />
                             {{ $t(STATUS_TEXT[step.status]) }}
                         </span>
                     </span>
@@ -48,6 +57,17 @@ const STATUS_TEXT: Record<SensorSetupStepStatus, string> = {
     needed: "sensorSetupStatusNeeded",
     stale: "sensorSetupStatusStale",
     waiting: "sensorSetupStatusWaiting",
+};
+
+// Colour only on the index fill (dark text, as the UiBox pills) and on the icon; the status text
+// keeps the default colour, as the theme's success and warning shades are too light for text.
+const SUCCESS = { index: "bg-success text-black", icon: "text-success" };
+const WARNING = { index: "bg-warning text-black", icon: "text-warning" };
+const TONE: Partial<Record<SensorSetupStepStatus, { index: string; icon: string }>> = {
+    done: SUCCESS,
+    pending: WARNING,
+    needed: WARNING,
+    stale: WARNING,
 };
 
 const ICONS: Record<SensorSetupStepStatus, string> = {
@@ -109,7 +129,6 @@ const ICONS: Record<SensorSetupStepStatus, string> = {
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 600;
-    background: var(--surface-200);
 }
 
 .sensor-setup-steps .step-text {
@@ -132,35 +151,5 @@ const ICONS: Record<SensorSetupStepStatus, string> = {
 
 .sensor-setup-steps .step-separator {
     color: var(--surface-400);
-}
-
-.sensor-setup-steps .step-done .step-index {
-    background: var(--success-500);
-    color: white;
-}
-.sensor-setup-steps .step-done .step-status {
-    color: var(--success-600);
-}
-
-.sensor-setup-steps .step-pending .step-index,
-.sensor-setup-steps .step-needed .step-index,
-.sensor-setup-steps .step-stale .step-index {
-    background: var(--warning-500);
-    color: white;
-}
-.sensor-setup-steps .step-pending .step-status,
-.sensor-setup-steps .step-needed .step-status,
-.sensor-setup-steps .step-stale .step-status {
-    color: var(--warning-700);
-}
-
-.sensor-setup-steps .step-blocked .step-button {
-    opacity: 0.7;
-}
-.sensor-setup-steps .step-blocked .step-status,
-.sensor-setup-steps .step-default .step-status,
-.sensor-setup-steps .step-set .step-status,
-.sensor-setup-steps .step-waiting .step-status {
-    color: var(--surface-600);
 }
 </style>

@@ -230,7 +230,7 @@ describe("SensorsTab setup order", () => {
 
         setActivePinia(createPinia()); // a new app session
         expect(useSensorCalibrationStore().confirmedBoardAlignment(key)).toBeNull();
-        expect(localStorage.length).toBe(0);
+        expect(localStorage).toHaveLength(0);
     });
 });
 

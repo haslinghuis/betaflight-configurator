@@ -1681,6 +1681,9 @@
     "boardAlignmentWizard-AccNeedsCalibration": {
         "message": "გთხოვთ, დააკალიბროთ აკსელერომეტრი ამ ასისტენტის დაწყებამდე."
     },
+    "boardAlignmentWizard-AlignmentReadFailed": {
+        "message": "ფრენის კონტროლერიდან დაფის განლაგების წაკითხვა ვერ მოხერხდა. ოსტატი არ გაეშვა."
+    },
     "boardAlignmentWizard-Error-missing_samples": {
         "message": "ზოგიერთი მონაცემი ვერ შეგროვდა. გთხოვთ, სცადოთ თავიდან."
     },
@@ -2926,6 +2929,10 @@
     "auxiliaryHelpMode_HORIZON": {
         "message": "ეს ჰიბრიდული რეჟიმი მუშაობს ზუსტად ისე, როგორც ANGLE რეჟიმი, ცენტირებული როლითა და საყრდენი ჯოხებით (ამგვარად, ავტომატური დონის ფრენის შესაძლებლობას იძლევა), შემდეგ თანდათან უფრო და უფრო იქცევა როგორც ნაგულისხმევი RATE რეჟიმი, რადგან ჯოხები შორდებიან ცენტრალური პოზიციიდან",
         "description": "Help text to HORIZON mode"
+    },
+    "auxiliaryHelpMode_LAUNCH": {
+        "message": "Fixed-wing ხელიდან გაშვება: ცადმფრენი უძრავად დაიჭირე, ამ რეჟიმის ჩართვით დაქოქე და throttle აწიე. შემდეგ ძრავი idle-ზე ბრუნავს, ამიტომ პროპელერს დაშორდი. ისროლე ცადმფრენი: სროლა ფიქსირდება, ძრავი ბრუნებს იმატებს და ცადმფრენი სიმაღლეს იღებს. შემდეგ მართვა პილოტს უბრუნდება. თუ ამავდროულად ჩართულია ALTHOLD, POSHOLD ან AUTOPILOT (GPS fix-ით) და სიმაღლის მონაცემები ხელმისაწვდომია, მართვას ეს რეჟიმი იღებს. Abort deadband-ზე დიდი roll ან pitch input-ით მართვას ადრე გადაიბარებ (launch_min_time-ის შემდეგ, თუ დაყენებულია). სროლამდე რეჟიმის გამორთვა ცადმფრენს აჩერებს",
+        "description": "Help text to LAUNCH mode (fixed wing)"
     },
     "auxiliaryHelpMode_LAUNCHCONTROL": {
         "message": "რბოლის დაწყების დამხმარე სისტემა",
@@ -4453,9 +4460,17 @@
         "message": "ბარო",
         "description": "One of the modes in Color Mode in Led Strip"
     },
+    "ledStripDirN": {
+        "message": "ნ",
+        "description": "North direction in Color Mode in Led Strip"
+    },
     "ledStripDirE": {
         "message": "ე",
         "description": "East direction in Color Mode in Led Strip"
+    },
+    "ledStripDirS": {
+        "message": "ს",
+        "description": "South direction in Color Mode in Led Strip"
     },
     "ledStripDirW": {
         "message": "ვ",
@@ -8905,6 +8920,13 @@
     "preflightObstaclesNone": {
         "message": "სიახლოვეს დაბრკოლებები მონიშნული არ არის"
     },
+    "preflightServicePrivacyNote": {
+        "message": "Pre-flight შემოწმებისას შენი კოორდინატები იგზავნება Betaflight-ის preflight სერვისზე (preflight.betaflight.com). თუ ანგარიშით ხარ შესული, მოთხოვნები შენს Betaflight ანგარიშსაც მიუთითებს. ბოროტად გამოყენების მონიტორინგისთვის მოთხოვნები 90 დღის განმავლობაში ინახება შენს IP მისამართთან და მიახლოებით მდებარეობასთან ერთად."
+    },
+    "preflightDataAsOf": {
+        "message": "(მდგომარეობა: {{date}})",
+        "description": "Date the obstacle data was extracted, shown after its credit"
+    },
     "preflightObstaclesNotChecked": {
         "message": "დაბრკოლებები არ შემოწმებულა: ძიება ვერ მოხერხდა"
     },
@@ -9248,6 +9270,9 @@
     },
     "preflightGeolocationFailed": {
         "message": "მდებარეობის აღმოჩენა ვერ მოხერხდა. გთხოვთ შეიყვანოთ კოორდინატები ხელით."
+    },
+    "preflightIpConsentPrompt": {
+        "message": "ბრაუზერმა მდებარეობა ვერ განსაზღვრა. შენი მიახლოებითი მდებარეობის დადგენა შესაძლებელია IP მისამართით, Betaflight-ის preflight სერვისის (preflight.betaflight.com) მეშვეობით. თუ ანგარიშით ხარ შესული, მოთხოვნა შენს Betaflight ანგარიშსაც მიუთითებს. ბოროტად გამოყენების მონიტორინგისთვის მოთხოვნები 90 დღის განმავლობაში ინახება შენს IP მისამართთან ერთად."
     },
     "preflightIpConsentAllow": {
         "message": "დაშვება"

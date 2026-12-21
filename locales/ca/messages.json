@@ -1693,6 +1693,9 @@
     "boardAlignmentWizard-AccNeedsCalibration": {
         "message": "Si us plau, calibra l'acceleròmetre abans d'executar aquest assistent."
     },
+    "boardAlignmentWizard-AlignmentReadFailed": {
+        "message": "No s'ha pogut llegir l'alineació de la placa des del controlador de vol. L'assistent no s'ha iniciat."
+    },
     "boardAlignmentWizard-Error-missing_samples": {
         "message": "No s'han recollit algunes mostres. Si us plau, torna-ho a intentar."
     },
@@ -2942,6 +2945,10 @@
     "auxiliaryHelpMode_HORIZON": {
         "message": "Aquest mode híbrid funciona exactament com el mode ANGLE amb els sticks centrats de gir i de pas (per tant, permeten el vol autonivellat), i gradualment es comporta cada cop més com el mode RATE predeterminat a mesura que els sticks s'allunyen de la posició central",
         "description": "Help text to HORIZON mode"
+    },
+    "auxiliaryHelpMode_LAUNCH": {
+        "message": "Llançament manual amb ala fixa: manteniu l'aeronau quieta, armeu-la amb aquest mode actiu i augmenteu l'accelerador. El motor funciona al ralentí, així que manteniu-vos allunyats de l'hèlix. Llançament de l'aeronau: es detecta el llançament, el motor gira i l'aeronau s'enlaira. El control torna al pilot. Si ALTHOLD, POSHOLD o AUTOPILOT (amb una fixació GPS) també està actiu i hi ha dades d'altitud disponibles, aquest mode pren el relleu. Una entrada de balanceig o capçalera més enllà de la banda morta d'avortament pren el relleu abans d'hora (després de launch_min_time, si s'ha definit). Desactivació del mode abans que el llançament es desactivi",
+        "description": "Help text to LAUNCH mode (fixed wing)"
     },
     "auxiliaryHelpMode_LAUNCHCONTROL": {
         "message": "Sistema d'assistència a l'inici de cursa",
@@ -8937,6 +8944,13 @@
     "preflightObstaclesNone": {
         "message": "No hi ha obstacles cartografiats a prop"
     },
+    "preflightServicePrivacyNote": {
+        "message": "Les consultes prèvies al vol envien les vostres coordenades al servei de comprovacions prèvies al vol de Betaflight (preflight.betaflight.com). Si heu iniciat la sessió, les sol·licituds també identifiquen el vostre compte de Betaflight. Les sol·licituds es registren, juntament amb la vostra adreça IP i la ubicació aproximada, durant 90 dies per tal de detectar possibles abusos."
+    },
+    "preflightDataAsOf": {
+        "message": "(a data de {{date}})",
+        "description": "Date the obstacle data was extracted, shown after its credit"
+    },
     "preflightObstaclesNotChecked": {
         "message": "Obstacles no verificats: la cerca ha fallat"
     },
@@ -9280,6 +9294,9 @@
     },
     "preflightGeolocationFailed": {
         "message": "No s'ha pogut detectar la ubicació. Si us plau, introduïu les coordenades manualment."
+    },
+    "preflightIpConsentPrompt": {
+        "message": "Ha fallat l'obtenció de la ubicació mitjançant el navegador. El servei de comprovacions prèvies de Betaflight (preflight.betaflight.com) pot determinar la vostra ubicació aproximada a partir de l'adreça IP. Si heu iniciat la sessió, la sol·licitud també identifica el vostre compte de Betaflight. Les sol·licituds es registren, juntament amb la vostra adreça IP, durant 90 dies per tal de detectar possibles abusos."
     },
     "preflightIpConsentAllow": {
         "message": "Permet"

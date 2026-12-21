@@ -501,16 +501,16 @@
         "message": "Prudent"
     },
     "autotuneTargetUnreachable": {
-        "message": "$1 : this craft cannot reach $2° of phase margin (its limit is about $3), so the gain is held rather than guessed. Choose a lower target, or add D to raise the limit."
+        "message": "$1 : cet appareil ne peut pas atteindre $2° de marge de phase (sa limite est d'environ $3), le gain est donc conservé plutôt que deviné. Choisissez un objectif plus faible, ou augmentez le D pour relever la limite."
     },
     "autotuneGainClamped": {
-        "message": "$1 : the measurement asks for a $2× gain change, but a single pass is limited to $3×. The crossover limit shown is not reached — apply, fly another chirp, and repeat."
+        "message": "$1 : la mesure demande un changement de gain de $2×, or un seul passage est limité à $3×. La limite de coupure affichée n'est pas atteinte — appliquez, refaites un vol avec un chirp, puis recommencez."
     },
     "autotuneSensitivityBinds": {
-        "message": "$1 : peak sensitivity, not phase margin, set the gain here. The loop passes close to −1 above crossover, so the recommendation stops short of the margin target."
+        "message": "$1 : c'est le pic de sensibilité, et non la marge de phase, qui a fixé le gain ici. La boucle passe près de −1 au-dessus de la coupure, la recommandation reste donc en deçà de l'objectif de marge."
     },
     "autotuneSensitivityUnreachable": {
-        "message": "$1 : no gain within one pass keeps peak sensitivity inside the robustness bound. The value proposed is the best available rather than a safe one — treat it as a starting point and re-measure."
+        "message": "$1 : aucun gain atteignable en un seul passage ne maintient le pic de sensibilité dans la limite de robustesse. La valeur proposée est la meilleure disponible, pas une valeur sûre — considérez-la comme un point de départ et refaites une mesure."
     },
     "autotuneResonantPeak": {
         "message": "Pic résonnant"
@@ -1677,6 +1677,9 @@
     "boardAlignmentWizard-AccNeedsCalibration": {
         "message": "Veuillez calibrer l'accéléromètre avant d'exécuter cet assistant."
     },
+    "boardAlignmentWizard-AlignmentReadFailed": {
+        "message": "Impossible de lire l'alignement du tableau depuis le contrôleur de vol. L'assistant n'a pas été démarré."
+    },
     "boardAlignmentWizard-Error-missing_samples": {
         "message": "Certains échantillons n'ont pas été collectés. Veuillez réessayer."
     },
@@ -2707,6 +2710,9 @@
     "recevier3dDeadbandThrottle": {
         "message": "bande neutre gaz 3D"
     },
+    "receiverHelp3dDeadbandThrottle": {
+        "message": "Ce sont des valeurs (en us). Pour élargir la zone neutre, augmentez la valeur. <strong>Réglage uniquement pour le 3D throttle .</strong>"
+    },
     "receiverChannelMap": {
         "message": "Ordre des voies"
     },
@@ -2919,6 +2925,10 @@
     "auxiliaryHelpMode_HORIZON": {
         "message": "Ce mode hybride fonctionne exactement comme le mode ANGLE avec les sticks roll et pitch centrés (permettant ainsi le vol à niveau automatique), puis se comporte progressivement comme le mode RATE par défaut car les sticks sont déplacés hors de la position centrale",
         "description": "Help text to HORIZON mode"
+    },
+    "auxiliaryHelpMode_LAUNCH": {
+        "message": "Lancement à la main en voilure fixe : maintenez l'appareil immobile, armez avec ce mode actif et montez les gaz. Le moteur tourne alors au ralenti, restez donc à l'écart de l'hélice. Lancez l'appareil : le lancer est détecté, le moteur monte en régime et l'appareil prend de l'altitude. Le contrôle revient ensuite au pilote. Si ALTHOLD, POSHOLD ou AUTOPILOT (avec une accroche GPS) est également actif et que les données d'altitude sont disponibles, c'est ce mode qui prend le relais à la place. Une commande de roulis ou de tangage au-delà de la bande neutre d'abandon reprend la main plus tôt (après launch_min_time, s'il est défini). Désactiver le mode avant le lancer désarme",
+        "description": "Help text to LAUNCH mode (fixed wing)"
     },
     "auxiliaryHelpMode_LAUNCHCONTROL": {
         "message": "Système d'aide au démarrage de la course",
@@ -8910,6 +8920,13 @@
     "preflightObstaclesNone": {
         "message": "Aucun obstacle répertorié à proximité"
     },
+    "preflightServicePrivacyNote": {
+        "message": "Les vérifications avant vol envoient vos coordonnées au service avant-décollage de Betaflight (preflight.betaflight.com). Si vous êtes connecté, les requêtes identifient également votre compte Betaflight. Elles sont journalisées avec votre adresse IP et votre position approximative pendant 90 jours afin de détecter les abus."
+    },
+    "preflightDataAsOf": {
+        "message": "(au {{date}})",
+        "description": "Date the obstacle data was extracted, shown after its credit"
+    },
     "preflightObstaclesNotChecked": {
         "message": "Obstacles non vérifiés : la recherche a échoué"
     },
@@ -9253,6 +9270,9 @@
     },
     "preflightGeolocationFailed": {
         "message": "Impossible de détecter l'emplacement. Veuillez entrer les coordonnées manuellement."
+    },
+    "preflightIpConsentPrompt": {
+        "message": "La localisation par le navigateur a échoué. Votre position approximative peut être déduite de votre adresse IP par le service avant-décollage de Betaflight (preflight.betaflight.com). Si vous êtes connecté, la requête identifie également votre compte Betaflight. Les requêtes sont journalisées avec votre adresse IP pendant 90 jours afin de détecter les abus."
     },
     "preflightIpConsentAllow": {
         "message": "Autoriser"

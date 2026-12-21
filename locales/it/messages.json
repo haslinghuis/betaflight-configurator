@@ -1689,6 +1689,9 @@
     "boardAlignmentWizard-AccNeedsCalibration": {
         "message": "Calibrare l'accelerometro prima di eseguire questa procedura."
     },
+    "boardAlignmentWizard-AlignmentReadFailed": {
+        "message": "Impossibile leggere l'allineamento della scheda di controllo di volo. La procedura guidata non è stata avviata."
+    },
     "boardAlignmentWizard-Error-missing_samples": {
         "message": "Alcuni campioni non sono stati raccolti. Riprova."
     },
@@ -2938,6 +2941,10 @@
     "auxiliaryHelpMode_HORIZON": {
         "message": "Questa modalità ibrida funziona esattamente come la modalità ANGLE con gli stick roll e pitch centrati (abilitando così il volo livellato), poi gradualmente si comporta sempre di più come la modalità RATE appena gli stick si allontanano dalla posizione centrale",
         "description": "Help text to HORIZON mode"
+    },
+    "auxiliaryHelpMode_LAUNCH": {
+        "message": "Lancio a mano di un'ala fissa: Tieni fermo il velivolo, arma il veicolo e aumenta il gas. Il motore inizierà a girare al minimo: mantieniti quindi a distanza di sicurezza dall'elica. Lancia il velivolo: il sistema rileverà il lancio, il motore aumenterà automaticamente i giri e l'aereo inizierà la salita. A questo punto, il controllo tornerà al pilota. Se sono attive le modalità ALTHOLD, POSHOLD o AUTOPILOT (con GPS agganciato) e sono disponibili i dati di altitudine, sarà invece una di queste modalità a prendere il controllo. Un comando di rollio o beccheggio superiore alla soglia di tolleranza dell'annullamento trasferirà anticipatamente il controllo al pilota (dopo il tempo minimo di lancio launch_min_time, se impostato). Se disattivi questa modalità prima del lancio, il sistema disarmerà i motori",
+        "description": "Help text to LAUNCH mode (fixed wing)"
     },
     "auxiliaryHelpMode_LAUNCHCONTROL": {
         "message": "Sistema d'assistenza avvio Race",
@@ -8933,6 +8940,13 @@
     "preflightObstaclesNone": {
         "message": "Nessun ostacolo mappato nelle vicinanze"
     },
+    "preflightServicePrivacyNote": {
+        "message": "Le verifiche pre-volo inviano le tue coordinate al servizio di verifica pre-volo di Betaflight (preflight.betaflight.com). Se hai effettuato l'accesso, le richieste includeranno anche i dati identificativi del tuo account Betaflight. Le richieste vengono registrate con il tuo indirizzo IP e alla tua posizione approssimativa per un periodo di 90 giorni, al fine di monitorare eventuali abusi del servizio."
+    },
+    "preflightDataAsOf": {
+        "message": "(come dal {{date}})",
+        "description": "Date the obstacle data was extracted, shown after its credit"
+    },
     "preflightObstaclesNotChecked": {
         "message": "Ostacoli non verificati: la ricerca non è riuscita"
     },
@@ -9276,6 +9290,9 @@
     },
     "preflightGeolocationFailed": {
         "message": "Impossibile rilevare la posizione. Inserisci le coordinate manualmente."
+    },
+    "preflightIpConsentPrompt": {
+        "message": "Impossibile rilevare la posizione. Il servizio di verifica pre-volo di Betaflight (preflight.betaflight.com) può rilevare la tua posizione approssimativa usando il tuo indirizzo IP. Se hai effettuato l'accesso, la richiesta includerà anche i dati identificativi del tuo account Betaflight. Le richieste vengono registrate insieme al tuo indirizzo IP per un periodo di 90 giorni, al fine di monitorare eventuali abusi del servizio."
     },
     "preflightIpConsentAllow": {
         "message": "Consenti"

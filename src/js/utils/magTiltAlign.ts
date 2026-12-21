@@ -33,7 +33,7 @@
  * candidate is a proper rotation (det = +1) by construction. Handedness is therefore
  * guaranteed by the tilt-diversity coverage gate, not by a separate reflection test.
  */
-import { ALIGNMENT_MATRICES, ALIGNMENT_LABELS, eulerToMatrix, mat3mulVec, type Mat3 } from "./magAlignment";
+import { ALIGNMENT_MATRICES, ALIGNMENT_LABELS, eulerToMatrix, mat3mul, mat3mulVec, type Mat3 } from "./magAlignment";
 import { snapToPreset, matrixToEuler } from "./magCharacterization";
 import { degToRad, radToDeg, clamp } from "./common";
 
@@ -133,12 +133,13 @@ function evalGrid(
     yawVals: number[],
     samples: MagTiltSample[],
     expectedAngleRad: number,
+    boardMatrix: Mat3,
     sink: (candidate: Candidate) => void,
 ): void {
     for (const roll of rollVals) {
         for (const pitch of pitchVals) {
             for (const yaw of yawVals) {
-                const R = eulerToMatrix(roll, pitch, yaw);
+                const R = mat3mul(boardMatrix, eulerToMatrix(roll, pitch, yaw));
                 sink({ roll, pitch, yaw, cost: computeCost(R, samples, expectedAngleRad) });
             }
         }
@@ -167,13 +168,19 @@ function subsample(samples: MagTiltSample[], cap: number): MagTiltSample[] {
 }
 
 /**
- * @param mCalSamples - calibrated mag (unit) + tilt (deg)
+ * Solve the mag alignment (align_mag / mag_align_*). The firmware applies the board
+ * alignment B after the mag alignment R, so the sensor-to-body transform the tilt data
+ * constrains is B·R; the search scores B·R and returns R.
+ *
+ * @param mCalSamples - calibrated mag (unit, raw sensor frame) + tilt (deg)
  * @param wmmInclinationRad - WMM inclination (rad), positive in the northern hemisphere
+ * @param boardMatrix - board alignment B as the firmware applies it (identity when unset)
  * @returns null if too few samples / no candidate
  */
 export function solveTiltAlignment(
     mCalSamples: MagTiltSample[],
     wmmInclinationRad: number,
+    boardMatrix: Mat3 = ALIGNMENT_MATRICES[1],
 ): TiltAlignmentResult | null {
     if (!mCalSamples || mCalSamples.length < MIN_SAMPLES) {
         return null;
@@ -189,6 +196,7 @@ export function solveTiltAlignment(
         rangeDeg(0, 360 - COARSE_STEP, COARSE_STEP),
         search,
         expectedAngleRad,
+        boardMatrix,
         (c) => coarse.push(c),
     );
     if (coarse.length === 0) {
@@ -206,6 +214,7 @@ export function solveTiltAlignment(
             rangeDeg(seed.yaw - REFINE_RADIUS, seed.yaw + REFINE_RADIUS, REFINE_STEP),
             search,
             expectedAngleRad,
+            boardMatrix,
             (c) => {
                 if (c.cost < best.cost) {
                     best = c;
@@ -235,7 +244,9 @@ export function solveTiltAlignment(
         euler_zyx_deg: { roll: round2(euler.roll), pitch: round2(euler.pitch), yaw: round2(euler.yaw) },
         quality: {
             cost: best.cost,
-            meanResidualDeg: round2(meanResidualDeg(appliedMatrix, mCalSamples, expectedAngleRad)),
+            meanResidualDeg: round2(
+                meanResidualDeg(mat3mul(boardMatrix, appliedMatrix), mCalSamples, expectedAngleRad),
+            ),
             sampleCount: mCalSamples.length,
             frobNorm: snap.frobNorm,
         },

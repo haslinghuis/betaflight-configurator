@@ -167,12 +167,7 @@
                             v-if="isApi146"
                             :label="$t('boardAlignmentWizard-Launch')"
                             :disabled="
-                                !hasAccSensor ||
-                                accNeedsCalibration ||
-                                !mixerMotorConfigReady ||
-                                isSaving ||
-                                isSavingCal ||
-                                launchingWizard
+                                !hasAccSensor || !mixerMotorConfigReady || isSaving || isSavingCal || launchingWizard
                             "
                             size="xs"
                             class="w-fit"
@@ -668,7 +663,7 @@
                                             size="xs"
                                             :label="$t('magCalibrationFullApply')"
                                             @click="applyFullCal"
-                                            :disabled="isSavingCal || launchingWizard"
+                                            :disabled="isSavingCal || isSaving || launchingWizard"
                                             :loading="isSavingCal"
                                         />
                                         <UButton
@@ -806,7 +801,7 @@
             <div class="content_toolbar toolbar_fixed_bottom">
                 <UButton
                     :label="$t('saveAndReboot')"
-                    :disabled="!canSave || launchingWizard"
+                    :disabled="!canSave || launchingWizard || isSavingCal"
                     :loading="isSaving"
                     @click="saveConfig"
                 />
@@ -889,9 +884,10 @@ import {
     type MagVizMode,
     type Vec3,
 } from "../../composables/useMagCalibration";
-import { isMspCliSupported } from "../../composables/useMspCliSession";
+import { isMspCliSupported, send as cliSend, findCliSettingValue } from "../../composables/useMspCliSession";
 import { degToRad } from "../../js/utils/common";
 import { useDialog } from "@/composables/useDialog";
+import { boardMatrixOf, parseAccCalibration } from "../../js/utils/boardAlignment";
 import {
     characterizeTumble,
     currentMatrixOf,
@@ -1120,6 +1116,19 @@ const dialog = useDialog();
 
 const launchingWizard = ref(false);
 
+/** The FC's acc_calibration x, y, z, or null when the CLI is unavailable or the read fails. */
+async function readAccCalibration(): Promise<number[] | null> {
+    if (!isMspCliSupported()) {
+        return null;
+    }
+    try {
+        const lines = await cliSend("get acc_calibration");
+        return parseAccCalibration(findCliSettingValue(Array.isArray(lines) ? lines : [], "acc_calibration"));
+    } catch {
+        return null;
+    }
+}
+
 async function openBoardAlignmentWizard() {
     // The read rewrites fcStore.boardAlignment, which a running save has copied from the form
     // and is yet to encode. A full magnetometer Apply runs a save of its own after its offset write.
@@ -1129,8 +1138,12 @@ async function openBoardAlignmentWizard() {
     launchingWizard.value = true;
     // The FC rotates its IMU data by the alignment it is applying, not by unsaved form edits.
     // The store can hold a failed save's attempt, so re-read what the FC reports.
+    let accCalibration: number[] | null;
     try {
         await loadBoardAlignment();
+        // The FC subtracts this from the readings, in the frame of whichever alignment it was
+        // made under; the wizard adds it back. Read after the alignment: both describe one state.
+        accCalibration = await readAccCalibration();
     } catch (e) {
         console.error("Failed to read board alignment", e);
         gui_log(i18n.getMessage("boardAlignmentWizard-AlignmentReadFailed"));
@@ -1138,15 +1151,27 @@ async function openBoardAlignmentWizard() {
     } finally {
         launchingWizard.value = false;
     }
+    // readAccCalibration() returns null when a tab change cancels its request.
+    if (!isMounted.value) {
+        return;
+    }
 
     dialog.open(
         "BoardAlignmentWizardDialog",
         {
+            // The readings are rotated by the FC's alignment (re-read above). The form may carry
+            // unsaved edits, which the wizard must not treat as already applied.
             currentAlignment: {
                 roll: fcStore.boardAlignment.roll,
                 pitch: fcStore.boardAlignment.pitch,
                 yaw: fcStore.boardAlignment.yaw,
             },
+            pendingAlignment: {
+                roll: boardAlignment.roll,
+                pitch: boardAlignment.pitch,
+                yaw: boardAlignment.yaw,
+            },
+            accCalibration,
         },
         {
             apply: async ({ roll, pitch, yaw }: { roll: number; pitch: number; yaw: number }) => {
@@ -1592,7 +1617,14 @@ async function autoSetDeclination() {
 
 const cal = reactive(useMagCalibration());
 const calIsFull = ref(false);
-const fullCalResult = ref<TumbleCharacterization | null>(null);
+// The FC configuration the solve un-applied, kept with the result: fcStore can change
+// before Apply/export (saveConfig() writes it before persisting, and keeps it on failure).
+interface FullCalCapture {
+    alignment: number;
+    customAngles: { roll: number; pitch: number; yaw: number } | null;
+    boardAlignment: { roll: number; pitch: number; yaw: number };
+}
+const fullCalResult = ref<(TumbleCharacterization & { capturedUnder: FullCalCapture }) | null>(null);
 // Why the last "Finish calibration" was refused. Shown in the panel: the log alone left the
 // button looking dead.
 const fullCalError = ref("");
@@ -1787,6 +1819,11 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
                       yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
                   }
                 : null;
+        const boardAtCapture = {
+            roll: fcStore.boardAlignment.roll,
+            pitch: fcStore.boardAlignment.pitch,
+            yaw: fcStore.boardAlignment.yaw,
+        };
         const R_cur = currentMatrixOf(align_mag, customAngles);
         if (!R_cur) {
             // Unreachable: customAngles is set whenever align_mag is CUSTOM, the one case that yields null.
@@ -1794,9 +1831,12 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
             return;
         }
 
+        // The firmware applies the board alignment after the mag alignment, so it is part of
+        // the frame the samples were captured in. Use the FC's value, not the unsaved form.
         const result = characterizeTumble({
             samples,
             currentMatrix: R_cur,
+            boardMatrix: boardMatrixOf(boardAtCapture),
             inclinationRad: degToRad(geoRef.inclination),
         });
 
@@ -1810,7 +1850,10 @@ async function acceptFullCal(manualGeoRef: GeoReference | null = null) {
         // Only now: an early return above leaves the user still collecting, and the step
         // guidance has to keep advancing behind the manual-location modal.
         clearFullStepTimer();
-        fullCalResult.value = result;
+        fullCalResult.value = {
+            ...result,
+            capturedUnder: { alignment: align_mag, customAngles, boardAlignment: boardAtCapture },
+        };
         cal.completeCalibration();
     } finally {
         isAcceptingCal.value = false;
@@ -1882,8 +1925,8 @@ function copyFullCalCli() {
 
 async function applyFullCal() {
     const r = fullCalResult.value;
-    // Its save would be refused while the wizard's alignment read is pending.
-    if (!r || launchingWizard.value) {
+    // A save in flight, or the wizard's pending alignment read, would refuse saveConfig() below.
+    if (!r || isSaving.value || launchingWizard.value) {
         return;
     }
     if (r.preset === 9 && !isFirmwareCustomMagAlignCapable(fcStore.config?.flightControllerVersion)) {
@@ -1895,8 +1938,30 @@ async function applyFullCal() {
         );
         return;
     }
+    // saveConfig() below also persists the board-alignment form. Any other value than the one
+    // the solve used would pair this result with a different B.
+    const solvedBoard = r.capturedUnder.boardAlignment;
+    if (
+        boardAlignment.roll !== solvedBoard.roll ||
+        boardAlignment.pitch !== solvedBoard.pitch ||
+        boardAlignment.yaw !== solvedBoard.yaw
+    ) {
+        gui_log(i18n.getMessage("magCalibrationFullBoardAlignmentUnsaved"));
+        return;
+    }
     isSavingCal.value = true;
     try {
+        // Write the new hard-iron offsets via the same path the offset editor uses.
+        const offsetResult = await cal.writeCalValues(r.offsets.x, r.offsets.y, r.offsets.z);
+        if (!offsetResult?.ok) {
+            gui_log(i18n.getMessage("magCalibrationSaveError"));
+            return;
+        }
+        magNeedsCalibration.value = false;
+
+        // The form can change during the offset write, so set it after the write, directly
+        // before the save: the board alignment of the solve, then the proposed alignment.
+        Object.assign(boardAlignment, solvedBoard);
         // Reflect the proposed alignment into the form. This makes it visible in the
         // alignment dropdown and persists it through the standard sensor-config save
         // (MSP_SET_SENSOR_ALIGNMENT + EEPROM), which is the proven path — not raw CLI.
@@ -1910,15 +1975,6 @@ async function applyFullCal() {
         if (geoRef) {
             magDeclination.value = roundOneDp(geoRef.declination);
         }
-
-        // Write the new hard-iron offsets via the same path the offset editor uses.
-        const offsetResult = await cal.writeCalValues(r.offsets.x, r.offsets.y, r.offsets.z);
-        if (!offsetResult?.ok) {
-            gui_log(i18n.getMessage("magCalibrationSaveError"));
-            return;
-        }
-        magNeedsCalibration.value = false;
-
         // Persist alignment + declination to EEPROM and reboot (standard save flow).
         if (!(await saveConfig())) {
             gui_log(i18n.getMessage("magCalibrationSaveError"));
@@ -1939,15 +1995,7 @@ function exportFullCalModel() {
         return;
     }
     const geoRef = calGeoRef.value || getGeoReference();
-    const align_mag = fcStore.sensorAlignment.align_mag || 0;
-    const customAngles =
-        align_mag === 9
-            ? {
-                  roll: fcStore.sensorAlignment.mag_align_roll || 0,
-                  pitch: fcStore.sensorAlignment.mag_align_pitch || 0,
-                  yaw: fcStore.sensorAlignment.mag_align_yaw || 0,
-              }
-            : null;
+    const { alignment: align_mag, customAngles, boardAlignment: board } = r.capturedUnder;
 
     const model = buildCharacterizationModel({
         solverResult: {
@@ -1961,6 +2009,7 @@ function exportFullCalModel() {
             custom_angles: align_mag === 9 && customAngles ? { ...customAngles } : null,
             mag_zero: cal.firmwareOffsets ? { ...cal.firmwareOffsets } : null,
             mag_zero_known: cal.firmwareOffsets !== null,
+            board_alignment: { ...board },
         },
         ellipsoidParams: r.ellipsoid,
         calibrationOffsets: r.offsets,

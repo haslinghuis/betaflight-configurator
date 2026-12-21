@@ -36,6 +36,7 @@ import {
     ALIGNMENT_MATRICES,
     type Mat3,
 } from "../../src/js/utils/magAlignment";
+import { boardMatrixOf } from "../../src/js/utils/boardAlignment";
 import { characterizeTumble, type TumbleSample } from "../../src/js/utils/magCharacterizationCompute";
 
 function mulberry32(seed: number): () => number {
@@ -268,4 +269,101 @@ describe("characterizeTumble — synthetic oracle", () => {
         }
         expect(result.error).toBeDefined();
     });
+});
+
+/** Firmware buildRotationMatrix() (common/vector.c), angles in degrees. */
+function firmwareBuildRotationMatrix(rollDeg: number, pitchDeg: number, yawDeg: number): Mat3 {
+    const [sx, cx] = [Math.sin(rollDeg * DEG), Math.cos(rollDeg * DEG)];
+    const [sy, cy] = [Math.sin(pitchDeg * DEG), Math.cos(pitchDeg * DEG)];
+    const [sz, cz] = [Math.sin(yawDeg * DEG), Math.cos(yawDeg * DEG)];
+    return [
+        [cz * cy, -cy * sz, sy],
+        [sz * cx + sx * cz * sy, cz * cx - sx * sz * sy, -sx * cy],
+        [sx * sz - cz * cx * sy, sx * cz + sz * cx * sy, cy * cx],
+    ];
+}
+
+describe("boardMatrixOf", () => {
+    it("matches the firmware alignBoard() (transposed buildRotationMatrix)", () => {
+        const rng = mulberry32(3);
+        for (let i = 0; i < 20; i++) {
+            const a = { roll: (rng() - 0.5) * 360, pitch: (rng() - 0.5) * 180, yaw: rng() * 360 };
+            const expected = mat3transpose(firmwareBuildRotationMatrix(a.roll, a.pitch, a.yaw));
+            const actual = boardMatrixOf(a);
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    expect(actual[r][c]).toBeCloseTo(expected[r][c], 9);
+                }
+            }
+        }
+    });
+
+    it("treats board yaw 90 like the CW90 preset and a missing alignment as identity", () => {
+        const b = boardMatrixOf({ roll: 0, pitch: 0, yaw: 90 });
+        expect(rotationAngleDeg(b, ALIGNMENT_MATRICES[2])).toBeLessThan(1e-6);
+        expect(rotationAngleDeg(boardMatrixOf(null), ALIGNMENT_MATRICES[1])).toBeLessThan(1e-6);
+    });
+});
+
+describe("characterizeTumble — non-zero board alignment (#5951)", () => {
+    const FIELD = 480;
+    const BIAS_SENSOR = [-90, 200, 300];
+
+    /**
+     * Firmware model: MSP_RAW_IMU = B · R_cur · s (offsets already added back), where
+     * s = (B · R_mag)ᵀ · field_body · FIELD + bias, i.e. the physical mount is B · R_mag.
+     */
+    function captureWithBoard(seed: number, B: Mat3, R_mag: Mat3, R_cur: Mat3, inclDeg: number): TumbleSample[] {
+        const R_capture = mat3mul(B, R_cur);
+        return generateTumble(mulberry32(seed), { R_plant: mat3mul(B, R_mag), inclDeg, numSamples: 600 }).map((s) => {
+            const raw = [s.x * FIELD + BIAS_SENSOR[0], s.y * FIELD + BIAS_SENSOR[1], s.z * FIELD + BIAS_SENSOR[2]];
+            const m = mat3mulVec(R_capture, raw);
+            return { ...s, x: m[0], y: m[1], z: m[2] };
+        });
+    }
+
+    const cases: Array<{ name: string; board: { roll: number; pitch: number; yaw: number }; R_cur: Mat3 }> = [
+        {
+            name: "board yaw 90, captured under CW0",
+            board: { roll: 0, pitch: 0, yaw: 90 },
+            R_cur: ALIGNMENT_MATRICES[1],
+        },
+        {
+            name: "board yaw 90, captured under CW180FLIP",
+            board: { roll: 0, pitch: 0, yaw: 90 },
+            R_cur: ALIGNMENT_MATRICES[7],
+        },
+        {
+            name: "board roll 30 / yaw 45, captured under CW90",
+            board: { roll: 30, pitch: 0, yaw: 45 },
+            R_cur: ALIGNMENT_MATRICES[2],
+        },
+    ];
+
+    for (const { name, board, R_cur } of cases) {
+        it(`recovers a CW180FLIP mag alignment and body-frame offsets: ${name}`, () => {
+            const B = boardMatrixOf(board);
+            const R_mag = ALIGNMENT_MATRICES[7];
+            const samples = captureWithBoard(11, B, R_mag, R_cur, 67);
+
+            const result = characterizeTumble({
+                samples,
+                currentMatrix: R_cur,
+                boardMatrix: B,
+                inclinationRad: 67 * DEG,
+            });
+
+            if (!result.ok) {
+                throw new Error(`expected a successful characterization, got: ${result.error}`);
+            }
+            // The mag alignment alone: the firmware applies B on top of it.
+            expect(result.preset).toBe(7);
+
+            // magZero is subtracted after both alignments: B · R_mag · bias.
+            const expected = mat3mulVec(mat3mul(B, R_mag), BIAS_SENSOR);
+            expect(Math.abs(result.offsets.x - expected[0])).toBeLessThan(15);
+            expect(Math.abs(result.offsets.y - expected[1])).toBeLessThan(15);
+            expect(Math.abs(result.offsets.z - expected[2])).toBeLessThan(15);
+        });
+    }
 });

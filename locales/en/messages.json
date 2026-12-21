@@ -1686,8 +1686,8 @@
     "boardAlignmentWizard-NoAccelerometer": {
         "message": "An accelerometer is required to run this wizard."
     },
-    "boardAlignmentWizard-AccNeedsCalibration": {
-        "message": "Please calibrate the accelerometer before running this wizard."
+    "boardAlignmentWizard-AccCalibrationUnknown": {
+        "message": "Could not read the accelerometer calibration. If it was made with a different board alignment, for example before the board was mounted tilted or upside down, the result can be wrong."
     },
     "boardAlignmentWizard-AlignmentReadFailed": {
         "message": "Could not read the board alignment from the flight controller. The wizard was not started."
@@ -7613,6 +7613,9 @@
     },
     "magCalibrationFullCustomUnsupported": {
         "message": "Firmware {{version}} is too old for CUSTOM mag alignment (needs {{min}}+). Update firmware, then apply."
+    },
+    "magCalibrationFullBoardAlignmentUnsaved": {
+        "message": "Board alignment differs from the one this calibration was captured with. Applying it now would save a mismatched setup. Revert the board alignment, or save it and run the calibration again."
     },
     "magCalibrationFullApplied": {
         "message": "Calibration applied and saved"

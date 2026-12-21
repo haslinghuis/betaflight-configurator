@@ -90,6 +90,8 @@ export interface CapturedUnder {
     custom_angles: EulerAngles | null;
     mag_zero: Vec3 | null;
     mag_zero_known: boolean;
+    /** board_align_roll/pitch/yaw (degrees); the firmware applies it after the mag alignment. */
+    board_alignment: EulerAngles;
 }
 
 /** Soft-iron sanity gates: the per-check values plus an overall verdict. */
@@ -170,7 +172,7 @@ export interface CharacterizationModel {
     downstream_fusion: DownstreamFusion;
 }
 
-export const MODEL_SCHEMA_VERSION = "2.2";
+export const MODEL_SCHEMA_VERSION = "2.3";
 export const MODEL_SCHEMA_URL = `https://betaflight.com/blackbox/mag-characterization-model/${MODEL_SCHEMA_VERSION}`;
 
 /** Normalize a heading to [0, 360). */
@@ -290,8 +292,9 @@ export function computeMagQualityBounds(softIron: Mat3 | null, fieldNt: number |
  *    calibration's MEASURED residual (isotropic from the ellipsoid fit). A
  *    good calibration earns tight mag trust; a marginal one is auto-downweighted.
  *  - quality_bounds: independent sanity gates (computeMagQualityBounds).
- *  - frame: the body frame of center/soft_iron/hard_iron and of the live magADC
- *    the estimator applies them to (FRD — firmware-verified).
+ *  - frame: the body frame of hard_iron and of the live magADC the estimator
+ *    applies it to (FRD — firmware-verified). center/soft_iron are in the raw
+ *    sensor frame (see buildCharacterizationModel).
  *
  * @param solverResiduals - unused currently, kept for future per-axis noise; pass null for now
  */
@@ -346,10 +349,11 @@ export function computeDownstreamFusion(
  * Build the calibration model object.
  *
  * Frame conventions: `captured_under` is the FC configuration active during
- * capture; `ellipsoid_correction` (center, soft_iron) is expressed in that
- * CAPTURE frame; `hard_iron` is expressed in the PROPOSED alignment frame
- * (the literal `set mag_calibration` values). All are in the FRD body frame
- * (see `downstream_fusion.frame`).
+ * capture, including the board alignment B. `ellipsoid_correction` (center,
+ * soft_iron) is expressed in the RAW SENSOR frame: the capture alignment
+ * B · R_mag is removed before the fit. `hard_iron` is expressed in the body
+ * frame after the PROPOSED mag alignment and B (the literal
+ * `set mag_calibration` values). `downstream_fusion.frame` names the body frame.
  *
  * @param gpsLat - raw MSP value (deg x 1e7)
  * @param gpsLon - raw MSP value (deg x 1e7)

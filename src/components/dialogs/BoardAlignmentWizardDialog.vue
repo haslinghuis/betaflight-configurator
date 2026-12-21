@@ -15,8 +15,8 @@
                         <div v-if="!hasAccSensor" class="wizard-warning">
                             {{ i18nMessage("boardAlignmentWizard-NoAccelerometer") }}
                         </div>
-                        <div v-else-if="accNeedsCalibration" class="wizard-warning">
-                            {{ i18nMessage("boardAlignmentWizard-AccNeedsCalibration") }}
+                        <div v-else-if="accCalibrationUnknown" class="wizard-warning">
+                            {{ i18nMessage("boardAlignmentWizard-AccCalibrationUnknown") }}
                         </div>
                     </div>
 
@@ -179,13 +179,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, type PropType } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { useFlightControllerStore } from "@/stores/fc";
 import Model from "@/js/model";
 import { i18n } from "@/js/localization";
 import { have_sensor } from "@/js/sensor_helpers";
 import { bit_check } from "@/js/bit";
-import { detectBoardAlignment, meanVec3, tiltAngleDeg, matrixToEuler } from "@/js/utils/boardAlignment";
+import {
+    boardMatrixOf,
+    detectBoardAlignment,
+    meanVec3,
+    sameBoardRotation,
+    withoutAccCalibration,
+    tiltAngleDeg,
+    matrixToEuler,
+} from "@/js/utils/boardAlignment";
 import { eulerToMatrix } from "@/js/utils/magAlignment";
 import { useBoardAlignmentPolling } from "@/composables/sensors/useBoardAlignmentPolling";
 
@@ -201,12 +209,17 @@ interface Alignment {
 type Vec = number[];
 type Mat3 = number[][];
 
-const props = defineProps({
-    currentAlignment: {
-        type: Object as PropType<Alignment>,
-        required: true,
-    },
-});
+const props = defineProps<{
+    /** The board alignment the readings were taken under (the FC's). */
+    currentAlignment: Alignment;
+    /** The value the tab would save (the form, which may hold unsaved edits); unset = currentAlignment. */
+    pendingAlignment?: Alignment | null;
+    /**
+     * The FC's acc_calibration x, y, z (raw counts), added back to each sample so a calibration made
+     * under another board alignment cannot skew the result. null when it could not be read.
+     */
+    accCalibration?: readonly number[] | null;
+}>();
 
 const emit = defineEmits<{ apply: [alignment: Alignment]; close: [] }>();
 
@@ -303,15 +316,16 @@ const hasAccSensor = computed(() => {
     return have_sensor(sensors, "acc");
 });
 
-const accNeedsCalibration = computed(() => {
+// The wizard reads gravity, which an uncalibrated accelerometer reports well within the 45° snap,
+// so it does not need a calibration. It needs the absence of one it cannot undo: a calibration made
+// under another board alignment shifts the level reading to "upright" whatever the mount.
+const accHasBeenCalibrated = computed(() => {
     const flags = fcStore.config?.configurationProblems;
-    if (flags === undefined) {
-        return false;
-    }
-    return bit_check(flags, ACC_NEEDS_CALIBRATION_BIT);
+    return flags !== undefined && !bit_check(flags, ACC_NEEDS_CALIBRATION_BIT);
 });
+const accCalibrationUnknown = computed(() => !props.accCalibration && accHasBeenCalibrated.value);
 
-const canStartWizard = computed(() => hasAccSensor.value && !accNeedsCalibration.value);
+const canStartWizard = computed(() => hasAccSensor.value);
 
 const isCollectingPhase = computed(() => COLLECTING_PHASES.has(phase.value));
 const isConfirmedPhase = computed(() => CONFIRMED_PHASES.has(phase.value));
@@ -542,11 +556,12 @@ let tiltHistory: number[] = [];
 let phaseEnteredAt = 0;
 
 function onImuSample() {
-    const accel = [
+    const reported = [
         fcStore.sensorData.accelerometer[0],
         fcStore.sensorData.accelerometer[1],
         fcStore.sensorData.accelerometer[2],
     ];
+    const accel = props.accCalibration ? withoutAccCalibration(reported, props.accCalibration) : reported;
     const gyro = [fcStore.sensorData.gyroscope[0], fcStore.sensorData.gyroscope[1], fcStore.sensorData.gyroscope[2]];
 
     accelBuf.push(accel);
@@ -779,8 +794,10 @@ function runComputation() {
         detected.yaw = result.yaw;
         confidence.value = result.confidence;
 
-        const current = props.currentAlignment;
-        if (result.roll === current.roll && result.pitch === current.pitch && result.yaw === current.yaw) {
+        // "No change" only when nothing would be saved either: an unsaved edit that the result
+        // contradicts has to go through Apply, which puts the detected value in the form.
+        const pending = props.pendingAlignment ?? props.currentAlignment;
+        if (sameBoardRotation(result, props.currentAlignment) && sameBoardRotation(result, pending)) {
             phase.value = "result_nochange";
         } else {
             enterTestPhase();
@@ -800,14 +817,9 @@ function startWizard() {
 }
 
 function enterTestPhase() {
-    // Yaw values are in Betaflight's CW-positive convention; negate before eulerToMatrix
-    // (which uses standard CCW-positive) to get the correct rotation matrices.
-    const rOld = eulerToMatrix(
-        props.currentAlignment.roll || 0,
-        props.currentAlignment.pitch || 0,
-        -(props.currentAlignment.yaw || 0),
-    );
-    const rNew = eulerToMatrix(detected.roll, detected.pitch, -detected.yaw);
+    // The board rotations the firmware applies (alignBoard), old and proposed.
+    const rOld = boardMatrixOf(props.currentAlignment);
+    const rNew = boardMatrixOf(detected);
     testCorrectionMatrix = mat3Mul(rNew, mat3Transpose(rOld));
     yawFix.value = 0; // will be set to first real sample in startLiveAttitudeRender
     phase.value = "test";

@@ -7,11 +7,15 @@ import { useAuxiliarySave } from "../../../../src/composables/auxiliary/useAuxil
 import type { Mode } from "../../../../src/js/utils/modeRanges";
 
 const saveToEeprom = vi.fn();
+const openInfo = vi.fn();
 
 vi.mock("../../../../src/js/msp/MSPHelper", () => ({ mspHelper: { sendModeRanges: vi.fn() } }));
 vi.mock("../../../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom }) }));
+vi.mock("../../../../src/composables/useDialog", () => ({ useDialog: () => ({ openInfo }) }));
 vi.mock("../../../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
-vi.mock("../../../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
+vi.mock("../../../../src/js/localization", () => ({
+    i18n: { getMessage: (key: string, params?: Record<string, string>) => (params ? `${key}:${params.modes}` : key) },
+}));
 
 const ARM: Mode = { id: 0, entries: [{ kind: "range", auxChannelIndex: 1, modeLogic: 0, sliderRange: [1700, 2100] }] };
 
@@ -83,5 +87,38 @@ describe("useAuxiliarySave", () => {
         await save([ARM]);
 
         expect(markClean).not.toHaveBeenCalled();
+    });
+
+    it("refuses to send anything while a range is still on Auto, naming the modes", async () => {
+        fcStore.auxConfig = ["ARM", "ANGLE", "BEEPER"];
+        fcStore.auxConfigIds = [0, 1, 13];
+        const auto: Mode = {
+            id: 1,
+            entries: [{ kind: "range", auxChannelIndex: -1, modeLogic: 0, sliderRange: [1300, 1700] }],
+        };
+        const { saveModes, isSaving } = useAuxiliarySave([ARM, auto], ref(0), { takeSnapshot, markClean });
+
+        expect(await saveModes()).toBe(false);
+
+        expect(openInfo).toHaveBeenCalledExactlyOnceWith("warningTitle", "auxiliaryChannelRequired:ANGLE");
+        expect(mspHelper.sendModeRanges).not.toHaveBeenCalled();
+        expect(saveToEeprom).not.toHaveBeenCalled();
+        expect(markClean).not.toHaveBeenCalled();
+        expect(fcStore.modeRanges).toEqual([]);
+        expect(isSaving.value).toBe(false);
+    });
+
+    it("names a blocked mode as the tab labels it", async () => {
+        fcStore.auxConfig = ["CAMERA CONTROL 1"];
+        fcStore.auxConfigIds = [32];
+        fcStore.serialConfig.ports = [{ functions: ["RUNCAM_DEVICE_CONTROL"] }] as typeof fcStore.serialConfig.ports;
+        const camera: Mode = {
+            id: 32,
+            entries: [{ kind: "range", auxChannelIndex: -1, modeLogic: 0, sliderRange: [1300, 1700] }],
+        };
+
+        await save([camera]);
+
+        expect(openInfo).toHaveBeenCalledExactlyOnceWith("warningTitle", "auxiliaryChannelRequired:modeCameraWifi");
     });
 });

@@ -2820,6 +2820,10 @@
     "auxiliaryAutoChannelSelect": {
         "message": "AUTO"
     },
+    "auxiliaryChannelRequired": {
+        "message": "Choose an AUX channel for {{modes}} before saving",
+        "description": "Shown in the MODES TAB when saving while a range is still on AUTO; {{modes}} lists the affected mode names."
+    },
     "auxiliaryLinkNone": {
         "message": "None"
     },

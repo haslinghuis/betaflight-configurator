@@ -66,6 +66,18 @@ describe("useFlightPlan", () => {
         expect(plan.addWaypoint({ type: "alt_change", altitude: 500, latitude: 1000 })).toBe(true);
     });
 
+    it("adds a return to launch without a position", async () => {
+        const { useFlightPlan, hasWaypointPosition } = await loadFlightPlan();
+        const plan = useFlightPlan();
+
+        expect(plan.addWaypoint({ type: "rtl", latitude: 1000 })).toBe(true);
+        expect(hasWaypointPosition("rtl")).toBe(false);
+        expect(hasWaypointPosition("delay")).toBe(false);
+        expect(hasWaypointPosition("land")).toBe(true);
+        expect(hasWaypointPosition(undefined)).toBe(true);
+        expect(plan.positionalWaypoints.value).toHaveLength(0);
+    });
+
     it("treats a missing type as positional", async () => {
         const { isModifierWaypointType } = await loadFlightPlan();
 
@@ -86,12 +98,14 @@ describe("useFlightPlan", () => {
         const plan = useFlightPlan();
         plan.addWaypoint({ latitude: 47.1234567, longitude: 8.7654321, altitude: 100, speed: 20, type: "hold" });
         plan.addWaypoint({ type: "yaw_rate", speed: 30 });
+        plan.addWaypoint({ type: "rtl" });
         await plan.saveToFC();
 
         const inserts = sent.filter((command) => command.startsWith("waypoint insert "));
         expect(inserts).toEqual([
             "waypoint insert 0 47.1234567 8.7654321 3048 1029 HOLD 0 ORBIT",
             "waypoint insert 1 0.0000000 0.0000000 12192 30 YAW_RATE 0 ORBIT",
+            "waypoint insert 2 0.0000000 0.0000000 12192 514 RTL 0 ORBIT",
         ]);
 
         replayed = inserts;
@@ -117,6 +131,16 @@ describe("useFlightPlan", () => {
                 duration: 0,
                 pattern: "orbit",
                 order: 1,
+            },
+            {
+                latitude: 0,
+                longitude: 0,
+                altitude: 400,
+                speed: 10,
+                type: "rtl",
+                duration: 0,
+                pattern: "orbit",
+                order: 2,
             },
         ]);
     });

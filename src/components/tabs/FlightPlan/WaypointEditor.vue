@@ -130,7 +130,7 @@ const {
     addWaypoint,
     updateWaypoint,
     cancelEdit,
-    isModifierWaypointType,
+    hasWaypointPosition,
 } = useFlightPlan();
 const {
     unitSystem,
@@ -217,6 +217,7 @@ const typeItems = computed(() => [
     { label: t("flightPlanTypeAltChange"), value: "alt_change" },
     { label: t("flightPlanTypeDelay"), value: "delay" },
     { label: t("flightPlanTypeYawRate"), value: "yaw_rate" },
+    { label: t("flightPlanTypeRtl"), value: "rtl" },
 ]);
 
 const patternItems = computed(() => [
@@ -225,12 +226,11 @@ const patternItems = computed(() => [
     { label: t("flightPlanPatternOrbit"), value: "orbit" },
 ]);
 
-// Field visibility per waypoint type. Modifier types ignore lat/lon, and each
+// Field visibility per waypoint type. Modifier types and RTL ignore lat/lon, and each
 // modifier uses just one storage slot (alt, duration or speed-as-deg/s).
-const isModifier = computed(() => isModifierWaypointType(form.type));
-const showPosition = computed(() => !isModifier.value);
-const showAltitude = computed(() => !isModifier.value || form.type === "alt_change");
-const showSpeed = computed(() => !isModifier.value);
+const showPosition = computed(() => hasWaypointPosition(form.type));
+const showAltitude = computed(() => showPosition.value || form.type === "alt_change");
+const showSpeed = computed(() => showPosition.value);
 const showYawRate = computed(() => form.type === "yaw_rate");
 const showDuration = computed(() => form.type === "hold" || form.type === "delay");
 const durationLabel = computed(() => (form.type === "delay" ? t("flightPlanDelayDuration") : t("flightPlanDuration")));
@@ -347,6 +347,8 @@ const buildPayload = () => {
             return { ...base, duration: form.duration };
         case "yaw_rate":
             return { ...base, speed: form.speed };
+        case "rtl":
+            return base;
         case "hold":
             return {
                 ...base,

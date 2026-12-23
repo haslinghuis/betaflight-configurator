@@ -3428,6 +3428,14 @@
         "message": "Yaw Rate Cap",
         "description": "Modifier waypoint type: caps the yaw rate of the next positional waypoint"
     },
+    "flightPlanTypeRtl": {
+        "message": "Return to Launch",
+        "description": "Waypoint type: flies home and lands, as RTL mode does"
+    },
+    "flightPlanRtlDetails": {
+        "message": "Flies home and lands",
+        "description": "Waypoint list detail for a Return to Launch waypoint"
+    },
     "flightPlanDuration": {
         "message": "Hold Duration <span class=\"units\">min</span>"
     },

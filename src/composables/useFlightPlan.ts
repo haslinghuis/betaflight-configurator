@@ -45,6 +45,7 @@ const TYPE_TO_CLI: Record<string, string | undefined> = {
     alt_change: "ALT_CHANGE",
     delay: "DELAY",
     yaw_rate: "YAW_RATE",
+    rtl: "RTL",
 };
 
 // Type mapping (firmware → configurator)
@@ -57,6 +58,7 @@ const CLI_TO_TYPE: Record<string, string | undefined> = {
     ALT_CHANGE: "alt_change",
     DELAY: "delay",
     YAW_RATE: "yaw_rate",
+    RTL: "rtl",
 };
 
 // Modifier types carry no horizontal position; they mutate executor state and
@@ -64,6 +66,9 @@ const CLI_TO_TYPE: Record<string, string | undefined> = {
 const MODIFIER_TYPES = new Set(["alt_change", "delay", "yaw_rate"]);
 
 export const isModifierWaypointType = (type: string | undefined) => type !== undefined && MODIFIER_TYPES.has(type);
+
+// RTL flies home, so it has no position of its own either.
+export const hasWaypointPosition = (type: string | undefined) => !isModifierWaypointType(type) && type !== "rtl";
 
 // Pattern mapping (configurator → firmware)
 const PATTERN_TO_CLI: Record<string, string | undefined> = {
@@ -121,7 +126,7 @@ const sortedWaypoints = computed(() => {
 // Positional waypoints only — used by map and elevation profile, which both
 // rely on lat/lon and would otherwise plot modifier waypoints at (0,0).
 const positionalWaypoints = computed(() => {
-    return sortedWaypoints.value.filter((wp) => !isModifierWaypointType(wp.type));
+    return sortedWaypoints.value.filter((wp) => hasWaypointPosition(wp.type));
 });
 
 const selectedWaypoint = computed(() => {
@@ -179,9 +184,9 @@ function validatePositionalWaypoint(waypointData: WaypointInput): boolean {
 export function useFlightPlan() {
     // Validate waypoint data
     const validateWaypoint = (waypointData: WaypointInput) => {
-        // Modifier types carry no horizontal position — skip coord checks but
+        // Modifier types and RTL carry no horizontal position — skip coord checks but
         // still validate the slot that's meaningful for each modifier type.
-        if (isModifierWaypointType(waypointData.type)) {
+        if (!hasWaypointPosition(waypointData.type)) {
             return validateModifierWaypoint(waypointData);
         }
         return validatePositionalWaypoint(waypointData);
@@ -526,6 +531,7 @@ export function useFlightPlan() {
             alt_change: i18n.getMessage("flightPlanTypeAltChange"),
             delay: i18n.getMessage("flightPlanTypeDelay"),
             yaw_rate: i18n.getMessage("flightPlanTypeYawRate"),
+            rtl: i18n.getMessage("flightPlanTypeRtl"),
         };
         return labels[type] || type;
     };
@@ -564,5 +570,6 @@ export function useFlightPlan() {
         cancelEdit,
         getWaypointTypeLabel,
         isModifierWaypointType,
+        hasWaypointPosition,
     };
 }

@@ -1,26 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { effectScope } from "vue";
+import { effectScope, type Ref } from "vue";
 
 // ---------------------------------------------------------------------------
 // The connect dropdown is where a saved address turns into an actual connection:
 // the menu item has to route through the "manual" pseudo-device with portOverride
 // set, or the attempt goes to whatever was selected before. That portOverride is
-// then what serial_backend opens — see serial_backend.test.ts.
+// then what the connection session opens — see connection_session.test.ts.
 // ---------------------------------------------------------------------------
 
-const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted(() => ({
-    DeviceHandler: {
-        devicePicker: { selectedDevice: "noselection", portOverride: "", autoConnect: false },
-        devicePickerDisabled: false,
-        currentSerialPorts: [],
-        currentUsbPorts: [],
-        currentBluetoothPorts: [],
-        showSerialOption: false,
-        showUsbOption: false,
-        showBluetoothOption: false,
-        showVirtualMode: false,
-        showManualMode: true,
+const { Discovery, connectDisconnect, expertMode, networkOnly } = vi.hoisted(() => ({
+    Discovery: {
         selectActivePort: vi.fn(),
         requestDevicePermission: vi.fn(),
     },
@@ -29,27 +19,28 @@ const { DeviceHandler, connectDisconnect, expertMode, networkOnly } = vi.hoisted
     networkOnly: { enabled: false },
 }));
 
-// Mirrors the real gate in device_handler.js: a browser with nothing but the network, or
-// the development option behind expert mode.
-DeviceHandler.manualModeAvailable = () => networkOnly.enabled || (DeviceHandler.showManualMode && expertMode.enabled);
-
-vi.mock("../../src/js/device_handler", () => ({ __esModule: true, default: DeviceHandler }));
-vi.mock("../../src/js/serial_backend", () => ({ __esModule: true, connectDisconnect, disconnect: vi.fn() }));
-vi.mock("../../src/js/localization", () => ({ __esModule: true, i18n: { getMessage: (key) => key } }));
+vi.mock("../../src/js/discovery", () => ({ __esModule: true, default: Discovery }));
+vi.mock("../../src/js/platform", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/platform")>()),
+    getPlatformOptions: () => ({ serial: false, bluetooth: false, usb: false, tcp: false }),
+}));
+vi.mock("../../src/js/connection_session", () => ({ __esModule: true, connectDisconnect, disconnect: vi.fn() }));
+vi.mock("../../src/js/localization", () => ({ __esModule: true, i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/utils/isExpertModeEnabled", () => ({
     __esModule: true,
     isExpertModeEnabled: () => expertMode.enabled,
 }));
 vi.mock("../../src/js/utils/checkCompatibility", () => ({
     __esModule: true,
-    isAndroid: () => false,
-    isTauri: () => false,
     isNetworkOnlyBrowser: () => networkOnly.enabled,
 }));
 // The web shell's TCP slot is a WebSocket, so raw tcp:// targets cannot be opened.
 vi.mock("../../src/js/serial", () => ({
     __esModule: true,
-    serial: { canOpen: (target) => !/^tcp:\/\//i.test(target) },
+    serial: {
+        canOpen: (target: string) => !target.toLowerCase().startsWith("tcp://"),
+        capabilitiesOf: () => ({ rawTcp: false }),
+    },
 }));
 vi.mock("../../src/stores/connection", () => ({
     __esModule: true,
@@ -59,9 +50,21 @@ vi.mock("../../src/stores/connection", () => ({
 import ConnectButton from "../../src/components/device-picker/ConnectButton.vue";
 import { useConnectionBookmarksStore } from "../../src/stores/connectionBookmarks";
 import { get as getConfig } from "../../src/js/ConfigStorage";
+import { useDevicesStore } from "../../src/stores/devices";
 
-const mountLogic = () => effectScope().run(() => ConnectButton.setup({}, { emit: vi.fn() }));
-const item = (api, label) => api.menuItems.value.find((entry) => entry.label === label);
+/** What ConnectButton's setup() returns, as these tests use it. */
+interface ConnectButtonApi {
+    mainLabel: Ref<string>;
+    dialogOpen: Ref<boolean>;
+    dialogMode: Ref<string>;
+    menuItems: Ref<Array<{ label?: string; onSelect?: () => void }>>;
+    onConnectClick: () => Promise<void>;
+}
+
+// setup() is typed for the component runtime; the tests call it directly with an emit only.
+const setup = ConnectButton.setup as unknown as (props: object, ctx: { emit: () => void }) => ConnectButtonApi;
+const mountLogic = (): ConnectButtonApi => effectScope().run(() => setup({}, { emit: vi.fn() }))!;
+const item = (api: ConnectButtonApi, label: string) => api.menuItems.value.find((entry) => entry.label === label);
 
 beforeEach(() => {
     localStorage.clear();
@@ -69,11 +72,11 @@ beforeEach(() => {
     connectDisconnect.mockClear();
     expertMode.enabled = true;
     networkOnly.enabled = false;
-    DeviceHandler.showManualMode = true;
-    DeviceHandler.selectActivePort.mockReset();
-    DeviceHandler.requestDevicePermission.mockReset();
-    DeviceHandler.devicePicker.selectedDevice = "noselection";
-    DeviceHandler.devicePicker.portOverride = "";
+    Discovery.selectActivePort.mockReset();
+    Discovery.requestDevicePermission.mockReset();
+    // The device store's real manual-mode gate: the network-only browser, or the development
+    // option behind expert mode.
+    useDevicesStore().$patch({ showManualMode: true, selected: null, portOverride: "" });
 });
 
 describe("connecting to a bookmark from the dropdown", () => {
@@ -81,10 +84,10 @@ describe("connecting to a bookmark from the dropdown", () => {
         useConnectionBookmarksStore().save("ws://192.168.4.1:6761", "Wi-Fi quad");
 
         const api = mountLogic();
-        item(api, "Wi-Fi quad").onSelect();
+        item(api, "Wi-Fi quad")?.onSelect?.();
 
-        expect(DeviceHandler.devicePicker.selectedDevice).toBe("manual");
-        expect(DeviceHandler.devicePicker.portOverride).toBe("ws://192.168.4.1:6761");
+        expect(useDevicesStore().selected).toEqual({ type: "manual" });
+        expect(useDevicesStore().portOverride).toBe("ws://192.168.4.1:6761");
         // Persisted, so a restart still has the address to connect to.
         expect(getConfig("portOverride").portOverride).toBe("ws://192.168.4.1:6761");
         expect(connectDisconnect).toHaveBeenCalledTimes(1);
@@ -94,9 +97,9 @@ describe("connecting to a bookmark from the dropdown", () => {
     it("offers the seeded SITL target too", () => {
         const api = mountLogic();
 
-        item(api, "Betaflight SITL").onSelect();
+        item(api, "Betaflight SITL")?.onSelect?.();
 
-        expect(DeviceHandler.devicePicker.portOverride).toBe("ws://127.0.0.1:6761");
+        expect(useDevicesStore().portOverride).toBe("ws://127.0.0.1:6761");
         expect(connectDisconnect).toHaveBeenCalledTimes(1);
     });
 
@@ -107,7 +110,7 @@ describe("connecting to a bookmark from the dropdown", () => {
         expect(item(mountLogic(), "Wi-Fi quad")).toBeUndefined();
 
         expertMode.enabled = true;
-        DeviceHandler.showManualMode = false;
+        useDevicesStore().showManualMode = false;
         expect(item(mountLogic(), "Wi-Fi quad")).toBeUndefined();
     });
 
@@ -129,7 +132,7 @@ describe("connecting to a bookmark from the dropdown", () => {
 
         expertMode.enabled = false;
         networkOnly.enabled = true;
-        DeviceHandler.showManualMode = false;
+        useDevicesStore().showManualMode = false;
 
         expect(item(mountLogic(), "Wi-Fi quad")).toBeDefined();
     });
@@ -152,14 +155,14 @@ describe("connecting to a bookmark from the dropdown", () => {
     it("opens the manual dialog instead of asking for serial permission", async () => {
         networkOnly.enabled = true;
         expertMode.enabled = false;
-        DeviceHandler.devicePicker.selectedDevice = "noselection";
+        useDevicesStore().select(null);
 
         const api = mountLogic();
         await api.onConnectClick();
 
         expect(api.dialogOpen.value).toBe(true);
         expect(api.dialogMode.value).toBe("manual");
-        expect(DeviceHandler.requestDevicePermission).not.toHaveBeenCalled();
+        expect(Discovery.requestDevicePermission).not.toHaveBeenCalled();
         expect(connectDisconnect).not.toHaveBeenCalled();
     });
 });

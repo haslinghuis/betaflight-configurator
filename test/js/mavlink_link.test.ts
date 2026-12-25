@@ -137,7 +137,7 @@ describe("MavlinkLink", () => {
         expect(transport.dispose).toHaveBeenCalledOnce();
     });
 
-    it("waits for a transport that opens after connect() resolves (WebSocket)", async () => {
+    it("waits for a transport that opens late", async () => {
         transport.openLater = true;
         const pending = link.connect("ws://127.0.0.1:5862");
         await vi.advanceTimersByTimeAsync(100);
@@ -175,14 +175,6 @@ describe("MavlinkLink", () => {
         expect(await pending).toBe(false);
         await vi.advanceTimersByTimeAsync(0);
         expect(transport.dispose).toHaveBeenCalledOnce();
-    });
-
-    it("gives up when the transport never answers", async () => {
-        transport.openLater = true;
-        const pending = link.connect("ws://127.0.0.1:5862");
-        await vi.advanceTimersByTimeAsync(20_000);
-        expect(await pending).toBe(false);
-        expect(transport.disconnect).toHaveBeenCalled();
     });
 
     it("gives up on an adapter call that never settles, and closes the port if it opens late", async () => {

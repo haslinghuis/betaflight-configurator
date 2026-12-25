@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 
 const { platform, protocol, loader, transport, esptool } = vi.hoisted(() => {
     const loader = {
@@ -29,7 +30,8 @@ const { platform, protocol, loader, transport, esptool } = vi.hoisted(() => {
     };
     const transport = { disconnect: vi.fn() };
     return {
-        platform: { tauri: false, android: false },
+        // What the facade's serial slot reports: only WebSerial gives a native port.
+        platform: { nativePort: true },
         protocol: {
             connected: false,
             disconnect: vi.fn(),
@@ -53,32 +55,48 @@ vi.mock("../../src/js/localization", () => ({
         getMessage: (key: string, args?: unknown[]) => (args ? `${key}:${args.join(",")}` : key),
     },
 }));
-vi.mock("../../src/js/serial", () => ({ serial: { selectProtocol: vi.fn(() => protocol) } }));
-vi.mock("../../src/js/utils/checkCompatibility", () => ({
-    isTauri: () => platform.tauri,
-    isAndroid: () => platform.android,
-}));
+// The facade's own handover is tested in serial.test.ts; here it stands in for one transport.
+vi.mock("../../src/js/serial", async () => {
+    const serial = {
+        takeNativePort: vi.fn(async (address: { id: string }) => {
+            const port = protocol.getNativePort(address.id);
+            if (port && protocol.connected) {
+                await protocol.disconnect();
+            }
+            return port;
+        }),
+        capabilitiesOf: vi.fn(() => ({ nativePort: platform.nativePort })),
+    };
+    return (await import("./leaseLinkMock")).serialModule(serial);
+});
 vi.mock("esptool-js", () => esptool);
 
 const { default: ESP32 } = await import("../../src/js/protocols/esp32");
+const { getConnectionManager } = await import("../../src/stores/connectionInstances");
+
+/** A new flash lease: the native port is taken through it. */
+function flashLease() {
+    return getConnectionManager().acquireOperation("firmware_flasher");
+}
 
 const TYPES = { NEUTRAL: "neutral", VALID: "valid", INVALID: "invalid", ACTION: "action", FLASHING: "flashing" };
 const IMAGE = new Uint8Array([0xe9, 1, 2, 3]);
 const nativePort = { readable: null };
 
-function flash(image = IMAGE) {
+function flash(image = IMAGE, lease = flashLease()) {
     const flashingMessage = vi.fn();
     const flashProgress = vi.fn();
-    const result = ESP32.connect("serial_0", 460800, image, {
+    const result = ESP32.connect({ type: "serial", id: "serial_0" }, 460800, image, {
         flashingMessage,
         flashProgress,
         flashMessageTypes: TYPES,
+        lease,
     });
     return { result, flashingMessage, flashProgress };
 }
 
 beforeEach(() => {
-    vi.stubGlobal("navigator", { serial: {} });
+    setActivePinia(createPinia());
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -91,21 +109,16 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.clearAllMocks();
-    platform.tauri = false;
-    platform.android = false;
+    platform.nativePort = true;
     protocol.connected = false;
 });
 
 describe("ESP32 flashing preconditions", () => {
-    it.each([
-        ["Tauri", () => (platform.tauri = true)],
-        ["Android", () => (platform.android = true)],
-        ["a browser without Web Serial", () => vi.stubGlobal("navigator", {})],
-    ])("refuses on %s", async (_name, arrange) => {
-        arrange();
+    // Tauri, Android and a browser without Web Serial: their serial transport gives no W3C SerialPort.
+    it("refuses when the serial transport gives no native port", async () => {
+        platform.nativePort = false;
         const { result, flashingMessage } = flash();
 
         expect(await result).toBe(false);
@@ -118,6 +131,23 @@ describe("ESP32 flashing preconditions", () => {
 
         expect(await result).toBe(false);
         expect(flashingMessage).toHaveBeenCalledWith("firmwareFlasherFirmwareNotLoaded", "invalid");
+    });
+
+    it("refuses when nothing is selected", async () => {
+        const result = await ESP32.connect(null, 460800, IMAGE, { flashingMessage: vi.fn() });
+
+        expect(result).toBe(false);
+        expect(protocol.getNativePort).not.toHaveBeenCalled();
+    });
+
+    it("does not take the native port without a held flash lease", async () => {
+        const lease = flashLease();
+        lease?.release();
+        const { result, flashingMessage } = flash(IMAGE, lease);
+
+        expect(await result).toBe(false);
+        expect(protocol.getNativePort).not.toHaveBeenCalled();
+        expect(flashingMessage).toHaveBeenCalledWith("firmwareFlasherEsp32NoPort", "invalid");
     });
 
     it("refuses a path with no native port", async () => {

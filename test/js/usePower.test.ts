@@ -28,6 +28,7 @@ import VirtualFC from "../../src/js/VirtualFC";
 import MSP from "../../src/js/msp";
 import MSPCodes, { MSP2TextType } from "../../src/js/msp/MSPCodes";
 import { useConnectionStore } from "../../src/stores/connection";
+import { serial } from "../../src/js/serial";
 
 let fcStore: ReturnType<typeof useFlightControllerStore>;
 
@@ -43,11 +44,22 @@ describe("usePower", () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        (serial as unknown as { _protocol: unknown })._protocol = null;
     });
+
+    // Virtual mode runs on the open virtual link of the facade.
+    function openVirtualLink() {
+        const virtual = serial.selectProtocol({ type: "virtual", apiVersion: API_VERSION_1_48 }) as unknown as {
+            connected: boolean;
+        };
+        virtual.connected = true;
+        (serial as unknown as { _protocol: unknown })._protocol = virtual;
+    }
 
     it("switches battery profiles in virtual mode", async () => {
         const connectionStore = useConnectionStore();
         connectionStore.virtualMode = true;
+        openVirtualLink();
         connectionStore.virtualApiVersion = API_VERSION_1_48;
         VirtualFC.setVirtualConfig();
 

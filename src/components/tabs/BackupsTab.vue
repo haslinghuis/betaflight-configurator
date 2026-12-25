@@ -254,11 +254,9 @@ import { gui_log } from "@/js/gui_log";
 import { useConnectionStore } from "@/stores/connection";
 import {
     MIN_FC_VERSION_FOR_MSP_CLI,
-    cancelScheduledReconnect,
-    isConnectionClosedError,
     isMspCliSupported,
-    saveAndReconnect,
-    scheduleReconnect,
+    exitAndReconnect,
+    saveAndLogFailure,
     useMspCliSession,
 } from "@/composables/useMspCliSession";
 import { useDialog } from "@/composables/useDialog";
@@ -500,10 +498,9 @@ async function restoreBackup(backup: Backup) {
 
     const fileLines = text.split(/\r?\n/);
     const hasDefaultsPrefix = fileLines.some((line) => line.trim().toLowerCase() === "defaults nosave");
-    // A `diff all` / `dump` backup ends with a `save`, which reboots the FC. Replaying it
-    // inside the batch reboots the FC mid-batch and the `save` response times out, surfacing
-    // as a spurious "CLI errors" warning on every restore. Drop it and let saveAndReconnect()
-    // persist and reconnect after the batch (it already tolerates the reboot timeout).
+    // A `diff all` / `dump` backup ends with a `save`, which reboots the FC. In the batch, it
+    // reboots the FC with no reboot window and no reconnect. Drop it, and let saveAndReconnect()
+    // save and reconnect after the batch.
     const withoutSave = fileLines.filter((line) => line.trim().toLowerCase() !== "save");
     const commands = hasDefaultsPrefix ? withoutSave : ["defaults nosave", "", ...withoutSave];
 
@@ -530,7 +527,7 @@ async function restoreBackup(backup: Backup) {
     }
 
     gui_log(t("userBackupRestoreSuccess"));
-    await saveAndReconnect();
+    await saveAndLogFailure();
 }
 
 function closeRestoreErrors(saveAnyway: boolean) {
@@ -544,20 +541,11 @@ async function handleRestoreErrorsClose() {
     restoreSavePressed.value = false;
 
     if (savePressed) {
-        await saveAndReconnect();
+        await saveAndLogFailure();
         return;
     }
 
-    try {
-        await cliSession.send("exit");
-    } catch (error) {
-        // `exit` reboots the FC; the port closing before it replies is expected, not a failure.
-        if (!isConnectionClosedError(error)) {
-            console.error("Failed to send exit:", error);
-        }
-    } finally {
-        scheduleReconnect();
-    }
+    await exitAndReconnect();
 }
 
 async function deleteBackup(backupId: Backup["id"]) {
@@ -594,7 +582,6 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-    cancelScheduledReconnect();
     cliSession.cancel();
     unsubscribeLogin?.();
     unsubscribeLogout?.();

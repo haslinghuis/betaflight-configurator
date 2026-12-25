@@ -157,6 +157,46 @@ export default [
         },
     },
     {
+        files: ["src/**/*.ts", "src/**/*.vue"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                {
+                    selector:
+                        "CallExpression[callee.property.name='requestPermission'][callee.object.callee.name='getDfuProtocol']",
+                    message:
+                        "Ask for DFU permission through Discovery.requestDevicePermission('usb'), which lists and selects the granted device.",
+                },
+            ],
+        },
+    },
+    {
+        // A lease of the connection manager opens and closes the link, so that an owner whose
+        // lease ended cannot close the link of a later owner.
+        files: ["src/**/*.ts", "src/**/*.vue"],
+        ignores: [
+            // MAVLink owns its own link.
+            "src/js/protocols/mavlink/**",
+            "src/composables/useMavlinkConnection.ts",
+        ],
+        rules: {
+            "no-restricted-properties": [
+                "error",
+                ...["connect", "disconnect", "forceClose", "cancelPendingOpen", "takeNativePort"].map((property) => ({
+                    object: "serial",
+                    property,
+                    message: "Open and close the link through a lease of the connection manager.",
+                })),
+                {
+                    object: "serial",
+                    property: "requestPermissionDevice",
+                    message:
+                        "Ask for device permission through Discovery.requestDevicePermission(), which lists and selects the granted device.",
+                },
+            ],
+        },
+    },
+    {
         // A component that imports MSP talks to the flight controller itself, past the store
         // that keeps FC state authoritative (#4800): MSP belongs in a store action or a composable.
         // `src/js/**` is the transport layer that MSP itself is built from, so it may use it too.

@@ -19,14 +19,12 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import { computed } from "vue";
-import {
-    ConnectionState,
-    State,
-    getConnectionState,
-    __resetConnectionStateForTests,
-} from "../../src/js/connection_state";
+import { ConnectionState, State } from "../../src/js/connection_state";
+import { ConnectionManager } from "../../src/js/connection_manager";
+import { getConnectionState } from "../../src/stores/connectionInstances";
 
 // ---------------------------------------------------------------------------
 // Connection-status holder: current phase + linkOpen / intentionalDisconnect /
@@ -161,6 +159,20 @@ describe("reboot / reconnect window", () => {
         expect(rebooting.state).toBe(State.RECONNECTING);
     });
 
+    // A system clock that moves back must not extend the window.
+    it("ends the reboot window on time when the system clock moves back", () => {
+        vi.useFakeTimers();
+        try {
+            const c = make();
+            c.requestReboot(10000);
+            vi.setSystemTime(Date.now() - 60000);
+            vi.advanceTimersByTime(10001);
+            expect(c.rebootWindowExpired).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("notifyClosed settles an unexpected drop mid-handshake to IDLE (not stuck)", () => {
         const c = make();
         c.setPhase(State.CONNECTING);
@@ -173,16 +185,23 @@ describe("reboot / reconnect window", () => {
     });
 });
 
+// FLASHING is not stored: the state shows it while the flash lease is held.
 describe("flashing", () => {
-    it("beginDeviceReplacement enters FLASHING; endFlashing returns to IDLE", () => {
-        const c = make();
-        c.setPhase(State.CONNECTED);
-        c.beginDeviceReplacement();
+    it("is FLASHING while a flash lease is held, and shows the stored phase after the release", () => {
+        const manager = new ConnectionManager();
+        const c = new ConnectionState(() => Boolean(manager.operation?.flash));
+        const lease = manager.acquireOperation("firmware_flasher", { flash: true })!;
         expect(c.state).toBe(State.FLASHING);
-        expect(c.isFlashing).toBe(true);
-        c.endFlashing();
+
+        lease.release();
         expect(c.state).toBe(State.IDLE);
-        expect(c.isFlashing).toBe(false);
+    });
+
+    it("is not FLASHING while an operation lease that is not a flash is held", () => {
+        const manager = new ConnectionManager();
+        const c = new ConnectionState(() => Boolean(manager.operation?.flash));
+        manager.acquireOperation("AutoDetect");
+        expect(c.state).toBe(State.IDLE);
     });
 });
 
@@ -222,12 +241,12 @@ describe("shutdown (pagehide)", () => {
     });
 });
 
-describe("singleton", () => {
-    it("getConnectionState is stable until reset", () => {
-        __resetConnectionStateForTests();
+describe("app instance", () => {
+    it("getConnectionState is stable until a fresh Pinia", () => {
+        setActivePinia(createPinia());
         const a = getConnectionState();
         expect(getConnectionState()).toBe(a);
-        __resetConnectionStateForTests();
+        setActivePinia(createPinia());
         expect(getConnectionState()).not.toBe(a);
     });
 });

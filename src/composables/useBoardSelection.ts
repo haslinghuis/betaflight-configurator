@@ -278,14 +278,27 @@ export function useBoardSelection(params: BoardSelectionParams) {
         // Re-filter firmware versions based on new build type if a board is selected
         if (selectedBoardTarget) {
             try {
-                const targetReleases = await requireTargetReleases(buildApi, selectedBoardTarget);
-                await populateReleases({ target: selectedBoardTarget, releases: targetReleases.releases });
+                await loadReleases(selectedBoardTarget);
             } catch (error) {
                 console.error(`${logHead} Failed to load target releases on build type change:`, error);
             }
         }
 
         setConfig({ selected_build_type: build_type });
+    };
+
+    /**
+     * Shows the releases only if the board is still selected: the user or a second board
+     * detection can change the selection during the fetch.
+     * @throws when the build server lists no releases for the board
+     */
+    const loadReleases = async (target: string): Promise<void> => {
+        const targetReleases = await requireTargetReleases(buildApi, target);
+        if (state.selectedBoard !== target) {
+            console.log(`${logHead} Releases for ${target} ignored: ${state.selectedBoard} is selected now`);
+            return;
+        }
+        await populateReleases({ target, releases: targetReleases.releases });
     };
 
     /**
@@ -308,12 +321,15 @@ export function useBoardSelection(params: BoardSelectionParams) {
         flashProgress(0);
 
         try {
-            const targetReleases = await requireTargetReleases(buildApi, value);
-            await populateReleases({ target: value, releases: targetReleases.releases });
+            await loadReleases(value);
         } catch (error) {
             console.error(`${logHead} Failed to load target releases:`, error);
         }
 
+        // The selection can change during loadReleases.
+        if (state.selectedBoard !== value) {
+            return undefined;
+        }
         return { targetSupportUrl };
     };
 
@@ -392,6 +408,7 @@ export function useBoardSelection(params: BoardSelectionParams) {
         populateTargetList,
         onBuildTypeChange,
         onBoardChange,
+        loadReleases,
         handleDetectBoard,
         resetBoardSelection,
     };

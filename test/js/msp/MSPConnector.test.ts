@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 
 const { serialMock } = vi.hoisted(() => ({
     serialMock: {
@@ -29,13 +30,16 @@ const { serialMock } = vi.hoisted(() => ({
         disconnect: vi.fn(),
     },
 }));
-vi.mock("../../../src/js/serial", () => ({ serial: serialMock }));
+vi.mock("../../../src/js/serial", async () => {
+    return (await import("../leaseLinkMock")).serialModule(serialMock);
+});
 // Listener bookkeeping only; stubbing these also keeps the flasher import cycle out of the test.
-vi.mock("../../../src/js/msp/MSPHelper", () => ({ default: vi.fn() }));
+vi.mock("../../../src/js/msp/MSPHelper", () => ({ mspHelper: { process_data: vi.fn() } }));
 vi.mock("../../../src/js/timers", () => ({ addTimeout: vi.fn(), removeTimeout: vi.fn() }));
 vi.mock("../../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 
 import MSPConnectorImpl from "../../../src/js/msp/MSPConnector";
+import { getConnectionManager } from "../../../src/stores/connectionInstances";
 
 /** The listener registered for an event in the most recent connect(). */
 function added(type: string) {
@@ -44,17 +48,19 @@ function added(type: string) {
 
 describe("MSPConnector listeners", () => {
     beforeEach(() => {
+        setActivePinia(createPinia());
         vi.clearAllMocks();
     });
 
     it("removes the very connect/disconnect handlers it added, so a stale one cannot pile up", () => {
+        const lease = getConnectionManager().acquireOperation("firmware_flasher")!;
         const connector = new MSPConnectorImpl();
-        connector.connect("/dev/ttyACM0", 115200, vi.fn(), vi.fn(), vi.fn());
+        connector.connect(lease, { type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
         const onConnect = added("connect");
         const onDisconnect = added("disconnect");
 
         // A second attempt (the first never fired `connect`) must clear the first's handlers.
-        connector.connect("/dev/ttyACM0", 115200, vi.fn(), vi.fn(), vi.fn());
+        connector.connect(lease, { type: "serial", id: "/dev/ttyACM0" }, 115200, vi.fn(), vi.fn(), vi.fn());
 
         expect(serialMock.removeEventListener).toHaveBeenCalledWith("connect", onConnect);
         expect(serialMock.removeEventListener).toHaveBeenCalledWith("disconnect", onDisconnect);

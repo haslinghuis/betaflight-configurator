@@ -5,12 +5,16 @@ import MSPCodes from "../../../../src/js/msp/MSPCodes";
 import { mspHelper } from "../../../../src/js/msp/MSPHelper";
 import { useFlightControllerStore } from "../../../../src/stores/fc";
 import { useMotorOutputReordering } from "../../../../src/composables/motors/useMotorOutputReordering";
+import { gui_log } from "../../../../src/js/gui_log";
+import { MspCancelledError } from "../../../../src/js/msp/mspErrors";
 
 const saveAndReboot = vi.fn();
 
 vi.mock("../../../../src/js/msp", () => ({ default: { send_message: vi.fn() } }));
 vi.mock("../../../../src/js/msp/MSPHelper", () => ({ mspHelper: { crunch: vi.fn() } }));
 vi.mock("../../../../src/composables/useReboot", () => ({ useReboot: () => ({ saveAndReboot }) }));
+vi.mock("../../../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
+vi.mock("../../../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 
 describe("useMotorOutputReordering", () => {
     let fcStore: ReturnType<typeof useFlightControllerStore>;
@@ -60,6 +64,7 @@ describe("useMotorOutputReordering", () => {
         });
 
         it("saves and reboots only once the FC acknowledges, with no arguments", () => {
+            saveAndReboot.mockResolvedValue(undefined);
             useMotorOutputReordering().saveMotorOutputOrder([0, 1]);
             expect(saveAndReboot).not.toHaveBeenCalled();
 
@@ -67,6 +72,32 @@ describe("useMotorOutputReordering", () => {
             onReply("reply-data");
 
             expect(saveAndReboot).toHaveBeenCalledExactlyOnceWith();
+        });
+
+        it("shows a failed save in the log", async () => {
+            const error = new Error("timeout");
+            saveAndReboot.mockRejectedValue(error);
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+            useMotorOutputReordering().saveMotorOutputOrder([0, 1]);
+
+            const onReply = vi.mocked(MSP.send_message).mock.calls[0][3] as (...args: unknown[]) => void;
+            onReply("reply-data");
+
+            await vi.waitFor(() => expect(gui_log).toHaveBeenCalledExactlyOnceWith("configurationSaveFailed"));
+            expect(consoleError).toHaveBeenCalledWith("Save failed:", error);
+            consoleError.mockRestore();
+        });
+
+        it("shows nothing in the log when the save is cancelled", async () => {
+            saveAndReboot.mockRejectedValue(new MspCancelledError());
+            useMotorOutputReordering().saveMotorOutputOrder([0, 1]);
+
+            const onReply = vi.mocked(MSP.send_message).mock.calls[0][3] as (...args: unknown[]) => void;
+            onReply("reply-data");
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(saveAndReboot).toHaveBeenCalledOnce();
+            expect(gui_log).not.toHaveBeenCalled();
         });
     });
 });

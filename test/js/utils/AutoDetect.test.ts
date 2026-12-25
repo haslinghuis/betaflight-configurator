@@ -7,10 +7,15 @@ vi.mock("../../../src/js/localization", () => ({ i18n: { getMessage: (key: strin
 
 import AutoDetect from "../../../src/js/utils/AutoDetect";
 import { useFlightControllerStore } from "../../../src/stores/fc";
+import { getConnectionManager } from "../../../src/stores/connectionInstances";
 
-/** Run onFinishClose with this detection callback; cleanup (the serial disconnect) is stubbed. */
+/**
+ * Run onFinishClose with this detection callback, as the current probe (it holds the probe's
+ * lease); cleanup (the serial disconnect) is stubbed.
+ */
 async function finishWith(onBoardDetected: (boardName: string) => boolean | Promise<boolean>) {
-    Object.assign(AutoDetect, { _onBoardDetected: onBoardDetected });
+    const lease = getConnectionManager().acquireOperation("AutoDetect");
+    Object.assign(AutoDetect, { _onBoardDetected: onBoardDetected, _lease: lease });
     await AutoDetect.onFinishClose();
 }
 
@@ -45,14 +50,26 @@ describe("AutoDetect.onFinishClose", () => {
         expect(AutoDetect.cleanup).toHaveBeenCalledOnce();
     });
 
-    it("settles the callback before cleanup, which triggers onClosed reading targetAvailable", async () => {
-        let availableAtCleanup: boolean | undefined;
-        vi.mocked(AutoDetect.cleanup).mockImplementation(async () => {
-            availableAtCleanup = AutoDetect.targetAvailable;
+    // The callback can wait for the build server with no timeout. The probe must not hold the
+    // link (and the lease that blocks tab changes) for that time.
+    it("closes the link before the callback runs", async () => {
+        let cleanedUpAtCallback: boolean | undefined;
+
+        await finishWith(async () => {
+            cleanedUpAtCallback = vi.mocked(AutoDetect.cleanup).mock.calls.length === 1;
+            return true;
         });
 
-        await finishWith(async () => true);
+        expect(cleanedUpAtCallback).toBe(true);
+    });
 
-        expect(availableAtCleanup).toBe(true);
+    it("ignores the board information of a probe that has ended", async () => {
+        const callback = vi.fn(async () => true);
+        Object.assign(AutoDetect, { _onBoardDetected: callback, _lease: null });
+
+        await AutoDetect.onFinishClose();
+
+        expect(callback).not.toHaveBeenCalled();
+        expect(AutoDetect.cleanup).not.toHaveBeenCalled();
     });
 });

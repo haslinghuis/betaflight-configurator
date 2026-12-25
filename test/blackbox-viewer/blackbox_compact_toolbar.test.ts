@@ -80,9 +80,7 @@ describe("Blackbox Viewer compact actions", () => {
     }
 
     async function openCompactActions() {
-        const trigger = host!.querySelector<HTMLButtonElement>(
-            '[data-testid="blackbox-compact-actions"]',
-        );
+        const trigger = host!.querySelector<HTMLButtonElement>('[data-testid="blackbox-compact-actions"]');
         expect(trigger).toBeTruthy();
         trigger!.click();
         await nextTick();

@@ -65,6 +65,7 @@ const device = {
     product: "STM32 VCP",
 };
 const PATH = "capacitor-1155:22336:1002";
+const ENTRY = { path: PATH, displayName: "Betaflight STM32 VCP", vendorId: 1155, productId: 22336, device };
 
 describe("CapacitorSerial", () => {
     let serial: InstanceType<typeof CapacitorSerial>;
@@ -89,9 +90,30 @@ describe("CapacitorSerial", () => {
     });
 
     it("lists a device under its native key, named after the product", () => {
-        expect(serial.ports).toEqual([
-            { path: PATH, displayName: "Betaflight STM32 VCP", vendorId: 1155, productId: 22336, device },
-        ]);
+        expect(serial.ports).toEqual([ENTRY]);
+    });
+
+    it("returns the entry of a granted device that is already listed, with no second added event", async () => {
+        const added = vi.fn();
+        serial.addEventListener("addedDevice", added);
+        plugin.requestPermission.mockResolvedValue({ devices: [device] });
+
+        expect(await serial.requestPermissionDevice()).toEqual(ENTRY);
+
+        expect(added).not.toHaveBeenCalled();
+        expect(serial.ports.map((port) => port.path)).toEqual([PATH]);
+    });
+
+    it("returns the entry of a granted new device and sends one added event", async () => {
+        const added = vi.fn();
+        serial.addEventListener("addedDevice", added);
+        plugin.requestPermission.mockResolvedValue({ devices: [{ ...device, deviceId: "1:2:3" }] });
+
+        const granted = await serial.requestPermissionDevice();
+
+        expect(granted?.path).toBe("capacitor-1:2:3");
+        expect(added).toHaveBeenCalledTimes(1);
+        expect(added.mock.calls[0][0].detail).toEqual(granted);
     });
 
     it.each([
@@ -142,6 +164,27 @@ describe("CapacitorSerial", () => {
         expect(serial.connectionId).toBe(PATH);
         expect(serial.bitrate).toBe(57600);
         expect(connected.mock.calls[0][0].detail).toEqual({ usbVendorId: 1155, usbProductId: 22336 });
+    });
+
+    // The native plugin reads the parity name and the stop-bits count (1 or 2).
+    it("forwards the parity and stop bits that the STM32 flasher gives", async () => {
+        expect(await serial.connect(PATH, { baudRate: 115200, parityBit: "even", stopBits: "one" })).toBe(true);
+
+        expect(plugin.connect).toHaveBeenCalledWith({
+            deviceId: device.deviceId,
+            baudRate: 115200,
+            link: "main",
+            parity: "even",
+            stopBits: 1,
+        });
+    });
+
+    it("fails without a native connect when a line option has a value the plugin cannot use", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        expect(await serial.connect(PATH, { baudRate: 115200, parityBit: "mark" })).toBe(false);
+
+        expect(plugin.connect).not.toHaveBeenCalled();
     });
 
     it("defaults to 115200 baud", async () => {

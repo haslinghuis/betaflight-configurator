@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import type { DfuConnectOptions, DfuControlSetup, DfuTransport } from "../../src/js/protocols/usbdfu";
+import type { ParsedHex } from "../../src/js/workers/hex_parser";
 
 // ---------------------------------------------------------------------------
 // Regression test for STM32H7 USB-DFU flashing (e.g. KAKUTEH7).
@@ -13,7 +15,7 @@ import { createPinia, setActivePinia } from "pinia";
 // "clearStatus: device did not reach dfuIDLE after 100 attempts (state: 4)".
 // ---------------------------------------------------------------------------
 
-vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key) => key } }));
+vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/utils/notifications", () => ({ default: { showNotification: vi.fn() } }));
 vi.mock("../../src/js/ConfigStorage", () => ({ get: () => ({}) }));
@@ -21,6 +23,8 @@ vi.mock("../../src/js/ConfigStorage", () => ({ get: () => ({}) }));
 vi.mock("../../src/js/protocols/WebUsbDfuTransport", () => ({ default: class extends EventTarget {} }));
 
 const { UsbDfuProtocol } = await import("../../src/js/protocols/usbdfu");
+
+type UsbDfuProtocolInstance = InstanceType<typeof UsbDfuProtocol>;
 
 const FLASH_MESSAGE_TYPES = {
     NEUTRAL: "NEUTRAL",
@@ -46,11 +50,22 @@ const PAGE_SIZE = 16 * 1024;
  * via the CLRSTATUS pair (dfuERROR, then dfuIDLE).
  */
 class MockH7Transport extends EventTarget {
+    descriptorStrings: string[];
+    wedgePages: Set<number>;
+    currentState: number;
+    busy: boolean;
+    wedged: boolean;
+    postBusyState: number;
+    written: number[];
+    readCursor: number;
+    erasedPages: number[];
+    clrStatusCount: number;
+
     /**
-     * @param {string[]} descriptorStrings - Memory-layout descriptor strings to report.
-     * @param {number[]} wedgePages - Page indices whose erase wedges in dfuDNBUSY.
+     * @param descriptorStrings - Memory-layout descriptor strings to report.
+     * @param wedgePages - Page indices whose erase wedges in dfuDNBUSY.
      */
-    constructor(descriptorStrings, wedgePages = []) {
+    constructor(descriptorStrings: string[], wedgePages: number[] = []) {
         super();
         this.descriptorStrings = descriptorStrings;
         this.wedgePages = new Set(wedgePages);
@@ -65,10 +80,7 @@ class MockH7Transport extends EventTarget {
     }
 
     getDevices() {
-        return Promise.resolve([{ path: "usb_h7", port: {} }]);
-    }
-    getConnectedDevice() {
-        return "usb_h7";
+        return Promise.resolve([{ path: "usb_h7" }]);
     }
     open() {
         return Promise.resolve();
@@ -94,7 +106,7 @@ class MockH7Transport extends EventTarget {
         return Promise.resolve({ wTransferSize: 2048, bcdDFUVersion: 0x011a });
     }
 
-    controlTransferOut(setup, data) {
+    controlTransferOut(setup: DfuControlSetup, data?: number[] | Uint8Array | 0) {
         if (setup.request === REQ.CLRSTATUS) {
             this.clrStatusCount++;
             this.busy = false;
@@ -128,9 +140,9 @@ class MockH7Transport extends EventTarget {
         return Promise.resolve({ status: "ok" });
     }
 
-    controlTransferIn(setup, length) {
+    controlTransferIn(setup: DfuControlSetup, length: number) {
         if (setup.request === REQ.GETSTATUS) {
-            let bytes;
+            let bytes: number[];
             if (this.wedged) {
                 // Never settles by itself, however long or often we poll.
                 bytes = [0, 1, 0, 0, STATE.dfuDNBUSY, 0];
@@ -155,33 +167,33 @@ class MockH7Transport extends EventTarget {
 
 /**
  * Build a minimal parsed-hex object for the flasher (one block at the flash base).
- * @param {number} byteCount - Size of the firmware image in bytes.
- * @returns {{bytes_total:number, data:{address:number,bytes:number,data:Uint8Array}[]}}
+ * @param byteCount - Size of the firmware image in bytes.
  */
-function makeHex(byteCount) {
-    const data = new Uint8Array(byteCount);
-    for (let i = 0; i < byteCount; i++) {
-        data[i] = i & 0xff;
-    }
+function makeHex(byteCount: number): ParsedHex {
+    const data = Array.from({ length: byteCount }, (_, i) => i & 0xff);
     return {
         bytes_total: byteCount,
         data: [{ address: FLASH_BASE, bytes: byteCount, data }],
+        end_of_file: true,
+        start_linear_address: FLASH_BASE,
     };
 }
 
 /**
  * Run a DFU flash and resolve when connect() invokes its completion callback, or
  * reject if it never fires within `ms` (i.e. the flow hung).
- * @param {import("../../src/js/protocols/usbdfu").UsbDfuProtocol} dfu
- * @param {ReturnType<typeof makeHex>} hex
- * @param {object} options - Flashing options (flashingMessage, flashProgress, flashMessageTypes).
- * @param {number} [ms=8000] - Hang timeout in milliseconds.
- * @returns {Promise<void>}
+ * @param options - Flashing options (flashingMessage, flashProgress, flashMessageTypes).
+ * @param ms - Hang timeout in milliseconds.
  */
-function flashWithTimeout(dfu, hex, options, ms = 8000) {
+function flashWithTimeout(
+    dfu: UsbDfuProtocolInstance,
+    hex: ParsedHex,
+    options: DfuConnectOptions,
+    ms = 8000,
+): Promise<void> {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("DFU flash hung: connect() callback never fired")), ms);
-        dfu.connect("usb_h7", hex, options, () => {
+        void dfu.connect("usb_h7", hex, options, () => {
             clearTimeout(timer);
             resolve();
         });
@@ -191,8 +203,8 @@ function flashWithTimeout(dfu, hex, options, ms = 8000) {
 describe("STM32H7 DFU flashing", () => {
     // 4 pages of 16 KiB, matching PAGE_SIZE/FLASH_BASE above.
     const LAYOUT = ["@Internal Flash /0x08000000/04*016Kg"];
-    let options;
-    let messages;
+    let options: DfuConnectOptions;
+    let messages: { msg: string | null; type?: string }[];
 
     beforeEach(() => {
         // usbdfu releases the connect lock through the connection store.
@@ -200,7 +212,7 @@ describe("STM32H7 DFU flashing", () => {
         messages = [];
         options = {
             erase_chip: true,
-            flashingMessage: (msg, type) => messages.push({ msg, type }),
+            flashingMessage: (msg: string | null, type?: string) => messages.push({ msg, type }),
             flashProgress: vi.fn(),
             flashMessageTypes: FLASH_MESSAGE_TYPES,
         };
@@ -209,11 +221,11 @@ describe("STM32H7 DFU flashing", () => {
     it("completes a full chip erase when the bootloader wedges in dfuDNBUSY on a page", async () => {
         // Wedge from the bank boundary on, as a real H743 Rev.V does.
         const transport = new MockH7Transport(LAYOUT, [2, 3]);
-        const dfu = new UsbDfuProtocol(transport);
+        const dfu = new UsbDfuProtocol(transport as unknown as DfuTransport);
 
         await flashWithTimeout(dfu, makeHex(4096), options);
 
-        const last = messages.at(-1);
+        const last = messages.at(-1)!;
         expect(last.type).toBe(FLASH_MESSAGE_TYPES.VALID);
         expect(last.msg).toBe("stm32ProgrammingSuccessful");
         // Including the wedging pages, where the flash used to abort.
@@ -227,11 +239,11 @@ describe("STM32H7 DFU flashing", () => {
         // No wedging pages: the spec-correct path must not fall back to CLRSTATUS,
         // which strict bootloaders (STM32C5 ROM) STALL outside dfuERROR.
         const transport = new MockH7Transport(LAYOUT, []);
-        const dfu = new UsbDfuProtocol(transport);
+        const dfu = new UsbDfuProtocol(transport as unknown as DfuTransport);
 
         await flashWithTimeout(dfu, makeHex(4096), options);
 
-        expect(messages.at(-1).msg).toBe("stm32ProgrammingSuccessful");
+        expect(messages.at(-1)?.msg).toBe("stm32ProgrammingSuccessful");
         expect(transport.erasedPages).toEqual([0, 1, 2, 3]);
         expect(transport.clrStatusCount).toBe(0);
     });
@@ -242,7 +254,12 @@ describe("STM32H7 DFU flashing", () => {
  * for `busyReads` polls, or forever when `wedged` until the CLRSTATUS pair unsticks it.
  */
 class MockStatusTransport extends EventTarget {
-    constructor({ busyReads = 0, wedged = false } = {}) {
+    busyReads: number;
+    wedged: boolean;
+    state: number;
+    clrStatusCount: number;
+
+    constructor({ busyReads = 0, wedged = false }: { busyReads?: number; wedged?: boolean } = {}) {
         super();
         this.busyReads = busyReads;
         this.wedged = wedged;
@@ -250,7 +267,7 @@ class MockStatusTransport extends EventTarget {
         this.clrStatusCount = 0;
     }
 
-    controlTransferIn(setup, length) {
+    controlTransferIn(setup: DfuControlSetup, length: number) {
         if (setup.request !== REQ.GETSTATUS) {
             return Promise.resolve({ status: "ok", data: new Uint8Array(length) });
         }
@@ -264,7 +281,7 @@ class MockStatusTransport extends EventTarget {
         return Promise.resolve({ status: "ok", data: new Uint8Array([0, 1, 0, 0, state, 0]) });
     }
 
-    controlTransferOut(setup) {
+    controlTransferOut(setup: DfuControlSetup) {
         if (setup.request === REQ.CLRSTATUS) {
             this.clrStatusCount++;
             if (this.wedged) {
@@ -279,12 +296,11 @@ class MockStatusTransport extends EventTarget {
 }
 
 /**
- * @param {MockStatusTransport} transport
- * @param {boolean} busyIsStuck - Passed straight through to clearStatus().
- * @returns {Promise<number>} The state reported when clearStatus() invoked its callback.
+ * @param busyIsStuck - Passed straight through to clearStatus().
+ * @returns The state reported when clearStatus() invoked its callback.
  */
-function clearStatusWithTimeout(transport, busyIsStuck, ms = 2000) {
-    const dfu = new UsbDfuProtocol(transport);
+function clearStatusWithTimeout(transport: MockStatusTransport, busyIsStuck: boolean, ms = 2000): Promise<number> {
+    const dfu = new UsbDfuProtocol(transport as unknown as DfuTransport);
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("clearStatus never reached dfuIDLE")), ms);
         dfu.clearStatus((data) => {

@@ -21,7 +21,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+
+vi.mock("../../src/js/connection_session", () => ({
+    reinitializeConnection: vi.fn(),
+    endSessionForModeReboot: vi.fn(),
+}));
+
 import { useCli } from "../../src/composables/useCli";
+import { endSessionForModeReboot, reinitializeConnection } from "../../src/js/connection_session";
 import CliAutoComplete from "../../src/js/CliAutoComplete";
 import FileSystem from "../../src/js/FileSystem";
 import { serial } from "../../src/js/serial";
@@ -481,6 +488,75 @@ describe("useCli", () => {
             complete(1);
             vi.advanceTimersByTime(1000);
             expect(send).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    // The FC ends the reply of a command that reboots it with a "Rebooting" line.
+    describe("a command that reboots the FC", () => {
+        let cli: ReturnType<typeof useCli>;
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            vi.spyOn(serial, "send").mockResolvedValue({ bytesSent: 1 });
+            vi.spyOn(CliAutoComplete, "isBuilding").mockReturnValue(false);
+            vi.mocked(reinitializeConnection).mockClear();
+            vi.mocked(endSessionForModeReboot).mockClear();
+            useConnectionStore().cliValid = true;
+            cli = useCli();
+        });
+
+        afterEach(() => {
+            killAllTimeouts();
+            vi.clearAllTimers();
+            vi.useRealTimers();
+        });
+
+        function rebootAfter(command: string) {
+            cli.state.commandInput = command;
+            cli.handleCommandKeyDown(key(ENTER));
+            cli.read({ data: new TextEncoder().encode("\r\nRebooting").buffer });
+        }
+
+        it("reconnects after save", () => {
+            rebootAfter("save");
+
+            expect(reinitializeConnection).toHaveBeenCalledOnce();
+            expect(endSessionForModeReboot).not.toHaveBeenCalled();
+        });
+
+        it.each(["bl", "bl flash", "msc"])("ends the session with no reconnect after %s", (command) => {
+            rebootAfter(command);
+
+            expect(endSessionForModeReboot).toHaveBeenCalledOnce();
+            expect(reinitializeConnection).not.toHaveBeenCalled();
+        });
+
+        // A pasted "bl" ends with a blank line, and more lines can follow it.
+        it.each(["bl\n", "bl\nstatus\n"])("sends nothing after bl in a paste of %j", (paste) => {
+            const send = vi.mocked(serial.send);
+            cli.state.commandInput = paste;
+            cli.handleCommandKeyDown(key(ENTER));
+            send.mock.calls[0][1]?.({ bytesSent: 1 });
+            vi.advanceTimersByTime(10000);
+
+            expect(send).toHaveBeenCalledOnce();
+            cli.read({ data: new TextEncoder().encode("\r\nRebooting").buffer });
+            expect(endSessionForModeReboot).toHaveBeenCalledOnce();
+            expect(reinitializeConnection).not.toHaveBeenCalled();
+        });
+
+        it("keeps bl as the command after the user sends a blank line", () => {
+            const send = vi.mocked(serial.send);
+            cli.state.commandInput = "bl";
+            cli.handleCommandKeyDown(key(ENTER));
+            send.mock.calls[0][1]?.({ bytesSent: 1 });
+            cli.state.commandInput = "";
+            cli.handleCommandKeyDown(key(ENTER));
+            expect(send).toHaveBeenCalledTimes(2);
+            cli.read({ data: new TextEncoder().encode("\r\nRebooting").buffer });
+
+            expect(endSessionForModeReboot).toHaveBeenCalledOnce();
+            expect(reinitializeConnection).not.toHaveBeenCalled();
         });
     });
 

@@ -23,6 +23,13 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { hexStringToUint8Array, uint8ArrayToHexString } from "../utils/bytes";
 import { registerListeners, removeListeners } from "./capacitorListeners";
 import type { SerialConnectOptions } from "../serial";
+import {
+    SerialTransport,
+    NO_CAPABILITIES,
+    serialLineOptions,
+    type SerialLineOptions,
+    type TransportCapabilities,
+} from "./SerialTransport";
 
 /**
  * A USB device as the native plugin reports it (`createDeviceInfo` in
@@ -75,11 +82,14 @@ interface BetaflightSerialPlugin {
     ): Promise<PluginListenerHandle>;
     getDevices(): Promise<{ devices: NativeSerialDevice[] }>;
     requestPermission(): Promise<{ devices: NativeSerialDevice[] }>;
-    connect(options: {
-        deviceId: string;
-        baudRate: number;
-        link: string;
-    }): Promise<{ success: boolean; error?: string }>;
+    /** `parity` and `stopBits` are optional; the plugin defaults to no parity and one stop bit. */
+    connect(
+        options: {
+            deviceId: string;
+            baudRate: number;
+            link: string;
+        } & SerialLineOptions,
+    ): Promise<{ success: boolean; error?: string }>;
     disconnect(options: { link: string }): Promise<{ success: boolean }>;
     write(options: { data: string; link: string }): Promise<{ bytesSent: number }>;
 }
@@ -135,21 +145,22 @@ function nativeSerial(): BetaflightSerialPlugin {
  * Wraps the native BetaflightSerial plugin to provide serial communication
  * on Android devices using USB OTG
  */
-class CapacitorSerial extends EventTarget {
+class CapacitorSerial extends SerialTransport {
+    // No backupSupported: a close of the port on Android loses the device.
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        serialOptions: true,
+    };
+
     readonly link: string;
     readonly monitorDevices: boolean;
-    connected: boolean;
     openRequested: boolean;
     /** The native side closed this link while an open was in progress; that open must fail. */
     closedWhileOpening: boolean;
     transmitting: boolean;
     connectionInfo: CapacitorSerialConnectionInfo | null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
     ports: CapacitorSerialPort[];
     currentDevice: CapacitorSerialPort | null;
-    connectionId: string | null;
     /**
      * Settles once the native listeners are registered, and rejects if that failed.
      * connect() awaits it, so a transport that cannot hear the device never reports a
@@ -165,19 +176,13 @@ class CapacitorSerial extends EventTarget {
 
         // Set before the plugin check, so the fields hold their declared types even when
         // the plugin is missing and the constructor returns early.
-        this.connected = false;
         this.openRequested = false;
         this.closedWhileOpening = false;
         this.transmitting = false;
         this.connectionInfo = null;
 
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-
         this.ports = [];
         this.currentDevice = null;
-        this.connectionId = null;
         this._listening = null;
 
         if (!BetaflightSerial) {
@@ -234,10 +239,7 @@ class CapacitorSerial extends EventTarget {
         }
         // Convert hex string to Uint8Array
         const data = hexStringToUint8Array(event.data);
-        this.bytesReceived += data.length;
-
-        // Dispatch receive event with the data
-        this.dispatchEvent(new CustomEvent<Uint8Array>("receive", { detail: data }));
+        this.emitReceive(data);
     }
 
     handleConnectionClosed(event: NativeSerialClosedEvent): void {
@@ -335,8 +337,9 @@ class CapacitorSerial extends EventTarget {
         }
     }
 
-    async requestPermissionDevice(): Promise<CapacitorSerialPort | null | undefined> {
-        let newPermissionPort: CapacitorSerialPort | null | undefined = null;
+    /** Returns the entry of the granted device, also when the device is already listed. */
+    async requestPermissionDevice(): Promise<CapacitorSerialPort | null> {
+        let newPermissionPort: CapacitorSerialPort | null = null;
 
         try {
             console.log(`${logHead} Requesting USB permissions...`);
@@ -345,8 +348,9 @@ class CapacitorSerial extends EventTarget {
                 console.log(`${logHead} No device selected or permission denied`);
                 return null;
             }
-            newPermissionPort = this.handleDeviceAttached(userSelectedPort.devices[0]);
-            console.log(`${logHead} Permission granted for ${newPermissionPort?.path}`);
+            const granted = userSelectedPort.devices[0];
+            newPermissionPort = this.handleDeviceAttached(granted) ?? this.createPort(granted);
+            console.log(`${logHead} Permission granted for ${newPermissionPort.path}`);
         } catch (error) {
             console.error(`${logHead} Error requesting permission:`, error);
             return null;
@@ -391,10 +395,12 @@ class CapacitorSerial extends EventTarget {
 
             console.log(`${logHead} Connecting to device:`, deviceId, "at", baudRate, "baud");
 
+            // The plugin reads the parity name and the stop-bits count as given here.
             const result = await nativeSerial().connect({
                 deviceId: deviceId,
                 baudRate: baudRate,
                 link: this.link,
+                ...serialLineOptions(options ?? {}),
             });
 
             if (result.success && this.closedWhileOpening) {
@@ -456,7 +462,7 @@ class CapacitorSerial extends EventTarget {
         }
     }
 
-    async disconnect(): Promise<boolean> {
+    protected async closeLink(): Promise<boolean> {
         if (!this.connected) {
             return true;
         }
@@ -511,10 +517,6 @@ class CapacitorSerial extends EventTarget {
             }
             return { bytesSent: 0 };
         }
-    }
-
-    getConnectedDevice(): CapacitorSerialPort | null {
-        return this.currentDevice;
     }
 }
 

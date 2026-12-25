@@ -24,6 +24,7 @@ import { bluetoothDevices, type BluetoothDeviceProfile } from "./devices";
 import { base64ToUint8Array, uint8ArrayToBase64 } from "../utils/bytes";
 import { registerListeners } from "./capacitorListeners";
 import type { SerialConnectOptions } from "../serial";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /** A scanned device as the native plugin reports it (`getDevices` in BetaflightBlePlugin.java). */
 export interface NativeBleDevice {
@@ -77,13 +78,12 @@ const logHead = "[CAPACITORBLE]";
 const plugin = (Capacitor as typeof Capacitor & { Plugins?: { BetaflightBle?: BetaflightBlePlugin } })?.Plugins
     ?.BetaflightBle;
 
-class CapacitorBle extends EventTarget {
-    connected: boolean;
-    connectionId: string | null;
+class CapacitorBle extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+    };
+
     devices: CapacitorBleDevice[];
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
     deviceDescription: BluetoothDeviceProfile | null;
     /**
      * Settles once the native listeners are registered, and rejects if that failed.
@@ -97,12 +97,8 @@ class CapacitorBle extends EventTarget {
 
         // Set before the plugin check, so the fields hold their declared types even when
         // the plugin is missing and the constructor returns early.
-        this.connected = false;
-        this.connectionId = null;
         this.devices = [];
         this.bitrate = 115200;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
         this.deviceDescription = null;
         this._listening = null;
 
@@ -119,8 +115,7 @@ class CapacitorBle extends EventTarget {
         this._listening = registerListeners([
             native.addListener("dataReceived", (event) => {
                 const data = base64ToUint8Array(event?.data);
-                this.bytesReceived += data.byteLength;
-                this.dispatchEvent(new CustomEvent<Uint8Array>("receive", { detail: data }));
+                this.emitReceive(data);
             }),
             native.addListener("disconnected", () => {
                 this.connected = false;
@@ -133,10 +128,6 @@ class CapacitorBle extends EventTarget {
         this._listening.catch((error: unknown) =>
             console.error(`${logHead} Failed to register the native listeners:`, error),
         );
-    }
-
-    getConnectedDevice(): CapacitorBleDevice | null {
-        return this.devices.find((d) => d.path === this.connectionId) || null;
     }
 
     async getDevices(): Promise<CapacitorBleDevice[]> {
@@ -167,6 +158,17 @@ class CapacitorBle extends EventTarget {
             this.devices = [];
             return [];
         }
+    }
+
+    /** Removes the device from the list. The next scan can list it again. */
+    async forgetDevice(path: string): Promise<void> /* NOSONAR: implements the async SerialTransport interface */ {
+        const removed = this.devices.find((device) => device.path === path);
+        // An open link to the device stays, and so does the device.
+        if (!removed || this.connectionId === path) {
+            return;
+        }
+        this.devices = this.devices.filter((device) => device !== removed);
+        this.dispatchEvent(new CustomEvent<CapacitorBleDevice>("removedDevice", { detail: removed }));
     }
 
     async requestPermissionDevice(): Promise<CapacitorBleDevice | null> {
@@ -219,7 +221,7 @@ class CapacitorBle extends EventTarget {
         }
     }
 
-    async disconnect(): Promise<boolean> {
+    protected async closeLink(): Promise<boolean> {
         if (!plugin) return false;
         if (!this.connected) return true;
 

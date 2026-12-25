@@ -38,7 +38,7 @@ vi.mock("../../src/js/Analytics", () => ({
 }));
 
 // Persist is EEPROM-only; stub useReboot so the save path doesn't need Pinia/serial. The spy
-// stands in for the shared saveToEeprom() (which the tab now uses instead of writeConfiguration).
+// stands in for the shared saveToEeprom().
 const { saveToEepromMock } = vi.hoisted(() => ({ saveToEepromMock: vi.fn(async () => {}) }));
 vi.mock("../../src/composables/useReboot", () => ({
     __esModule: true,

@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
-import { isAndroid, isTauri } from "../js/utils/checkCompatibility";
+import { serial } from "../js/serial";
 
 const STORAGE_KEY = "connectionBookmarks";
 
@@ -27,7 +27,7 @@ export interface ConnectionBookmark {
 function sitlBookmark(): ConnectionBookmark {
     return {
         name: "Betaflight SITL",
-        url: isTauri() || isAndroid() ? "tcp://127.0.0.1:5761" : "ws://127.0.0.1:6761",
+        url: serial.capabilitiesOf("tcp").rawTcp ? "tcp://127.0.0.1:5761" : "ws://127.0.0.1:6761",
     };
 }
 

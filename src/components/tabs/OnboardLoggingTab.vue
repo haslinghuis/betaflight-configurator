@@ -336,7 +336,6 @@ import {
 } from "../../composables/onboardLogging/useOnboardLoggingData";
 import { useOnboardLoggingSave } from "../../composables/onboardLogging/useOnboardLoggingSave";
 import { registerTabSave } from "@/js/unsaved_changes";
-import { tabSwitchCleanup } from "@/js/tab_adapters";
 
 const BLOCK_SIZE = 4096;
 
@@ -394,7 +393,7 @@ export default defineComponent({
         const connectionStore = useConnectionStore();
         const debugStore = useDebugStore();
         const { isSaving, runSave } = useSaving();
-        const { reboot, saveToEeprom } = useReboot();
+        const { saveAndReboot } = useReboot();
         const {
             loadOnboardLoggingData,
             requestDataflashSummary,
@@ -675,11 +674,7 @@ export default defineComponent({
                 // refused port throws before anything reaches EEPROM.
                 await writeBlackboxPort();
 
-                // Error-aware persist: a timeout rejects here instead of leaving the save pending.
-                await saveToEeprom();
-                tabSwitchCleanup(() => {
-                    reboot();
-                });
+                await saveAndReboot();
 
                 markClean(savedSnapshot);
             });

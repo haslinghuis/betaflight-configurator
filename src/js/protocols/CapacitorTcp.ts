@@ -23,6 +23,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { base64ToUint8Array, uint8ArrayToBase64 } from "../utils/bytes";
 import { registerListeners, removeListeners } from "./capacitorListeners";
 import { bracketHost, unbracketHost } from "../utils/host";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /**
  * The native BetaflightTcp Capacitor plugin (BetaflightTcpPlugin.java). A call that fails
@@ -78,17 +79,15 @@ export interface CapacitorTcpSendResult {
     bytesSent: number;
 }
 
-class CapacitorTcp extends EventTarget {
+class CapacitorTcp extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        rawTcp: true,
+    };
+
     readonly link: string;
-    connected: boolean;
-    /** The path passed to connect(), while connected; null otherwise. */
-    connectionId: string | null;
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     logHead: string;
     address: string;
     plugin: BetaflightTcpPlugin | undefined;
@@ -103,14 +102,7 @@ class CapacitorTcp extends EventTarget {
         super();
 
         this.link = options.link ?? DEFAULT_TCP_LINK;
-        this.connected = false;
-        this.connectionId = null;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.logHead = "[TCP]";
 
@@ -137,9 +129,7 @@ class CapacitorTcp extends EventTarget {
                     return;
                 }
                 const bytes = base64ToUint8Array(ev.data);
-                this.handleReceiveBytes({ detail: bytes });
-                // Forward raw bytes as detail; Serial/port_usage consume TypedArray.byteLength.
-                this.dispatchEvent(new CustomEvent<Uint8Array>("receive", { detail: bytes }));
+                this.emitReceive(bytes);
             }),
             plugin.addListener("dataReceivedError", (ev) => {
                 if (!this._isOwnLink(ev)) {
@@ -176,10 +166,6 @@ class CapacitorTcp extends EventTarget {
         return this.plugin!;
     }
 
-    handleReceiveBytes(info: { detail: { byteLength: number } }): void {
-        this.bytesReceived += info.detail.byteLength;
-    }
-
     handleDisconnect(): void {
         void this.disconnect();
     }
@@ -195,21 +181,11 @@ class CapacitorTcp extends EventTarget {
         };
     }
 
-    getConnectedDevice(): CapacitorTcpDevice {
-        return {
-            path: this.address,
-            displayName: `Betaflight TCP`,
-            vendorId: 0,
-            productId: 0,
-            port: 0,
-        };
-    }
-
     async getDevices(): Promise<CapacitorTcpDevice[]> /* NOSONAR: implements the async SerialProtocol interface */ {
         return [];
     }
 
-    async connect(path: string, _options?: unknown): Promise<void> {
+    async connect(path: string, _options?: unknown): Promise<boolean> {
         try {
             await this._listening;
             const url = new URL(path);
@@ -230,11 +206,13 @@ class CapacitorTcp extends EventTarget {
                 throw new Error("Connect failed");
             }
             this.dispatchEvent(new CustomEvent<CapacitorTcpConnectDetail>("connect", { detail: this.address }));
+            return true;
         } catch (e) {
             console.error(`${this.logHead}Failed to connect to socket: ${e}`);
             this.connected = false;
             this.connectionId = null;
             this.dispatchEvent(new CustomEvent<CapacitorTcpConnectDetail>("connect", { detail: false }));
+            return false;
         }
     }
 
@@ -245,7 +223,7 @@ class CapacitorTcp extends EventTarget {
         }
     }
 
-    async disconnect(): Promise<void> {
+    protected async closeLink(): Promise<boolean> {
         this.connected = false;
         this.connectionId = null;
         this.bytesReceived = 0;
@@ -256,9 +234,11 @@ class CapacitorTcp extends EventTarget {
             if (res.success) {
                 this.dispatchEvent(new CustomEvent("disconnect", { detail: true }));
             }
+            return Boolean(res.success);
         } catch (e) {
             console.error(`${this.logHead}Failed to close connection: ${e}`);
             this.dispatchEvent(new CustomEvent("disconnect", { detail: false }));
+            return false;
         }
     }
 

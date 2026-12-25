@@ -47,10 +47,7 @@ export class FakeDfuDevice extends EventTarget {
     }
 
     getDevices() {
-        return Promise.resolve([{ path: this.path, displayName: this.path, port: {} }]);
-    }
-    getConnectedDevice() {
-        return this.path;
+        return Promise.resolve([{ path: this.path, displayName: this.path }]);
     }
     // Opening, claiming and closing always succeed.
     open = succeed;

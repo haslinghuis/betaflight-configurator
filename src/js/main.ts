@@ -24,7 +24,7 @@ import { gui_log } from "./gui_log";
 import { i18n } from "./localization";
 import { get as getConfig, set as setConfig } from "./ConfigStorage";
 import { checkSetupAnalytics } from "./Analytics";
-import { initializeSerialBackend } from "./serial_backend";
+import { initializeConnectionSession } from "./connection_session";
 import CliAutoComplete from "./CliAutoComplete";
 import DarkTheme, { setDarkTheme } from "./DarkTheme";
 import { loadUiScale } from "./UiScale";
@@ -37,13 +37,7 @@ import loginManager from "./LoginManager";
 import { enableDevelopmentOptions } from "./utils/developmentOptions";
 import { isPreviewOrDevBuild } from "./utils/buildEnvironment";
 import { loadDeviceFilters } from "./protocols/devices";
-import {
-    checkBluetoothSupport,
-    checkSerialSupport,
-    checkUsbSupport,
-    isAndroid,
-    isNetworkOnlyBrowser,
-} from "./utils/checkCompatibility";
+import { hasWebBluetooth, hasWebSerial, hasWebUsb, isAndroid, isNetworkOnlyBrowser } from "./utils/checkCompatibility";
 import { pinia } from "./pinia_instance";
 import { useNavigationStore } from "../stores/navigation";
 import { useDialogStore } from "../stores/dialog";
@@ -133,9 +127,9 @@ function showNetworkOnlyNotice(next: () => void): void {
     }
 
     const transports: [supported: boolean, messageKey: string][] = [
-        [checkSerialSupport(), "networkOnlyBrowserNoSerial"],
-        [checkBluetoothSupport(), "networkOnlyBrowserNoBluetooth"],
-        [checkUsbSupport(), "networkOnlyBrowserNoUsb"],
+        [hasWebSerial(), "networkOnlyBrowserNoSerial"],
+        [hasWebBluetooth(), "networkOnlyBrowserNoBluetooth"],
+        [hasWebUsb(), "networkOnlyBrowserNoUsb"],
     ];
     const missing = transports
         .filter(([supported]) => !supported)
@@ -187,7 +181,7 @@ function appReady() {
             });
         });
 
-        initializeSerialBackend();
+        initializeConnectionSession();
 
         showNetworkOnlyNotice(openFirstRunOptions);
     });

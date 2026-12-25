@@ -24,6 +24,7 @@ import MSPCodes from "@/js/msp/MSPCodes";
 import { mspHelper } from "@/js/msp/MSPHelper";
 import { useFlightControllerStore } from "@/stores/fc";
 import { useReboot } from "@/composables/useReboot";
+import { useSaving } from "@/composables/useSaving";
 
 /**
  * MSP traffic for the motor output reordering dialog: spinning one motor at a time while the
@@ -32,6 +33,7 @@ import { useReboot } from "@/composables/useReboot";
 export function useMotorOutputReordering() {
     const fcStore = useFlightControllerStore();
     const { saveAndReboot } = useReboot();
+    const { runSave } = useSaving();
 
     /**
      * Send MSP_SET_MOTOR with `motorIndex` at `spinValue` and every other motor at `stopValue`.
@@ -59,7 +61,10 @@ export function useMotorOutputReordering() {
             MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING,
             mspHelper.crunch(MSPCodes.MSP2_SET_MOTOR_OUTPUT_REORDERING),
             false,
-            () => saveAndReboot(),
+            () => {
+                // The dialog is closed, so the log tells the user about a failed save.
+                void runSave(() => saveAndReboot());
+            },
         );
     };
 

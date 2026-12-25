@@ -49,9 +49,21 @@ function readFrame(bytes: number[]) {
     MSP.read({ data: new Uint8Array(bytes).buffer });
 }
 
-// serial.js is untyped JS; `connected` is the only protocol field serial.connected reads.
+// A fake transport with only the fields that serial.connected and serial.shouldBypassCrc read.
 function setProtocolConnected(connected: boolean) {
-    (serial as unknown as { _protocol: { connected: boolean } })._protocol = { connected };
+    (serial as unknown as { _protocol: { connected: boolean; shouldBypassCrc: () => boolean } })._protocol = {
+        connected,
+        shouldBypassCrc: () => false,
+    };
+}
+
+// The virtual transport of the facade, open or closed.
+function useVirtualLink(connected: boolean) {
+    const virtual = serial.selectProtocol({ type: "virtual", apiVersion: "1.47.0" }) as unknown as {
+        connected: boolean;
+    };
+    virtual.connected = connected;
+    (serial as unknown as { _protocol: unknown })._protocol = virtual;
 }
 
 describe("MSP promise semantics", () => {
@@ -201,12 +213,29 @@ describe("MSP promise semantics", () => {
             expect(serialSendSpy).not.toHaveBeenCalled();
         });
 
-        it("resolves undefined without touching serial.send when virtualMode is true", async () => {
-            const connectionStore = useConnectionStore();
-            connectionStore.virtualMode = true;
+        it("resolves undefined without touching serial.send while a virtual link is open", async () => {
+            useVirtualLink(true);
 
             await expect(MSP.promise(EEPROM_WRITE_CODE)).resolves.toBeUndefined();
             expect(serialSendSpy).not.toHaveBeenCalled();
+        });
+
+        it("rejects with MspCancelledError after the virtual link closed", async () => {
+            useConnectionStore().virtualMode = true; // the UI flag stays set after a virtual disconnect
+            useVirtualLink(false);
+
+            const promise = MSP.promise(EEPROM_WRITE_CODE);
+            promise.catch(() => {});
+            await expect(promise).rejects.toMatchObject({ reason: "disconnected" });
+            expect(serialSendSpy).not.toHaveBeenCalled();
+        });
+
+        it("sends on a real link, whatever the UI flag virtualMode says", async () => {
+            useConnectionStore().virtualMode = true;
+
+            const promise = MSP.promise(EEPROM_WRITE_CODE);
+            promise.catch(() => {});
+            expect(serialSendSpy).toHaveBeenCalled();
         });
     });
 
@@ -326,6 +355,44 @@ describe("MSP promise semantics", () => {
             readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, [1]));
             expect(legacyCallback).toHaveBeenCalledTimes(1);
             expect(legacyCallback).toHaveBeenCalledWith(expect.objectContaining({ command: EEPROM_WRITE_CODE }));
+        });
+
+        it("sends and retries a later identical request after an earlier one used all its retries", async () => {
+            const first = vi.fn();
+            const second = vi.fn();
+            MSP.send_message(EEPROM_WRITE_CODE, false, false, first);
+            await vi.advanceTimersByTimeAsync(MSP.TIMEOUT * MSP.MAX_RETRIES);
+            expect(serialSendSpy).toHaveBeenCalledTimes(MSP.MAX_RETRIES);
+
+            // The used-up entry stays queued, but it does not cover the new request.
+            MSP.send_message(EEPROM_WRITE_CODE, false, false, second);
+            expect(serialSendSpy).toHaveBeenCalledTimes(MSP.MAX_RETRIES + 1);
+            await vi.advanceTimersByTimeAsync(MSP.TIMEOUT);
+            expect(serialSendSpy).toHaveBeenCalledTimes(MSP.MAX_RETRIES + 2);
+
+            // One reply settles both.
+            readFrame(v1ResponseFrame(EEPROM_WRITE_CODE));
+            expect(first).toHaveBeenCalledTimes(1);
+            expect(second).toHaveBeenCalledTimes(1);
+            expect(MSP.callbacks).toHaveLength(0);
+        });
+
+        it("does not send an identical payload-less request again while the first one still retries", () => {
+            MSP.send_message(
+                EEPROM_WRITE_CODE,
+                false,
+                false,
+                vi.fn(() => {}),
+            );
+            MSP.send_message(
+                EEPROM_WRITE_CODE,
+                false,
+                false,
+                vi.fn(() => {}),
+            );
+
+            expect(serialSendSpy).toHaveBeenCalledTimes(1);
+            expect(MSP.callbacks.filter((entry) => entry.timer != null)).toHaveLength(1);
         });
     });
 

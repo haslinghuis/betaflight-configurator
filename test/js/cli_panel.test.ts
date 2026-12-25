@@ -21,9 +21,22 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sendCliCommand } = vi.hoisted(() => ({ sendCliCommand: vi.fn() }));
+const { sendCliCommand, prepareRebootReconnect, scheduleReconnect, endSessionForModeReboot } = vi.hoisted(() => {
+    const scheduleReconnect = vi.fn();
+    return {
+        sendCliCommand: vi.fn(),
+        scheduleReconnect,
+        prepareRebootReconnect: vi.fn(() => ({ schedule: scheduleReconnect })),
+        endSessionForModeReboot: vi.fn(),
+    };
+});
 
-vi.mock("../../src/js/msp", () => ({ default: { send_cli_command: sendCliCommand } }));
+// The real reply and command helpers of msp, with a mocked send.
+vi.mock("../../src/js/msp", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/msp")>()),
+    default: { send_cli_command: sendCliCommand },
+}));
+vi.mock("../../src/js/connection_session", () => ({ prepareRebootReconnect, endSessionForModeReboot }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/stores/dialog", () => ({ useDialogStore: () => ({ open: vi.fn(), close: vi.fn() }) }));
 
@@ -41,6 +54,9 @@ describe("CLI panel", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         sendCliCommand.mockReset();
+        prepareRebootReconnect.mockClear();
+        scheduleReconnect.mockClear();
+        endSessionForModeReboot.mockClear();
         // Stands in for the dialog the panel opens.
         document.body.innerHTML = '<input id="cli-command" /><pre id="cli-response"></pre>';
         showCliPanel();
@@ -63,6 +79,35 @@ describe("CLI panel", () => {
 
         expect(document.getElementById("cli-response")?.textContent).toBe("\nline 1\nline 2\n");
         expect((document.getElementById("cli-command") as HTMLInputElement).value).toBe("");
+    });
+
+    it("starts the reboot reconnect when the reply ends on the Rebooting line", async () => {
+        runCommand("save")(["", "# saving", "", "Rebooting"]);
+        await vi.dynamicImportSettled();
+
+        expect(prepareRebootReconnect).toHaveBeenCalledTimes(1);
+        expect(scheduleReconnect).toHaveBeenCalledTimes(1);
+        expect(endSessionForModeReboot).not.toHaveBeenCalled();
+    });
+
+    it.each(["bl", "BL rom", "msc"])(
+        "ends the session with no reconnect when %s reboots the FC into a mode with no MSP",
+        async (command) => {
+            runCommand(command)(["", "Rebooting"]);
+            await vi.dynamicImportSettled();
+
+            expect(endSessionForModeReboot).toHaveBeenCalledTimes(1);
+            expect(prepareRebootReconnect).not.toHaveBeenCalled();
+        },
+    );
+
+    it("starts no reconnect for a command that does not reboot, or that fails", async () => {
+        runCommand("status")(["line 1", ""]);
+        runCommand("save")([], new Error("Timed out after 5000ms"));
+        await vi.dynamicImportSettled();
+
+        expect(prepareRebootReconnect).not.toHaveBeenCalled();
+        expect(endSessionForModeReboot).not.toHaveBeenCalled();
     });
 
     it("shows the error when the command fails or times out", () => {

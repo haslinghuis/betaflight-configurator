@@ -62,7 +62,7 @@ describe("WebSerial port paths across instances", () => {
         ports = [a, b];
         const picker = new WebSerial();
         const listed = await picker.getDevices();
-        const pathOfB = listed.find((device) => (device.port as unknown) === b)!.path;
+        const pathOfB = listed.find((device) => device.productId === 2)!.path;
 
         ports = [b];
         const mavlink = new WebSerial();

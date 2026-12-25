@@ -20,10 +20,27 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CapacitorDfuPort } from "../../src/js/protocols/CapacitorDfu";
+import type { CapacitorDfuPort, NativeDfuDevice } from "../../src/js/protocols/CapacitorDfu";
+
+const NATIVE: NativeDfuDevice = {
+    deviceId: "1155:57105:1003",
+    vendorId: 0x0483,
+    productId: 0xdf11,
+    serialNumber: "3276",
+};
 
 /** Stands in for the CapacitorDfu adapter, so no native plugin is needed. */
 class FakeAdapter extends EventTarget {
+    ports: CapacitorDfuPort[] = [];
+    /** The devices that the next loadDevices() finds. */
+    attached: NativeDfuDevice[] = [NATIVE];
+    loadDevices = vi.fn(async () => {
+        this.ports = this.attached.map((device) => ({
+            path: `usb_${device.serialNumber || device.deviceId}`,
+            displayName: "",
+            port: device,
+        }));
+    });
     getDevices = vi.fn(async (): Promise<CapacitorDfuPort[]> => []);
     openDevice = vi.fn(async (_deviceId: string) => ({ success: true, productName: "STM32 BOOTLOADER" }));
     claimInterface = vi.fn(async (_interfaceNumber: number) => ({ success: true }));
@@ -47,7 +64,7 @@ const { default: CapacitorDfuTransport } = await import("../../src/js/protocols/
 const PORT: CapacitorDfuPort = {
     path: "usb_3276",
     displayName: "Betaflight STM32 BOOTLOADER",
-    port: { deviceId: "1155:57105:1003", vendorId: 0x0483, productId: 0xdf11, serialNumber: "3276" },
+    port: NATIVE,
 };
 const SETUP = { requestType: "class", recipient: "interface", request: 3, value: 7, index: 0 };
 
@@ -102,17 +119,34 @@ describe("CapacitorDfuTransport.waitForDfuDevice", () => {
 });
 
 describe("CapacitorDfuTransport lifecycle", () => {
-    it("opens the device by its native id and reports the port as connected", async () => {
-        await transport.open(PORT);
+    it("opens the device by its native id and keeps the id", async () => {
+        await transport.open("usb_3276");
 
         expect(adapter.openDevice).toHaveBeenCalledWith("1155:57105:1003");
-        expect(transport.getConnectedDevice()).toBe("usb_3276");
+        expect(transport.currentDeviceId).toBe("1155:57105:1003");
     });
 
-    it("throws when the device does not open", async () => {
+    it("opens the native id of a fresh enumeration, not of an older list", async () => {
+        await adapter.loadDevices();
+        adapter.attached = [{ ...NATIVE, deviceId: "1155:57105:2001" }];
+
+        await transport.open("usb_3276");
+
+        expect(adapter.loadDevices).toHaveBeenCalledTimes(2);
+        expect(adapter.openDevice).toHaveBeenCalledWith("1155:57105:2001");
+    });
+
+    it("throws for a path that no device has, and opens nothing", async () => {
+        await expect(transport.open("usb_unknown")).rejects.toThrow("DFU device not found: usb_unknown");
+        expect(adapter.openDevice).not.toHaveBeenCalled();
+        expect(transport.currentDeviceId).toBeNull();
+    });
+
+    it("throws and reports no open device when the device does not open", async () => {
         adapter.openDevice.mockResolvedValue({ success: false, productName: "" });
 
-        await expect(transport.open(PORT)).rejects.toThrow("Failed to open DFU device");
+        await expect(transport.open("usb_3276")).rejects.toThrow("Failed to open DFU device");
+        expect(transport.currentDeviceId).toBeNull();
     });
 
     it("throws when the interface cannot be claimed", async () => {
@@ -122,7 +156,7 @@ describe("CapacitorDfuTransport lifecycle", () => {
     });
 
     it("tolerates release, close and reset failures, and forgets the device on close", async () => {
-        await transport.open(PORT);
+        await transport.open("usb_3276");
         adapter.releaseInterface.mockRejectedValue(new Error("gone"));
         adapter.closeDevice.mockRejectedValue(new Error("gone"));
         adapter.resetDevice.mockRejectedValue(new Error("gone"));
@@ -131,7 +165,6 @@ describe("CapacitorDfuTransport lifecycle", () => {
         await expect(transport.reset()).resolves.toBeUndefined();
         await expect(transport.close()).resolves.toBeUndefined();
 
-        expect(transport.getConnectedDevice()).toBeNull();
         expect(transport.currentDeviceId).toBeNull();
     });
 });

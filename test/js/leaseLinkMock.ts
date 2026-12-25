@@ -19,15 +19,15 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import type { Meta, StoryObj } from "@storybook/vue3-vite";
-import PortOverrideOption from "./PortOverrideOption.vue";
+import { registerLeaseLink, type LeaseLink } from "../../src/js/connection_manager";
 
-const meta = {
-    title: "Port override option",
-    component: PortOverrideOption,
-} satisfies Meta<typeof PortOverrideOption>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Primary: Story = {};
+/**
+ * The module of a serial facade mock. The facade registers itself as the link of the leases;
+ * this does it in its place. Call it from the vi.mock factory of src/js/serial.
+ * @param serial - the facade mock
+ * @returns the mocked module
+ */
+export function serialModule<T extends object>(serial: T): { __esModule: true; serial: T } {
+    registerLeaseLink(serial as unknown as LeaseLink);
+    return { __esModule: true, serial };
+}

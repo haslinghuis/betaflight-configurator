@@ -20,13 +20,10 @@
  */
 
 import { toRaw } from "vue";
-import { tabSwitchCleanup } from "@/js/tab_adapters";
 import { useFlightControllerStore } from "@/stores/fc";
 import MSP from "../../js/msp";
 import MSPCodes from "../../js/msp/MSPCodes";
 import { mspHelper } from "../../js/msp/MSPHelper";
-import { gui_log } from "../../js/gui_log";
-import { i18n } from "../../js/localization";
 import { getTracking } from "../../js/Analytics";
 import { useReboot } from "../useReboot";
 import { useSaving } from "../useSaving";
@@ -40,7 +37,7 @@ export function usePortsConfiguration(
     functionRules: PortFunctionRule[],
 ) {
     const fcStore = useFlightControllerStore();
-    const { saveToEeprom, reboot } = useReboot();
+    const { saveAndReboot } = useReboot();
     const { isSaving, runSave } = useSaving();
 
     const getEnabledFeaturesFromPorts = (portsList: SerialPort[]) => {
@@ -159,11 +156,7 @@ export function usePortsConfiguration(
                 mspHelper.crunch(MSPCodes.MSP2_COMMON_SET_SERIAL_CONFIG),
             );
             await MSP.promise(MSPCodes.MSP_SET_FEATURE_CONFIG, mspHelper.crunch(MSPCodes.MSP_SET_FEATURE_CONFIG));
-            await saveToEeprom();
-            tabSwitchCleanup(() => {
-                reboot();
-            });
-            gui_log(i18n.getMessage("portsEepromSave"));
+            await saveAndReboot();
         });
 
     const findRule = (name: string) => functionRules.find((r) => r.name === name);

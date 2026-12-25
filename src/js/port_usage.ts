@@ -35,17 +35,13 @@ const PortUsage = {
     },
     // Port load over the last second, in percent of the link's bit rate (10 bits per byte on the wire).
     update() {
-        const protocol = serial?._protocol;
-        if (protocol?.bitrate) {
-            const port_usage_down = Math.trunc(
-                ((((protocol.bytesReceived ?? 0) - this.previous_received) * 10) / protocol.bitrate) * 100,
-            );
-            const port_usage_up = Math.trunc(
-                ((((protocol.bytesSent ?? 0) - this.previous_sent) * 10) / protocol.bitrate) * 100,
-            );
+        const { bitrate, bytesReceived, bytesSent } = serial;
+        if (bitrate) {
+            const port_usage_down = Math.trunc((((bytesReceived - this.previous_received) * 10) / bitrate) * 100);
+            const port_usage_up = Math.trunc((((bytesSent - this.previous_sent) * 10) / bitrate) * 100);
 
-            this.previous_received = protocol.bytesReceived ?? 0;
-            this.previous_sent = protocol.bytesSent ?? 0;
+            this.previous_received = bytesReceived;
+            this.previous_sent = bytesSent;
             this.port_usage_down = port_usage_down;
             this.port_usage_up = port_usage_up;
         } else {

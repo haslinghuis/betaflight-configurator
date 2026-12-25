@@ -79,10 +79,14 @@ vi.mock("../../src/composables/useDronecanDevice", () => ({
         write: async () => {},
     }),
 }));
-vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom, reboot }) }));
-vi.mock("../../src/js/tab_adapters", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../src/js/tab_adapters")>()),
-    tabSwitchCleanup: (callback: () => void) => callback(),
+// saveAndReboot stands in for the composable: the save, then the reboot.
+vi.mock("../../src/composables/useReboot", () => ({
+    useReboot: () => ({
+        saveAndReboot: async () => {
+            await saveToEeprom();
+            reboot();
+        },
+    }),
 }));
 vi.mock("../../src/js/utils/ipGeolocation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/utils/ipGeolocation")>()),

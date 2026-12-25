@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import MSP from "./msp";
+import MSP, { cliRebootReturnsToFirmware, isCliRebootReply } from "./msp";
 import { i18n } from "./localization";
 import { useDialogStore } from "../stores/dialog";
 
@@ -69,6 +69,19 @@ function setCliResponse(response: string[]): void {
 }
 
 /**
+ * The command rebooted the FC. The session reconnects, as after a CLI save, or ends when the FC
+ * rebooted into a mode with no MSP. A lazy import: connection_session imports this module.
+ */
+async function followCliReboot(command: string): Promise<void> {
+    const session = await import("./connection_session");
+    if (cliRebootReturnsToFirmware(command)) {
+        session.prepareRebootReconnect().schedule();
+    } else {
+        session.endSessionForModeReboot();
+    }
+}
+
+/**
  * Opens the quick CLI panel (Ctrl+I outside the CLI tab): one command at a time, sent over MSP,
  * with its response shown in the dialog.
  */
@@ -94,9 +107,16 @@ export function showCliPanel(): void {
                 if (!command) {
                     return;
                 }
-                MSP.send_cli_command(command, (lines, error) => setCliResponse(error ? [error.message] : lines), {
-                    timeoutMs: CLI_PANEL_TIMEOUT_MS,
-                });
+                MSP.send_cli_command(
+                    command,
+                    (lines, error) => {
+                        setCliResponse(error ? [error.message] : lines);
+                        if (!error && isCliRebootReply(lines)) {
+                            void followCliReboot(command);
+                        }
+                    },
+                    { timeoutMs: CLI_PANEL_TIMEOUT_MS },
+                );
             };
             cliCommandInput.focus();
         }

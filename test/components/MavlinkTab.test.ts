@@ -46,7 +46,6 @@ vi.mock("i18next-vue", () => ({
 }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/msp", () => ({ default: { promise: vi.fn() } }));
-vi.mock("../../src/js/device_handler", () => ({ default: { devicePicker: { selectedDevice: null } } }));
 vi.mock("../../src/composables/useMavlinkConnection", () => ({
     MAVLINK_BAUD_RATES: [57600],
     useMavlinkConnection: () => ({

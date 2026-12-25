@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { inject, reactive, type InjectionKey } from "vue";
+import { inject, reactive, ref, type InjectionKey, type Ref } from "vue";
 import type { useBoardSelection } from "@/composables/useBoardSelection";
 import type { FirmwareType } from "@/composables/useFirmwareFlashing";
 
@@ -91,8 +91,9 @@ export interface TargetDetail {
 /**
  * The firmware flasher's UI state. FirmwareFlasherTab owns it and provides it to the
  * sub-tabs, which bind their controls straight into it; see FLASHER_STATE.
+ * @param flashing - true while a flash holds its lease; tests can pass a writable ref.
  */
-export function createFlasherState() {
+export function createFlasherState(flashing: Readonly<Ref<boolean>> = ref(false)) {
     return reactive({
         localFirmwareLoaded: false,
         selectedBuildType: 0,
@@ -167,7 +168,8 @@ export function createFlasherState() {
         flashManualBaudRate: 256000,
         // Dialog states
         dialogUnstableFirmwareAcknowledgementCheckbox: false,
-        flashingInProgress: false,
+        /** Read-only: it reads the flash lease (a write has no effect). */
+        flashingInProgress: flashing,
         lastFlashResultText: "",
         lastFlashResultClass: "",
         // Restore-backup lifecycle (post-flash)

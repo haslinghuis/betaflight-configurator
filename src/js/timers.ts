@@ -22,7 +22,7 @@
 /**
  * The app's registry of named intervals and timeouts (was GUI.interval_* / GUI.timeout_*).
  *
- * Names let unrelated code stop a timer it did not start (serial_backend kills every timer on
+ * Names let unrelated code stop a timer it did not start (the connection session kills every timer on
  * disconnect, a tab switch kills every interval), so this stays a module-level registry rather
  * than per-caller handles. Components and composables use it through useInterval / useTimeout,
  * which also remove their own timers when their scope is disposed.

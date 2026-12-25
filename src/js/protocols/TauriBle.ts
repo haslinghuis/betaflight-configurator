@@ -24,6 +24,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { i18n } from "../localization";
 import { gui_log } from "../gui_log";
 import { bluetoothDevices, type BluetoothDeviceProfile } from "./devices";
+import { SerialTransport, NO_CAPABILITIES, type TransportCapabilities } from "./SerialTransport";
 
 /** A peripheral as the Rust `ble_scan` command reports it (`ScannedDevice`). The name may be empty. */
 interface BleScannedDevice {
@@ -62,16 +63,14 @@ export type TauriBlePayload = ArrayBuffer | ArrayLike<number>;
  *
  * Drives the Rust `ble_*` commands and receives notification bytes via the
  * `ble-data` / `ble-disconnected` events. Presents the same EventTarget interface
- * as `WebBluetooth`, so serial.js and serial_backend treat it identically.
+ * as `WebBluetooth`, so serial.js and the connection session treat it identically.
  */
-class TauriBle extends EventTarget {
-    connected: boolean;
-    connectionId: string | false;
+class TauriBle extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+    };
+
     deviceDescription: BluetoothDeviceProfile | null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     devices: TauriBlePort[];
     _connectedDevice: TauriBlePort | null;
     _unlisten: UnlistenFn[];
@@ -81,14 +80,7 @@ class TauriBle extends EventTarget {
     constructor() {
         super();
 
-        this.connected = false;
-        this.connectionId = false;
         this.deviceDescription = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.devices = [];
         this._connectedDevice = null;
@@ -100,11 +92,6 @@ class TauriBle extends EventTarget {
 
         this.connect = this.connect.bind(this);
         this.handleDisconnect = this.handleDisconnect.bind(this);
-    }
-
-    /** Counts received bytes. Registered as the "receive" listener, whose CustomEvent carries the chunk. */
-    handleReceiveBytes(info: Event): void {
-        this.bytesReceived += (info as CustomEvent<Uint8Array>).detail.byteLength;
     }
 
     handleDisconnect(): void {
@@ -122,10 +109,6 @@ class TauriBle extends EventTarget {
             productId: device.id,
             port: device,
         };
-    }
-
-    getConnectedDevice(): TauriBlePort | null {
-        return this._connectedDevice;
     }
 
     isBT11CorruptionPattern(expectedChecksum: number, computedChecksum?: number): boolean {
@@ -169,6 +152,17 @@ class TauriBle extends EventTarget {
 
     // No OS device chooser on macOS — a scan surfaces the permission prompt and refreshes
     // the list. Return the first hit to mirror CapacitorBle's shape.
+    /** Removes the device from the list. The next scan can list it again. */
+    async forgetDevice(path: string): Promise<void> /* NOSONAR: implements the async SerialTransport interface */ {
+        const removed = this.devices.find((device) => device.path === path);
+        // An open link to the device stays, and so does the device.
+        if (!removed || this.connectionId === path) {
+            return;
+        }
+        this.devices = this.devices.filter((device) => device !== removed);
+        this.dispatchEvent(new CustomEvent<TauriBlePort>("removedDevice", { detail: removed }));
+    }
+
     async requestPermissionDevice(): Promise<TauriBlePort | null> {
         const devices = await this.getDevices();
         return devices?.[0] ?? null;
@@ -196,7 +190,7 @@ class TauriBle extends EventTarget {
 
             const dataUnlisten = await listen<number[]>("ble-data", (event) => {
                 const bytes = new Uint8Array(event.payload);
-                this.dispatchEvent(new CustomEvent("receive", { detail: bytes }));
+                this.emitReceive(bytes);
             });
             const closedUnlisten = await listen("ble-disconnected", () => {
                 this.handleDisconnect();
@@ -220,9 +214,6 @@ class TauriBle extends EventTarget {
             this.connectionId = path;
             this.bytesReceived = 0;
             this.bytesSent = 0;
-            this.failed = 0;
-
-            this.addEventListener("receive", this.handleReceiveBytes);
 
             gui_log(i18n.getMessage("bluetoothConnected", [this._connectedDevice.displayName]));
             this.dispatchEvent(new CustomEvent("connect", { detail: true }));
@@ -240,7 +231,7 @@ class TauriBle extends EventTarget {
         return { path: `bluetooth_${id}`, displayName: id, vendorId: "unknown", productId: id, port: { id } };
     }
 
-    async disconnect(): Promise<boolean> {
+    protected async closeLink(): Promise<boolean> {
         this.connected = false;
         this.bytesReceived = 0;
         this.bytesSent = 0;
@@ -248,10 +239,9 @@ class TauriBle extends EventTarget {
         try {
             await invoke("ble_disconnect");
             await this._teardownListeners();
-            this.removeEventListener("receive", this.handleReceiveBytes);
             this.deviceDescription = null;
             this._connectedDevice = null;
-            this.connectionId = false;
+            this.connectionId = null;
             this.bt11_crc_corruption_logged = false;
             this.dispatchEvent(new CustomEvent("disconnect", { detail: true }));
             return true;

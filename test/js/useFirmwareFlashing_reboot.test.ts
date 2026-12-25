@@ -27,7 +27,7 @@ vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({}) }));
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";
 import { useConnectionStore } from "../../src/stores/connection";
 
-function listeners(flashOnConnect = false) {
+function listeners(flashOnConnect = false, beginFlash?: () => boolean) {
     const { setupFlashingEventListeners } = useFirmwareFlashing({
         flashingMessage: vi.fn(),
         flashProgress: vi.fn(),
@@ -48,6 +48,7 @@ function listeners(flashOnConnect = false) {
         clearBufferedFirmware: vi.fn(),
         startFlashing: vi.fn(),
         initiateFlashing: vi.fn(),
+        beginFlash,
     };
     return { ...setupFlashingEventListeners(options), options };
 }
@@ -55,28 +56,50 @@ function listeners(flashOnConnect = false) {
 describe("useFirmwareFlashing reboot to bootloader", () => {
     let connectionStore: ReturnType<typeof useConnectionStore>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         setActivePinia(createPinia());
         connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
         connectionStore.bootloaderRebootMode = 0;
     });
 
-    it("flashes the board once it re-appears in DFU after a pending reboot", () => {
+    it("flashes the board once it re-appears in DFU after a pending reboot, under the same lease", async () => {
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const { detectedUsbDevice, options } = listeners();
-        connectionStore.connectLock = true;
+        const flash = getConnectionManager().acquireOperation("firmware_flasher");
         connectionStore.bootloaderRebootMode = 1;
 
         detectedUsbDevice("usb_1");
 
         expect(options.startFlashing).toHaveBeenCalledTimes(1);
         expect(connectionStore.bootloaderRebootMode).toBe(0);
-        expect(connectionStore.connectLock).toBe(false);
+        // The DFU flash continues under the lease of the Flash click; the protocol ends it.
+        expect(getConnectionManager().operation).toBe(flash);
+        flash?.release();
     });
 
-    it("ignores a USB device while locked with no reboot pending", () => {
+    it("takes the flash lease for a flash on connect", () => {
+        const beginFlash = vi.fn(() => true);
+        const { detectedUsbDevice, options } = listeners(true, beginFlash);
+
+        detectedUsbDevice("usb_1");
+
+        expect(beginFlash).toHaveBeenCalledTimes(1);
+        expect(options.initiateFlashing).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not flash on connect when the flash lease is refused", () => {
+        const beginFlash = vi.fn(() => false);
+        const { detectedUsbDevice, options } = listeners(true, beginFlash);
+
+        detectedUsbDevice("usb_1");
+
+        expect(options.initiateFlashing).not.toHaveBeenCalled();
+    });
+
+    it("ignores a USB device while locked with no reboot pending", async () => {
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const { detectedUsbDevice, options } = listeners(true);
-        connectionStore.connectLock = true;
+        getConnectionManager().acquireOperation("AutoDetect");
 
         detectedUsbDevice("usb_1");
 
@@ -95,13 +118,14 @@ describe("useFirmwareFlashing reboot to bootloader", () => {
     });
 
     it("keeps the firmware loaded when the board is removed while a flash is under way", async () => {
+        const { getConnectionManager } = await import("../../src/stores/connectionInstances");
         const { onDeviceRemoved, options } = listeners();
-        const connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
-        connectionStore.flashingInProgress = true;
+        // The flash lease is held from the Flash click through the backup and its "exit" reboot.
+        const flash = getConnectionManager().acquireOperation("firmware_flasher", { flash: true });
+        expect(flash).not.toBeNull();
         await onDeviceRemoved("serial_1");
         expect(options.clearBufferedFirmware).not.toHaveBeenCalled();
-        connectionStore.flashingInProgress = false;
+        flash?.release();
         await onDeviceRemoved("serial_1");
         expect(options.clearBufferedFirmware).toHaveBeenCalledOnce();
     });

@@ -22,13 +22,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 import { createPinia, setActivePinia } from "pinia";
-import { useConnectionStore } from "../../src/stores/connection";
 
 import {
     requireTargetReleases,
     useBoardSelection,
     type BoardSelectionParams,
+    type FirmwareRelease,
 } from "../../src/composables/useBoardSelection";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 vi.mock("../../src/js/utils/connection", () => ({ ispConnected: () => true }));
 
@@ -58,8 +59,6 @@ describe("useBoardSelection", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         setActivePinia(createPinia());
-        const connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
 
         scope = effectScope();
         scope.run(() => {
@@ -68,19 +67,16 @@ describe("useBoardSelection", () => {
     });
 
     afterEach(() => {
-        const connectionStore = useConnectionStore();
         scope.stop();
         vi.runAllTimers();
-        connectionStore.connectLock = false;
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
     it("clears the detect-board timeout on scope dispose, so detectingBoard stays stuck", async () => {
-        const connectionStore = useConnectionStore();
         // The connectLock branch is the smallest surface that schedules the
         // 2000ms timeout without needing to entangle AutoDetect.verifyBoard.
-        connectionStore.connectLock = true;
+        getConnectionManager().acquireOperation("firmware_flasher");
 
         await boardSelection.handleDetectBoard();
         expect(boardSelection.state.detectingBoard).toBe(true);
@@ -93,8 +89,7 @@ describe("useBoardSelection", () => {
     });
 
     it("without dispose, the timeout still fires and resets detectingBoard (proves the test is not vacuous)", async () => {
-        const connectionStore = useConnectionStore();
-        connectionStore.connectLock = true;
+        getConnectionManager().acquireOperation("firmware_flasher");
 
         await boardSelection.handleDetectBoard();
         expect(boardSelection.state.detectingBoard).toBe(true);
@@ -157,5 +152,85 @@ describe("requireTargetReleases", () => {
         await expect(requireTargetReleases({ loadTargetReleases: vi.fn().mockResolvedValue(list) }, "X")).resolves.toBe(
             list,
         );
+    });
+});
+
+// The selection can change while the releases of a board load: a second board detection, or a
+// quick change by the user. Only the releases of the selected board may be shown.
+const RELEASE_A: FirmwareRelease = { release: "4.4.0", label: "4.4.0", type: "Stable" };
+const RELEASE_B: FirmwareRelease = { release: "4.5.0", label: "4.5.0", type: "Stable" };
+
+describe("useBoardSelection releases of a board selection that changes", () => {
+    let scope: EffectScope;
+    let params: BoardSelectionParams;
+    let boardSelection: ReturnType<typeof useBoardSelection>;
+
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        params = makeParams();
+        scope = effectScope();
+        scope.run(() => {
+            boardSelection = useBoardSelection(params);
+        });
+    });
+
+    afterEach(() => {
+        scope.stop();
+        vi.restoreAllMocks();
+    });
+
+    it("shows the releases of the selected board", async () => {
+        vi.mocked(params.buildApi.loadTargetReleases).mockResolvedValue({ releases: [RELEASE_B] });
+        boardSelection.state.selectedBoard = "STM32F405";
+
+        await boardSelection.loadReleases("STM32F405");
+
+        expect(params.populateReleases).toHaveBeenCalledWith({ target: "STM32F405", releases: [RELEASE_B] });
+    });
+
+    it("ignores the releases of a board that is no longer selected when they arrive", async () => {
+        let finishA: (value: { releases: FirmwareRelease[] }) => void = () => {};
+        vi.mocked(params.buildApi.loadTargetReleases).mockReturnValueOnce(
+            new Promise((resolve) => {
+                finishA = resolve;
+            }),
+        );
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        boardSelection.state.selectedBoard = "BOARD_A";
+        const loadA = boardSelection.loadReleases("BOARD_A");
+
+        boardSelection.state.selectedBoard = "BOARD_B"; // a second detection selects another board
+        finishA({ releases: [RELEASE_A] });
+        await loadA;
+
+        expect(params.populateReleases).not.toHaveBeenCalled();
+    });
+
+    it("gives the support URL of the board that is still selected", async () => {
+        vi.mocked(params.getSupportUrlForTarget).mockReturnValue("https://example.com/BOARD_A");
+        vi.mocked(params.buildApi.loadTargetReleases).mockResolvedValue({ releases: [RELEASE_A] });
+        boardSelection.state.selectedBoard = "BOARD_A";
+
+        const result = await boardSelection.onBoardChange();
+
+        expect(result).toEqual({ targetSupportUrl: "https://example.com/BOARD_A" });
+    });
+
+    it("gives no support URL when the selection changes during the release fetch", async () => {
+        let finishA: (value: { releases: FirmwareRelease[] }) => void = () => {};
+        vi.mocked(params.getSupportUrlForTarget).mockReturnValue("https://example.com/BOARD_A");
+        vi.mocked(params.buildApi.loadTargetReleases).mockReturnValueOnce(
+            new Promise((resolve) => {
+                finishA = resolve;
+            }),
+        );
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        boardSelection.state.selectedBoard = "BOARD_A";
+        const changeA = boardSelection.onBoardChange();
+
+        boardSelection.state.selectedBoard = "BOARD_B";
+        finishA({ releases: [RELEASE_A] });
+
+        expect(await changeA).toBeUndefined();
     });
 });

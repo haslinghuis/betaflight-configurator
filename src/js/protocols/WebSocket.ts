@@ -18,6 +18,7 @@
  *
  * If not, see <http://www.gnu.org/licenses/>.
  */
+import { SerialTransport } from "./SerialTransport";
 
 /** The device record this transport reports; a SITL endpoint has no USB identity. */
 export interface WebsocketDevice {
@@ -28,7 +29,7 @@ export interface WebsocketDevice {
     port: number;
 }
 
-/** `connect` carries `false` for a failed open, so serial_backend can tell it from success. */
+/** `connect` carries `false` for a failed open, so the connection session can tell it from success. */
 export type WebsocketConnectDetail = false | { socketId: string };
 
 export interface WebsocketSendResult {
@@ -38,16 +39,9 @@ export interface WebsocketSendResult {
 /** Same payloads `WebSocket.send` accepts, minus the string and Blob forms, which carry no `byteLength`. */
 export type WebsocketPayload = ArrayBuffer | ArrayBufferView<ArrayBuffer>;
 
-class Websocket extends EventTarget {
-    connected: boolean;
-    /** The path passed to connect(), while connected; null otherwise. */
-    connectionId: string | null;
+class Websocket extends SerialTransport {
     // Never written by this transport; kept for parity with the other protocols.
     connectionInfo: null;
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
     logHead: string;
     address: string;
     ws: WebSocket | null;
@@ -55,14 +49,7 @@ class Websocket extends EventTarget {
     constructor() {
         super();
 
-        this.connected = false;
-        this.connectionId = null;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.logHead = "[WEBSOCKET]";
 
@@ -71,10 +58,6 @@ class Websocket extends EventTarget {
         this.ws = null;
 
         this.connect = this.connect.bind(this);
-    }
-
-    handleReceiveBytes(info: { detail: { byteLength: number } }): void {
-        this.bytesReceived += info.detail.byteLength;
     }
 
     handleDisconnect(): void {
@@ -92,16 +75,6 @@ class Websocket extends EventTarget {
         };
     }
 
-    getConnectedDevice(): WebsocketDevice {
-        return {
-            path: this.address,
-            displayName: `Betaflight SITL`,
-            vendorId: 0,
-            productId: 0,
-            port: 0,
-        };
-    }
-
     async getDevices(): Promise<WebsocketDevice[]> /* NOSONAR: implements the async SerialProtocol interface */ {
         return [];
     }
@@ -111,95 +84,99 @@ class Websocket extends EventTarget {
         return new Uint8Array(buffer);
     }
 
-    async connect(path: string): Promise<void> /* NOSONAR: implements the async SerialProtocol interface */ {
+    async connect(path: string): Promise<boolean> /* NOSONAR: implements the async SerialProtocol interface */ {
         this.address = path;
         console.log(`${this.logHead} Connecting to ${this.address}`);
 
-        // A previous socket may still be pending or open (e.g. an attempt the reboot
-        // retry loop abandoned). Detach its handlers and close it so its late events
-        // cannot fire into the session this new attempt establishes.
-        if (this.ws) {
-            this.ws.onopen = this.ws.onclose = this.ws.onerror = this.ws.onmessage = null;
-            try {
-                this.ws.close();
-            } catch (e) {
-                console.error(`${this.logHead} Failed to close superseded socket: ${e}`);
-            }
-            this.ws = null;
+        // Close a socket that another open left. Its handlers see that it is not this.ws and do nothing.
+        try {
+            this.ws?.close();
+        } catch (e) {
+            console.error(`${this.logHead} Failed to close superseded socket: ${e}`);
         }
 
-        // Capture this attempt's socket: every handler below must no-op once this.ws
-        // has been replaced by a newer attempt, otherwise a stale onclose would run
-        // disconnect() against — and close — the newer socket.
         let ws: WebSocket;
         try {
             ws = new WebSocket(this.address, ["binary"]);
         } catch (e) {
-            // Invalid URL/scheme, e.g. a raw tcp:// manual override, which a browser
-            // cannot open (raw TCP needs the desktop app's native transport).
+            // A browser cannot open some URLs, for example raw tcp://.
             console.error(`${this.logHead} Failed to open ${this.address}:`, e);
+            this.ws = null;
             this.dispatchEvent(new CustomEvent<WebsocketConnectDetail>("connect", { detail: false }));
-            return;
+            return false;
         }
         this.ws = ws;
-        this.ws.onopen = (e: Event) => {
-            if (this.ws !== ws) {
-                return;
-            }
-            console.log(`${this.logHead} Connected: `, e);
-            this.connectionId = path;
-            this.connected = true;
-            this.dispatchEvent(
-                new CustomEvent<WebsocketConnectDetail>("connect", {
-                    detail: {
-                        socketId: this.address,
-                    },
-                }),
-            );
-        };
 
-        this.ws.onclose = async (e: CloseEvent) => {
-            if (this.ws !== ws) {
-                return;
-            }
-            console.log(`${this.logHead} Connection closed: `, e);
-
-            await this.disconnect();
-            this.dispatchEvent(new CustomEvent("disconnect", { detail: { socketId: this.address } }));
-        };
-
-        this.ws.onerror = (e: Event) => {
+        ws.onerror = (e: Event) => {
             console.error(`${this.logHead} Connection error: `, e);
         };
-
-        this.ws.onmessage = async (msg: MessageEvent<Blob>) => {
-            if (this.ws !== ws) {
-                return;
-            }
+        ws.onmessage = async (msg: MessageEvent<Blob>) => {
             const uint8Chunk = await this.blob2uint(msg.data);
-            // Re-check after the await: the socket may have been superseded while the
-            // blob decoded, and stale bytes must not leak into the new session's stream.
+            // Drop the bytes of a socket that another open replaced, also during the decode.
             if (this.ws !== ws) {
                 return;
             }
-            this.handleReceiveBytes({ detail: uint8Chunk });
-            this.dispatchEvent(new CustomEvent<Uint8Array>("receive", { detail: uint8Chunk }));
+            this.emitReceive(uint8Chunk);
         };
+
+        let opened = false;
+        return new Promise<boolean>((resolve) => {
+            ws.onopen = (e: Event) => {
+                if (this.ws !== ws) {
+                    resolve(false);
+                    return;
+                }
+                console.log(`${this.logHead} Connected: `, e);
+                opened = true;
+                this.connectionId = path;
+                this.connected = true;
+                this.dispatchEvent(
+                    new CustomEvent<WebsocketConnectDetail>("connect", { detail: { socketId: this.address } }),
+                );
+                resolve(true);
+            };
+
+            ws.onclose = async (e: CloseEvent) => {
+                if (this.ws !== ws) {
+                    resolve(false);
+                    return;
+                }
+                console.log(`${this.logHead} Connection closed: `, e);
+                if (!opened) {
+                    // The socket closed before it opened: the open failed.
+                    this.ws = null;
+                    this.dispatchEvent(new CustomEvent<WebsocketConnectDetail>("connect", { detail: false }));
+                    resolve(false);
+                    return;
+                }
+                await this.disconnect();
+                this.dispatchEvent(new CustomEvent("disconnect", { detail: { socketId: this.address } }));
+            };
+        });
     }
 
-    async disconnect(): Promise<void> /* NOSONAR: implements the async SerialProtocol interface */ {
+    protected async closeLink(): Promise<boolean> /* NOSONAR: async, so that disconnect() always gets a promise */ {
         this.connected = false;
         this.connectionId = null;
         this.bytesReceived = 0;
         this.bytesSent = 0;
 
-        if (this.ws) {
-            try {
-                this.ws.close();
-            } catch (e) {
-                console.error(`${this.logHead}Failed to close socket: ${e}`);
-            }
+        const ws = this.ws;
+        if (!ws || ws.readyState === WebSocket.CLOSED) {
+            return true;
         }
+        // The close ends at the close event of the socket. Do not replace onclose: the handler
+        // of an open socket sends "disconnect".
+        const closed = new Promise<boolean>((resolve) => {
+            ws.addEventListener("close", () => resolve(true), { once: true });
+        });
+        try {
+            ws.close();
+        } catch (e) {
+            console.error(`${this.logHead}Failed to close socket: ${e}`);
+            return false;
+        }
+        return closed;
     }
 
     async /* NOSONAR: implements the async SerialProtocol interface */ send(

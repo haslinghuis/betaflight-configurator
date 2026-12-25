@@ -62,7 +62,7 @@ describe("useDataflashPull", () => {
         fcStore.resetState();
         connectionStore.connectionValid = true;
         connectionStore.resumeLiveData();
-        connectionStore.connectedTo = "/dev/ttyACM0";
+        connectionStore.connectedTo = { type: "serial", id: "/dev/ttyACM0" };
 
         reportedUsedSize = 0;
         reads = [];
@@ -86,12 +86,12 @@ describe("useDataflashPull", () => {
 
     afterEach(() => {
         connectionStore.connectionValid = false;
-        connectionStore.connectedTo = false;
+        connectionStore.connectedTo = null;
         vi.restoreAllMocks();
     });
 
     it("refuses to pull when not connected, without touching live data or MSP", async () => {
-        connectionStore.connectedTo = false;
+        connectionStore.connectedTo = null;
 
         await expect(dataflash.pull()).rejects.toThrow("Not connected");
 
@@ -272,7 +272,7 @@ describe("useDataflashPull", () => {
             expect(dataflash.available.value).toBe(false);
 
             connectionStore.connectionValid = true;
-            connectionStore.connectedTo = false;
+            connectionStore.connectedTo = null;
             expect(dataflash.available.value).toBe(false);
         });
     });

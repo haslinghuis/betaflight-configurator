@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 // ---------------------------------------------------------------------------
@@ -29,71 +29,63 @@ import { createPinia, setActivePinia } from "pinia";
 
 const mspCleanup = vi.hoisted(() => vi.fn());
 
-// The stub is reactive because the real module is — device_handler exports
-// reactive(new DeviceHandler()). The store reads it through computed(), which only invalidates
-// on a reactive source, so a plain object literal here would stub out the very property the
-// store depends on and quietly freeze selectedDevice at its initial value.
-vi.mock("../../src/js/device_handler", async () => {
-    const { reactive } = await import("vue");
-    return { default: reactive({ devicePicker: { selectedDevice: "noselection" } }) };
-});
 vi.mock("../../src/js/msp", () => ({ default: { callbacks_cleanup: mspCleanup } }));
 
 import { useConnectionStore } from "../../src/stores/connection";
-import { __resetLockManagerForTests } from "../../src/js/lock_manager";
-import DeviceHandler from "../../src/js/device_handler";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 beforeEach(() => {
     setActivePinia(createPinia());
-    __resetLockManagerForTests();
     mspCleanup.mockClear();
-    DeviceHandler.devicePicker.selectedDevice = "noselection";
-});
-
-afterEach(() => {
-    __resetLockManagerForTests();
 });
 
 describe("store owns connection-target state (folded from GuiControl)", () => {
-    it("connectingTo / connectedTo are store-owned, writable, default false", () => {
+    it("connectingTo / connectedTo are store-owned, writable, default null", () => {
         const store = useConnectionStore();
-        expect(store.connectingTo).toBe(false);
-        expect(store.connectedTo).toBe(false);
+        expect(store.connectingTo).toBeNull();
+        expect(store.connectedTo).toBeNull();
 
-        store.connectingTo = "serial_1";
-        store.connectedTo = "serial_1";
-        expect(store.connectingTo).toBe("serial_1");
-        expect(store.connectedTo).toBe("serial_1");
+        store.connectingTo = { type: "serial", id: "serial_1" };
+        store.connectedTo = { type: "manual", target: "tcp://10.0.0.1:5761" };
+        expect(store.connectingTo).toEqual({ type: "serial", id: "serial_1" });
+        expect(store.connectedTo).toEqual({ type: "manual", target: "tcp://10.0.0.1:5761" });
     });
 
-    it("flashingInProgress is store-owned, writable, default false", () => {
+    it("clears a target back to null", () => {
         const store = useConnectionStore();
-        expect(store.flashingInProgress).toBe(false);
+        store.connectedTo = { type: "serial", id: "serial_1" };
 
-        store.flashingInProgress = true;
-        expect(store.flashingInProgress).toBe(true);
-    });
+        store.connectedTo = null;
 
-    // A connection target is a device path or `false`, never a bare boolean `true`. The two
-    // assignments above are the type assertion: a `ref(false)` initializer would infer
-    // `boolean` and reject them, which is why the store declares ConnectionTarget.
-    it("clears a target back to false rather than to a falsy string", () => {
-        const store = useConnectionStore();
-        store.connectedTo = "serial_1";
-
-        store.connectedTo = false;
-
-        expect(store.connectedTo).toBe(false);
+        expect(store.connectedTo).toBeNull();
     });
 });
 
-describe("connectLock delegates to the LockManager", () => {
-    it("reads and writes through", () => {
+describe("connectLock reads the connection manager", () => {
+    it("is true while an operation lease is held", () => {
         const store = useConnectionStore();
         expect(store.connectLock).toBe(false);
-        store.connectLock = true;
+
+        const lease = getConnectionManager().acquireOperation("flash");
         expect(store.connectLock).toBe(true);
-        store.connectLock = false;
+
+        lease?.release();
+        expect(store.connectLock).toBe(false);
+    });
+
+    it("is false while only the session lease is held", () => {
+        getConnectionManager().acquireSession("session");
+        expect(useConnectionStore().connectLock).toBe(false);
+    });
+
+    it("is true while a child lease of the session is held, and false when the session ends", () => {
+        const store = useConnectionStore();
+        const session = getConnectionManager().acquireSession("session")!;
+        getConnectionManager().acquireOperation("osd_font_upload", { parent: session });
+        expect(store.connectLock).toBe(true);
+
+        getConnectionManager().session?.release();
+
         expect(store.connectLock).toBe(false);
     });
 });
@@ -124,17 +116,6 @@ describe("store owns the connection flags (was CONFIGURATOR)", () => {
 
         expect(connectionStore.connectionValid).toBe(false);
         expect(connectionStore.virtualApiVersion).toBe("0.0.1");
-    });
-});
-
-describe("selectedDevice", () => {
-    it("is a read-only view of the device picker", () => {
-        const store = useConnectionStore();
-        expect(store.selectedDevice).toBe("noselection");
-
-        DeviceHandler.devicePicker.selectedDevice = "serial_1";
-
-        expect(store.selectedDevice).toBe("serial_1");
     });
 });
 

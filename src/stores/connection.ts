@@ -21,20 +21,14 @@
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import DeviceHandler from "../js/device_handler";
-import { getLockManager } from "../js/lock_manager";
+import { getConnectionManager } from "./connectionInstances";
+import type { ResolvedAddress } from "../js/device_address";
 
 /**
- * A connection target: the device path being connected to / currently connected, or `false`
- * when there is none.
- *
- * `false` rather than `null` or `""` because that is the sentinel the existing code writes —
- * `serial_backend.ts` clears both fields with `= false` and every reader tests truthiness
- * (`if (!connectionStore.connectedTo)`, `connectionStore.connectingTo || ""`). Widening to `string | false`
- * rather than leaving the `ref(false)` initializer to infer `boolean` is what makes
- * `connectedTo === "virtual"` in StatusBar.vue typecheck as the comparison it actually is.
+ * Taken when the attempt starts, so a later edit of the manual target or virtual version does
+ * not change it. Compare with `sameAddress`.
  */
-export type ConnectionTarget = string | false;
+export type ConnectionTarget = ResolvedAddress | null;
 
 function clearMspQueue(): Promise<void> {
     // Dynamic import keeps the store free of a static msp import (msp.ts reaches
@@ -44,23 +38,16 @@ function clearMspQueue(): Promise<void> {
 }
 
 export const useConnectionStore = defineStore("connection", () => {
-    // The store owns the connection-target state (was GUI.connecting_to /
-    // GUI.connected_to). connectLock delegates to the reactive LockManager (single
-    // source of truth); clearMspQueue reaches msp via dynamic import to stay cycle-free.
-    const connectingTo = ref<ConnectionTarget>(false);
-    const connectedTo = ref<ConnectionTarget>(false);
-
-    // True while the firmware flasher is writing; it blocks connecting and tab switches.
-    const flashingInProgress = ref(false);
+    // clearMspQueue reaches msp via dynamic import to stay cycle-free.
+    const connectingTo = ref<ConnectionTarget>(null);
+    const connectedTo = ref<ConnectionTarget>(null);
 
     // The MSP_SET_REBOOT mode the STM32 serial flasher sends. Non-zero while a reboot into the
     // bootloader is pending (1 = ROM bootloader, 4 = flash bootloader); 0 reboots to firmware.
     const bootloaderRebootMode = ref(0);
 
-    const connectLock = computed<boolean>({
-        get: () => getLockManager().locked,
-        set: (val) => (getLockManager().locked = val),
-    });
+    // True while an operation lease is held (a flash, a board probe, an OSD font upload).
+    const connectLock = computed<boolean>(() => getConnectionManager().busy.value);
 
     // True once the MSP handshake has finished, the CLI-only fallback has opened, or the
     // virtual flight controller is connected.
@@ -74,8 +61,6 @@ export const useConnectionStore = defineStore("connection", () => {
     // The CLI tab has put the flight controller in CLI mode, and the CLI has answered.
     const cliActive = ref(false);
     const cliValid = ref(false);
-
-    const selectedDevice = computed(() => DeviceHandler.devicePicker.selectedDevice);
 
     // MSP CRC errors this session. msp.ts counts through MSP.packet_error, which delegates
     // here so the status bar re-renders on every bad packet.
@@ -96,7 +81,6 @@ export const useConnectionStore = defineStore("connection", () => {
         connectingTo,
         connectedTo,
         connectLock,
-        flashingInProgress,
         bootloaderRebootMode,
         connectionValid,
         virtualMode,
@@ -104,7 +88,6 @@ export const useConnectionStore = defineStore("connection", () => {
         cliActive,
         cliValid,
         clearMspQueue,
-        selectedDevice,
         packetErrors,
         liveDataPaused,
         pauseLiveData,

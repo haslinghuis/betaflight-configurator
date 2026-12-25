@@ -21,6 +21,8 @@
 
 import { webSerialDevices, vendorIdNames } from "./devices";
 import { useAppInfoStore } from "../../stores/appInfo";
+import { SerialTransport, NO_CAPABILITIES, serialLineOptions, type TransportCapabilities } from "./SerialTransport";
+import type { SerialConnectOptions } from "../serial";
 
 const logHead = "[WEBSERIAL]";
 
@@ -92,7 +94,15 @@ export interface WebSerialSendResult {
 }
 
 /** The options `connect` opens with when the caller gives none. Read, never written. */
-const DEFAULT_CONNECT_OPTIONS: Readonly<WebSerialOptions> = Object.freeze({ baudRate: 115200 });
+const DEFAULT_CONNECT_OPTIONS: Readonly<SerialConnectOptions> = Object.freeze({ baudRate: 115200 });
+
+/** The longest time the close waits for the read loop to release the reader. */
+const READ_LOOP_STOP_TIMEOUT_MS = 1000;
+
+/** The W3C `SerialOptions` for the facade options. Throws an Error for a value that Web Serial cannot use. */
+export function webSerialOpenOptions(options: SerialConnectOptions): WebSerialOptions {
+    return { baudRate: options.baudRate ?? DEFAULT_CONNECT_OPTIONS.baudRate!, ...serialLineOptions(options) };
+}
 
 async function* streamAsyncIterable(
     reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -125,7 +135,14 @@ async function* streamAsyncIterable(
 /**
  * WebSerial protocol implementation for the Serial base class
  */
-class WebSerial extends EventTarget {
+class WebSerial extends SerialTransport {
+    readonly capabilities: TransportCapabilities = {
+        ...NO_CAPABILITIES,
+        serialOptions: true,
+        backupSupported: true,
+        nativePort: true,
+    };
+
     // Each SerialPort object has its own id. The id stays the same when the code builds the
     // device list again. A counter alone would give a different number each time.
     // But the id changes if the device disconnects and then connects again, because Chrome
@@ -133,25 +150,19 @@ class WebSerial extends EventTarget {
     // current list. The WeakMap lets the browser release the entry with the SerialPort.
     #loadGeneration = 0;
 
-    connected: boolean;
     openRequested: boolean;
     openCanceled: boolean;
     closeRequested: boolean;
     transmitting: boolean;
     connectionInfo: WebSerialPortInfo | null;
-    // Unset until the first connect; disconnect() resets it to false, not null.
-    connectionId?: string | false;
-
-    bitrate: number;
-    bytesSent: number;
-    bytesReceived: number;
-    failed: number;
 
     ports: WebSerialDevice[];
     port: WebSerialPort | null;
     reader: ReadableStreamDefaultReader<Uint8Array> | null;
     writer: WritableStreamDefaultWriter<WebSerialPayload> | null;
     reading: boolean;
+    /** The read loop that runs now. It ends when it releases the reader. */
+    #readLoopDone: Promise<void> | null = null;
 
     isNeedBatchWrite = false;
 
@@ -159,17 +170,11 @@ class WebSerial extends EventTarget {
     constructor(options: { monitorDevices?: boolean } = {}) {
         super();
 
-        this.connected = false;
         this.openRequested = false;
         this.openCanceled = false;
         this.closeRequested = false;
         this.transmitting = false;
         this.connectionInfo = null;
-
-        this.bitrate = 0;
-        this.bytesSent = 0;
-        this.bytesReceived = 0;
-        this.failed = 0;
 
         this.ports = [];
         this.port = null;
@@ -186,7 +191,6 @@ class WebSerial extends EventTarget {
         this.connect = this.connect.bind(this);
         this.disconnect = this.disconnect.bind(this);
         this.handleDisconnect = this.handleDisconnect.bind(this);
-        this.handleReceiveBytes = this.handleReceiveBytes.bind(this);
 
         // Initialize device connection/disconnection listeners. They are never removed, so an instance made
         // per connection attempt goes without.
@@ -226,19 +230,10 @@ class WebSerial extends EventTarget {
         this.dispatchEvent(new CustomEvent("removedDevice", { detail: removed }));
     }
 
-    handleReceiveBytes(info: Event): void {
-        // Registered only for this transport's own "receive" events, which carry the bytes.
-        this.bytesReceived += (info as CustomEvent<Uint8Array>).detail.byteLength;
-    }
-
     handleDisconnect(): void {
         console.log(`${logHead} Device disconnected externally`);
         // disconnect() catches its own failures and reports them as a "disconnect" event.
         void this.disconnect();
-    }
-
-    getConnectedDevice(): WebSerialPort | null {
-        return this.port;
     }
 
     /**
@@ -317,7 +312,7 @@ class WebSerial extends EventTarget {
         return this.ports;
     }
 
-    async connect(path: string, options: WebSerialOptions = DEFAULT_CONNECT_OPTIONS): Promise<boolean> {
+    async connect(path: string, connectOptions: SerialConnectOptions = DEFAULT_CONNECT_OPTIONS): Promise<boolean> {
         // Prevent double connections
         if (this.connected) {
             console.log(`${logHead} Already connected, not connecting again`);
@@ -337,6 +332,7 @@ class WebSerial extends EventTarget {
 
             this.port = device.port;
 
+            const options = webSerialOpenOptions(connectOptions);
             await this.port.open(options);
 
             const connectionInfo = this.port.getInfo();
@@ -354,19 +350,16 @@ class WebSerial extends EventTarget {
                 this.bitrate = options.baudRate;
                 this.bytesReceived = 0;
                 this.bytesSent = 0;
-                this.failed = 0;
                 this.openRequested = false;
 
                 this.port.addEventListener("disconnect", this.handleDisconnect);
-                this.addEventListener("receive", this.handleReceiveBytes);
-
                 console.log(`${logHead} Connection opened with ID: ${this.connectionId}, Baud: ${options.baudRate}`);
 
                 this.dispatchEvent(new CustomEvent("connect", { detail: connectionInfo }));
 
                 // Start reading from the port. readLoop() catches its own failures.
                 this.reading = true;
-                void this.readLoop();
+                this.#readLoopDone = this.readLoop();
 
                 return true;
             } else if (connectionInfo && this.openCanceled) {
@@ -401,18 +394,23 @@ class WebSerial extends EventTarget {
         const reader = this.reader as ReadableStreamDefaultReader<Uint8Array>;
         try {
             for await (const value of streamAsyncIterable(reader, () => this.reading)) {
-                this.dispatchEvent(new CustomEvent("receive", { detail: value }));
+                this.emitReceive(value);
             }
         } catch (error) {
             console.error(`${logHead} Error reading:`, error);
             if (this.connected) {
                 void this.disconnect();
             }
+        } finally {
+            // The loop released the reader. A cancel of a released reader throws, so the close
+            // must not cancel it.
+            if (this.reader === reader) {
+                this.reader = null;
+            }
         }
     }
 
-    // Update disconnect method
-    async disconnect(): Promise<boolean> {
+    protected async closeLink(): Promise<boolean> {
         // If already disconnected, just return
         if (!this.connected) {
             return true;
@@ -434,8 +432,6 @@ class WebSerial extends EventTarget {
 
         try {
             // Remove event listeners first
-            this.removeEventListener("receive", this.handleReceiveBytes);
-
             // Small delay to allow ongoing operations to notice connection state change
             await new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -448,7 +444,9 @@ class WebSerial extends EventTarget {
                 }
             }
 
-            // Don't try to release the reader lock - streamAsyncIterable will handle it
+            // The read loop releases the reader lock. Chrome does not close a port while its
+            // readable stream has a lock, so wait for the loop to end.
+            await this.#waitForReadLoop();
             this.reader = null;
 
             // Release writer lock if it exists
@@ -476,7 +474,7 @@ class WebSerial extends EventTarget {
                 `${logHead} Connection with ID: ${this.connectionId} closed, Sent: ${this.bytesSent} bytes, Received: ${this.bytesReceived} bytes`,
             );
 
-            this.connectionId = false;
+            this.connectionId = null;
             this.bitrate = 0;
             this.connectionInfo = null; // Reset connectionInfo
             this.closeRequested = false;
@@ -497,6 +495,24 @@ class WebSerial extends EventTarget {
         }
     }
 
+    /** Waits for the read loop to end, at most READ_LOOP_STOP_TIMEOUT_MS. Never rejects. */
+    async #waitForReadLoop(): Promise<void> {
+        const done = this.#readLoopDone;
+        this.#readLoopDone = null;
+        if (!done) {
+            return;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+                console.warn(`${logHead} Read loop did not stop in ${READ_LOOP_STOP_TIMEOUT_MS} ms`);
+                resolve();
+            }, READ_LOOP_STOP_TIMEOUT_MS);
+        });
+        await Promise.race([done, deadline]);
+        clearTimeout(timer);
+    }
+
     forceClose(): void {
         // Best-effort teardown for page-unload (pagehide / beforeunload).
         // Instance refs are nulled immediately so the rest of the class sees a
@@ -509,8 +525,6 @@ class WebSerial extends EventTarget {
         this.connected = false;
         this.transmitting = false;
         this.reading = false;
-
-        this.removeEventListener("receive", this.handleReceiveBytes);
 
         const reader = this.reader;
         const writer = this.writer;
@@ -557,7 +571,7 @@ class WebSerial extends EventTarget {
 
         this.closeRequested = false;
         this.connectionInfo = null;
-        this.connectionId = false;
+        this.connectionId = null;
     }
 
     checkIsNeedBatchWrite(): boolean {

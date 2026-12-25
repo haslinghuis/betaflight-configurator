@@ -24,7 +24,7 @@ import { MspCancelledError, MspTimeoutError } from "./msp/mspErrors";
 import { MspDataView } from "./msp/mspBytes";
 import { useNavigationStore } from "../stores/navigation";
 import { useConnectionStore } from "../stores/connection";
-import { pinia } from "./pinia_instance";
+import "./pinia_instance"; // An active Pinia for the store calls below.
 
 /** A request payload: the encoders read `.length` and index it, so an array-like of bytes. */
 export type MspPayload = ArrayLike<number> | false | undefined;
@@ -80,6 +80,11 @@ export type MspListener = (frame: MspFrame) => void;
 type MspReadInfo = ArrayBuffer | ArrayLike<number> | { data: ArrayBuffer | ArrayLike<number> };
 
 type Timer = ReturnType<typeof setTimeout>;
+
+// The virtual FC answers no MSP. The protocol stays set after a disconnect, so check the link too.
+function virtualLinkOpen(): boolean {
+    return serial.connected && serial.protocol === "virtual";
+}
 
 // Only MSP.promise creates errorAware entries, and it always passes a function, so the
 // `false` a legacy send_message caller may pass never reaches the errorAware paths.
@@ -143,18 +148,20 @@ const MSP = {
     callbacks: [] as MspRequest[],
     parked: new Map<number, MspRequest[]>(), // errorAware requests parked behind an in-flight same-code request
     onTimeout: null as ((code: number) => void) | null, // invoked with the code when an errorAware request exhausts MAX_RETRIES
-    // CRC error count; lives in the connection store so the status bar stays reactive.
+    // CRC error count; lives in the connection store so the status bar stays reactive. Use the
+    // active Pinia: a store call with a Pinia argument also makes that Pinia active.
     get packet_error(): number {
-        return useConnectionStore(pinia).packetErrors;
+        return useConnectionStore().packetErrors;
     },
     set packet_error(value: number) {
-        useConnectionStore(pinia).packetErrors = value;
+        useConnectionStore().packetErrors = value;
     },
     unsupported: 0,
 
     TIMEOUT: 1000,
     MAX_RETRIES: 3,
 
+    // performance.now() time of the last received bytes: a change of the system clock does not move it.
     last_received_timestamp: null as number | null,
     listeners: [] as MspListener[],
 
@@ -180,8 +187,7 @@ const MSP = {
     SDCARD_STATE_READY: 4,
 
     read(readInfo: MspReadInfo) {
-        const connectionStore = useConnectionStore();
-        if (connectionStore.virtualMode) {
+        if (virtualLinkOpen()) {
             return;
         }
 
@@ -199,7 +205,7 @@ const MSP = {
 
             this._decode_byte(chunk);
         }
-        this.last_received_timestamp = Date.now();
+        this.last_received_timestamp = performance.now();
     },
     _decode_byte(chunk: number): void {
         const handler = BYTE_HANDLERS[this.state];
@@ -218,17 +224,8 @@ const MSP = {
         if (this.message_checksum === expectedChecksum) {
             // message received, store dataview
             this.dataView = new MspDataView(this.message_buffer, 0, this.message_length_expected);
-        } else if (
-            (
-                serial._protocol as {
-                    shouldBypassCrc?: (expectedChecksum: number, computedChecksum: number) => boolean;
-                } | null
-            )?.shouldBypassCrc?.(expectedChecksum, this.message_checksum)
-        ) {
-            // Capability check: only the Bluetooth protocols implement shouldBypassCrc,
-            // for BT-11/CC2541 bridges that corrupt the MSP checksum to 0xff. The
-            // transport owns that rule, so this asks it rather than checking
-            // serial.protocol === "bluetooth".
+        } else if (serial.shouldBypassCrc(expectedChecksum, this.message_checksum)) {
+            // BT-11/CC2541 bridges corrupt the MSP checksum to 0xff. The transport owns that rule.
             this.dataView = new MspDataView(this.message_buffer, 0, this.message_length_expected);
             this.crcError = false; // Override the CRC error for this specific case
         } else {
@@ -335,7 +332,9 @@ const MSP = {
         this._process_cli_queue();
     },
     _process_cli_queue() {
-        if (this.cli_in_flight || this.cli_queue.length === 0) {
+        // During a drain, read() drops every byte, so the reply of a command sent now is lost.
+        // _end_cli_drain() starts the queue again.
+        if (this.cli_in_flight || this.cli_discarding || this.cli_queue.length === 0) {
             return;
         }
 
@@ -357,7 +356,14 @@ const MSP = {
             }, entry.timeoutMs);
         }
 
-        void serial.send(this.encode_message_cli(entry.command));
+        void serial.send(this.encode_message_cli(entry.command)).then(({ bytesSent }) => {
+            // No byte left: the FC did not get the command, so no reply comes. A partial write can
+            // still get a reply, so it waits for the timeout.
+            if (bytesSent === 0 && this.cli_in_flight === entry) {
+                const error = Object.assign(new Error(`Not sent: "${entry.command}"`), { notSent: true });
+                this._finish_cli([], error);
+            }
+        });
     },
     _finish_cli(lines: string[], error: Error | null) {
         const entry = this.cli_in_flight;
@@ -375,22 +381,23 @@ const MSP = {
             this.cli_timer = null;
         }
 
-        try {
-            entry.callback?.(lines, error);
-        } catch (callbackError) {
-            console.error("CLI callback threw:", callbackError);
-        }
-
-        if (error) {
-            // Drain any in-flight or soon-to-arrive response before sending the
-            // next command; the decoder will end drain on ETX, otherwise the
-            // grace timer forces progress.
+        // A failed command can still get a late reply. Drain it before the next command is sent:
+        // the decoder ends the drain on ETX, else the grace timer ends it. Start the drain before
+        // the callback, so a command that the callback queues waits for the drain to end.
+        // A command that was not sent gets no reply, so it needs no drain.
+        const notSent = (error as { notSent?: boolean } | null)?.notSent === true;
+        if (error && !notSent) {
             this.cli_discarding = true;
             if (this.cli_drain_timer) {
                 clearTimeout(this.cli_drain_timer);
             }
             this.cli_drain_timer = setTimeout(() => this._end_cli_drain(), this.cli_drain_grace_ms);
-            return;
+        }
+
+        try {
+            entry.callback?.(lines, error);
+        } catch (callbackError) {
+            console.error("CLI callback threw:", callbackError);
         }
 
         this._process_cli_queue();
@@ -441,8 +448,7 @@ const MSP = {
         callback_sent?: (() => void) | false,
         callback_msp?: MspCallback | false,
     ): boolean {
-        const connectionStore = useConnectionStore();
-        if (code === undefined || !serial.connected || connectionStore.virtualMode) {
+        if (code === undefined || !serial.connected || virtualLinkOpen()) {
             if (callback_msp) {
                 (callback_msp as () => void)();
             }
@@ -504,7 +510,11 @@ const MSP = {
             }
         }
 
-        const requestExists = this.callbacks.some((i) => i.code === code && this._buffer_matches(i, view));
+        // Only an entry that still retries covers this request. An entry without a timer (retries
+        // stopped or used up) stays queued for its reply, but the new request sends and retries.
+        const requestExists = this.callbacks.some(
+            (i) => i.code === code && i.timer != null && this._buffer_matches(i, view),
+        );
 
         const obj: MspRequest = {
             code,
@@ -536,6 +546,19 @@ const MSP = {
 
         return true;
     },
+    /**
+     * Stops the resends of the pending legacy requests of a code. The entries stay queued, so the
+     * next reply still settles them. Use it before a new request that replaces their payload.
+     * @param {number} code MSP command code
+     */
+    stopRetries(code: number) {
+        for (const entry of this.callbacks) {
+            if (entry.code === code && !entry.errorAware) {
+                clearTimeout(entry.timer ?? undefined);
+                entry.timer = null;
+            }
+        }
+    },
     _arm_timer(obj: MspRequest) {
         obj.timer = setTimeout(() => this._on_timeout(obj), this.TIMEOUT);
     },
@@ -549,7 +572,7 @@ const MSP = {
      *
      * After an errorAware exhaustion it notifies {@link MSP.onTimeout}. The dead-versus-slow-link
      * decision is deliberately made by that hook from the FC's actual traffic (see
-     * `handleConnectionTimeout` in serial_backend), not from this per-request failure — so a lone
+     * `handleConnectionTimeout` in connection_session), not from this per-request failure — so a lone
      * timeout on a high-latency transport does not tear down a healthy connection.
      *
      * @param {object} obj - the queued request entry (`code`, `requestBuffer`, `attempts`, `errorAware`, `callback`, `timer`, …).
@@ -638,8 +661,7 @@ const MSP = {
         data?: MspPayload,
         { notifyTimeout = true }: { notifyTimeout?: boolean } = {},
     ): Promise<MspResponse | undefined> {
-        const connectionStore = useConnectionStore();
-        if (code === undefined || connectionStore.virtualMode) {
+        if (code === undefined || virtualLinkOpen()) {
             return undefined;
         }
 
@@ -694,26 +716,56 @@ const MSP = {
         this.packet_error = 0; // reset CRC packet error counter for next session
 
         this.callbacks_cleanup(new MspCancelledError("Serial connection closed", undefined, "disconnected"));
-        // Tag the error so callers can distinguish an EXPECTED close-driven drain — a `save`/
-        // `exit` reboots the FC, closing the port before it can reply — from a genuine command
-        // failure. The save still succeeded; the board is just restarting.
+        // Tag the error: a `save`/`exit` reboots the FC, and the port can close before the reply.
         const closedError = Object.assign(new Error("Serial connection closed"), { connectionClosed: true });
         this._drain_cli_queue(closedError);
     },
 };
+
+// The FC ends the reply of a command that reboots it (save, exit, defaults, bl, msc) with this line.
+const CLI_REBOOT_LINE = "Rebooting";
+
+/** The CLI reply ended on the reboot line: the FC reboots, and later commands do not reach it. */
+export function isCliRebootReply(lines: readonly string[]): boolean {
+    return lines.at(-1) === CLI_REBOOT_LINE;
+}
+
+// The CLI commands that reboot the FC into a mode with no MSP: the bootloader and mass storage.
+// The firmware compares the command name with no case.
+const CLI_NON_MSP_REBOOT_COMMANDS: ReadonlySet<string> = new Set(["bl", "msc"]);
+
+/** After the reboot that this CLI command starts, the FC runs the MSP firmware again. */
+export function cliRebootReturnsToFirmware(command: string): boolean {
+    const name = command.trim().split(/\s+/)[0].toLowerCase();
+    return !CLI_NON_MSP_REBOOT_COMMANDS.has(name);
+}
+
+/** Rejects the queued CLI commands, so that none is sent to the rebooting FC. */
+function rejectQueuedCli(msp: typeof MSP): void {
+    // Not tagged connectionClosed: a command that was not sent must not look accepted.
+    const error = new Error("Cancelled: the FC is rebooting");
+    for (const entry of msp.cli_queue.splice(0, msp.cli_queue.length)) {
+        try {
+            entry.callback?.([], error);
+        } catch (callbackError) {
+            console.error("CLI callback threw during reboot:", callbackError);
+        }
+    }
+}
+
+function endCliReply(msp: typeof MSP): void {
+    msp.cli_output.push(msp.cli_buffer.join(""));
+    msp.cli_buffer.length = 0;
+    msp.state = msp.decoder_states.IDLE;
+    msp.cli_callback?.(msp.cli_output);
+}
 
 // One handler per decoder state, fed a byte at a time by MSP.read().
 const BYTE_HANDLERS: Partial<Record<number, (this: typeof MSP, chunk: number) => void>> = {
     [MSP.decoder_states.CLI_COMMAND](chunk) {
         switch (chunk) {
             case this.symbols.END_OF_TEXT:
-                this.cli_output.push(this.cli_buffer.join(""));
-                this.cli_buffer.length = 0;
-                this.state = this.decoder_states.IDLE;
-                if (this.cli_callback) {
-                    const response = this.cli_output;
-                    this.cli_callback(response);
-                }
+                endCliReply(this);
                 break;
             case this.symbols.LINE_FEED:
                 this.cli_output.push(this.cli_buffer.join(""));
@@ -724,6 +776,11 @@ const BYTE_HANDLERS: Partial<Record<number, (this: typeof MSP, chunk: number) =>
                 break;
             default:
                 this.cli_buffer.push(String.fromCodePoint(chunk));
+                // A reboot ends the reply with this line and no ETX, and a BLE link can stay open.
+                if (this.cli_buffer.length === CLI_REBOOT_LINE.length && this.cli_buffer.join("") === CLI_REBOOT_LINE) {
+                    rejectQueuedCli(this);
+                    endCliReply(this);
+                }
                 break;
         }
     },

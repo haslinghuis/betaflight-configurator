@@ -191,9 +191,15 @@ class WebUsbDfuTransport extends UsbDfuDescriptors implements DfuTransport {
 
     // ===== Device Lifecycle =====
 
-    /** Opens one of this transport's own ports, whose `port` is the WebUSB device. */
-    async open(devicePort: WebUsbDfuPort): Promise<void> {
-        const device = devicePort.port;
+    /**
+     * Opens the first granted DFU device with this path. Two identical boards with no serial
+     * number have the same path; the first one is opened.
+     */
+    async open(path: string): Promise<void> {
+        const device = (await this.getDevices()).find((port) => port.path === path)?.port;
+        if (!device) {
+            throw new Error(`DFU device not found: ${path}`);
+        }
         await device.open();
         if (device.configuration === null) {
             await device.selectConfiguration(1);
@@ -247,14 +253,6 @@ class WebUsbDfuTransport extends UsbDfuDescriptors implements DfuTransport {
             await this.usbDevice.reset();
             console.log(`${this.logHead} Reset Device`);
         }
-    }
-
-    getConnectedDevice(): string | null {
-        if (!this.usbDevice) {
-            return null;
-        }
-        const identifier = this.usbDevice.serialNumber ?? `${this.usbDevice.vendorId}_${this.usbDevice.productId}`;
-        return `usb_${identifier}`;
     }
 
     // ===== Control Transfers =====

@@ -5,8 +5,8 @@
             <WikiButton docUrl="presets" />
             <div class="flex items-center gap-2 flex-wrap mb-2 justify-end">
                 <UButton :label="$t('presetSources')" size="xs" @click="openSourcesDialog" />
-                <UButton :label="$t('presetsBackupLoad')" size="xs" @click="loadConfigBackup" />
-                <UButton :label="$t('presetsBackupSave')" size="xs" @click="saveConfigBackup" />
+                <UButton :label="$t('presetsBackupLoad')" size="xs" :disabled="!canUseFC" @click="loadConfigBackup" />
+                <UButton :label="$t('presetsBackupSave')" size="xs" :disabled="!canUseFC" @click="saveConfigBackup" />
             </div>
 
             <div class="flex flex-col gap-2 mb-3">
@@ -112,7 +112,7 @@
             <UButton
                 :label="$t('saveAndReboot')"
                 :loading="isSaving"
-                :disabled="!store.canApply"
+                :disabled="!store.canApply || !canUseFC"
                 @click="applyPickedPresets()"
             />
         </div>
@@ -205,6 +205,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { useSaving } from "@/composables/useSaving";
 import BaseTab from "./BaseTab.vue";
 import UiBox from "@/components/elements/UiBox.vue";
@@ -216,11 +217,9 @@ import PresetSourcesDialog from "./presets/PresetSourcesDialog.vue";
 import { usePresetsStore } from "@/stores/presets";
 import {
     MIN_FC_VERSION_FOR_MSP_CLI,
-    cancelScheduledReconnect,
-    isConnectionClosedError,
     isMspCliSupported,
-    saveAndReconnect,
-    scheduleReconnect,
+    exitAndReconnect,
+    saveAndLogFailure,
     useMspCliSession,
 } from "@/composables/useMspCliSession";
 import { useDialog } from "@/composables/useDialog";
@@ -236,6 +235,9 @@ const { isSaving, runSave } = useSaving();
 
 const store = usePresetsStore();
 const connectionStore = useConnectionStore();
+// A CLI save sets connectionValid false while the FC reboots. Send no CLI command then, as the
+// Backups and Flight Plan tabs do.
+const canUseFC = computed(() => connectionStore.connectionValid);
 const fcStore = useFlightControllerStore();
 const dialog = useDialog();
 const cliSession = useMspCliSession();
@@ -256,7 +258,6 @@ async function onTabMounted() {
 }
 
 function onTabCleanup() {
-    cancelScheduledReconnect();
     cliSession.cancel();
     store.resetTransientState();
 }
@@ -496,13 +497,13 @@ async function performApplyPickedPresets() {
         return;
     }
 
-    await saveAndReconnect();
+    await saveAndLogFailure();
 }
 
 async function saveAnywayAfterCliErrors() {
     await runSave(async () => {
         store.closeCliErrorsDialog(true);
-        await saveAndReconnect();
+        await saveAndLogFailure();
     });
 }
 
@@ -518,16 +519,7 @@ async function handleCliErrorsDialogClose() {
     }
 
     if (!savePressed) {
-        try {
-            await cliSession.send("exit");
-        } catch (error) {
-            // `exit` reboots the FC; the port closing before it replies is expected, not a failure.
-            if (!isConnectionClosedError(error)) {
-                console.error("Failed to send exit:", error);
-            }
-        } finally {
-            scheduleReconnect();
-        }
+        await exitAndReconnect();
     }
 }
 </script>

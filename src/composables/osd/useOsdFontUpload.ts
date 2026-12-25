@@ -19,11 +19,18 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { onScopeDispose } from "vue";
 import MSP from "@/js/msp";
-import { reinitializeConnection } from "@/js/serial_backend";
+import { reinitializeConnection } from "@/js/connection_session";
+import type { Lease } from "@/js/connection_manager";
+import { getConnectionManager } from "@/stores/connectionInstances";
 
-/** MSP side of the OSD tab's font upload: what has to happen once the font is on the FC. */
+export const FONT_UPLOAD_OWNER = "osd_font_upload";
+
+/** The OSD tab's font upload: its lease, and the reboot that applies the font on the FC. */
 export function useOsdFontUpload() {
+    let uploadLease: Lease | null = null;
+
     /** Reboot the FC so it applies the font it has just received. */
     const rebootAfterFontUpload = () => {
         // Reset MSP parser state and flush pending callbacks to prevent
@@ -35,5 +42,36 @@ export function useOsdFontUpload() {
         reinitializeConnection();
     };
 
-    return { rebootAfterFontUpload };
+    /**
+     * Runs the upload under a child lease of the session, then reboots the FC. The reboot runs
+     * after the lease ends: a connect toggle (the virtual FC) is refused while it is held.
+     * @param upload - gets leaseHeld() to stop after a wait; returns true when it sent the font
+     * @returns false when another operation holds the lease (the upload did not run)
+     */
+    const uploadFontAndReboot = async (upload: (leaseHeld: () => boolean) => Promise<boolean>): Promise<boolean> => {
+        const manager = getConnectionManager();
+        const result = await manager.withLease(
+            FONT_UPLOAD_OWNER,
+            async (lease) => {
+                uploadLease = lease;
+                const leaseHeld = () => manager.holdsOperation(lease);
+                try {
+                    // A lease that ended during the upload (the link dropped) means no reboot.
+                    return (await upload(leaseHeld)) && leaseHeld();
+                } finally {
+                    uploadLease = null;
+                }
+            },
+            { parent: manager.session ?? undefined },
+        );
+        if (result.acquired && result.value) {
+            rebootAfterFontUpload();
+        }
+        return result.acquired;
+    };
+
+    // Backstop: the session end releases the lease first, so this normally does nothing.
+    onScopeDispose(() => uploadLease?.release());
+
+    return { uploadFontAndReboot };
 }

@@ -1,15 +1,30 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 
 const messages: string[] = [];
 
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (k: string) => k } }));
-vi.mock("../../src/js/serial", () => ({
-    serial: { connect: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() },
-}));
+vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
+vi.mock("../../src/js/serial", async () => {
+    const serial = {
+        connect: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        capabilitiesOf: vi.fn(() => ({ serialOptions: true })),
+    };
+    return (await import("./leaseLinkMock")).serialModule(serial);
+});
 
 import STM32 from "../../src/js/protocols/webstm32";
 import { serial } from "../../src/js/serial";
-import DeviceHandler from "../../src/js/device_handler";
+import { gui_log } from "../../src/js/gui_log";
+import { DEFAULT_BAUDS } from "../../src/stores/devices";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
+
+/** A new flash lease: the flash opens and closes the link through it. */
+function flashLease() {
+    return getConnectionManager().acquireOperation("firmware_flasher")!;
+}
 
 const hex = { data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }], bytes_total: 4 };
 
@@ -37,7 +52,13 @@ function erase(eraseChip: boolean, extended: boolean) {
     return { messages: [...messages], sent };
 }
 
+const SERIAL_1 = { type: "serial", id: "serial_1" } as const;
+
 describe("webstm32 honours the flashing options", () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+    });
+
     afterEach(() => {
         vi.restoreAllMocks();
         vi.mocked(serial.connect).mockClear();
@@ -46,17 +67,38 @@ describe("webstm32 honours the flashing options", () => {
     it("opens the bootloader port directly when the reboot sequence is skipped", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect("serial_1", 115200, hex as never, { no_reboot: true, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { lease: flashLease(), no_reboot: true, erase_chip: false });
 
-        expect(serial.connect).toHaveBeenCalledWith("serial_1", expect.objectContaining({ baudRate: 115200 }));
+        expect(serial.connect).toHaveBeenCalledWith(SERIAL_1, expect.objectContaining({ baudRate: 115200 }), undefined);
         expect(mspConnect).not.toHaveBeenCalled();
+    });
+
+    it("refuses a direct bootloader open on a transport that cannot set the parity", () => {
+        vi.mocked(serial.capabilitiesOf).mockReturnValueOnce({ serialOptions: false } as never);
+        const handleError = vi.spyOn(STM32, "handleError").mockImplementation(() => {});
+        const flashingMessage = vi.fn();
+
+        STM32.connect(SERIAL_1, 115200, hex as never, {
+            lease: flashLease(),
+            no_reboot: true,
+            erase_chip: false,
+            flashingMessage,
+            flashMessageTypes: { INVALID: "invalid" },
+        });
+
+        expect(serial.capabilitiesOf).toHaveBeenCalledWith(SERIAL_1);
+        expect(serial.connect).not.toHaveBeenCalled();
+        expect(gui_log).toHaveBeenCalledWith("stm32SerialOptionsUnsupported");
+        expect(flashingMessage).toHaveBeenCalledWith("stm32ProgrammingFailed", "invalid");
+        expect(handleError).toHaveBeenCalledTimes(1);
     });
 
     it("reports status through the flashingMessage callback it was given", () => {
         vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
         const flashingMessage = vi.fn();
 
-        STM32.connect("serial_1", 115200, hex as never, {
+        STM32.connect(SERIAL_1, 115200, hex as never, {
+            lease: flashLease(),
             no_reboot: false,
             erase_chip: false,
             flashingMessage,
@@ -69,21 +111,38 @@ describe("webstm32 honours the flashing options", () => {
     it("reboots through MSP otherwise", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
 
-        STM32.connect("serial_1", 115200, hex as never, { no_reboot: false, reboot_baud: 115200, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, {
+            lease: flashLease(),
+            no_reboot: false,
+            reboot_baud: 115200,
+            erase_chip: false,
+        });
 
         expect(mspConnect).toHaveBeenCalledTimes(1);
         expect(serial.connect).not.toHaveBeenCalled();
     });
 
-    it("reboots at the baud rate picked for MSP when no reboot rate is given", () => {
+    it("does not open the link without a flash lease", () => {
         const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
-        DeviceHandler.devicePicker.selectedBauds = 57600;
+        const handleError = vi.spyOn(STM32, "handleError").mockImplementation(() => {});
 
-        STM32.connect("serial_1", 115200, hex as never, { no_reboot: false, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: true, erase_chip: false });
+        STM32.connect(SERIAL_1, 115200, hex as never, { no_reboot: false, erase_chip: false });
+
+        expect(serial.connect).not.toHaveBeenCalled();
+        expect(mspConnect).not.toHaveBeenCalled();
+        expect(handleError).toHaveBeenCalledTimes(2);
+    });
+
+    it("reboots at the MSP baud rate when no reboot rate is given", () => {
+        const mspConnect = vi.spyOn(STM32.mspConnector, "connect").mockImplementation(() => {});
+
+        STM32.connect(SERIAL_1, 57600, hex as never, { lease: flashLease(), no_reboot: false, erase_chip: false });
 
         expect(mspConnect).toHaveBeenCalledWith(
-            "serial_1",
-            57600,
+            expect.objectContaining({ owner: "firmware_flasher" }),
+            SERIAL_1,
+            DEFAULT_BAUDS,
             expect.any(Function),
             expect.any(Function),
             expect.any(Function),

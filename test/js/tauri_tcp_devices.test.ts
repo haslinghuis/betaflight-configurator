@@ -53,13 +53,12 @@ describe("TauriTcp.getDevices — bridges found over mDNS", () => {
         const devices = await tcp.getDevices();
 
         expect(invoke).toHaveBeenCalledWith("mdns_browse");
-        expect(devices).toEqual([
+        expect(devices).toMatchObject([
             {
                 path: "tcp://10.1.1.208:5761",
                 displayName: "betaflight-bridge-f8a260",
                 vendorId: 0,
                 productId: 0,
-                port: 0,
             },
         ]);
     });

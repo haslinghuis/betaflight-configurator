@@ -911,10 +911,9 @@ import MagSphereView from "../dialogs/mag-calibration/MagSphereView.vue";
 import MagCalOffsetEditor from "../dialogs/mag-calibration/MagCalOffsetEditor.vue";
 import LiveSensorPanel from "./sensors/LiveSensorPanel.vue";
 import { registerTabSave } from "@/js/unsaved_changes";
-import { tabSwitchCleanup } from "@/js/tab_adapters";
 
 const fcStore = useFlightControllerStore();
-const { reboot, saveToEeprom } = useReboot();
+const { saveAndReboot } = useReboot();
 
 // From API 1.49 each of these owns its own UART. Both still set the same FUNCTION_LIDAR bit in the
 // synthesised mask, which is why neither can be read back from it — the setting is the only thing
@@ -2587,11 +2586,7 @@ const saveConfig = async () => {
 
         gui_log(i18n.getMessage("sensorConfigSaved"));
 
-        // Error-aware persist: a timeout rejects here instead of leaving the save pending.
-        await saveToEeprom();
-        tabSwitchCleanup(() => {
-            reboot();
-        });
+        await saveAndReboot();
 
         markClean(savedSnapshot);
     });

@@ -425,8 +425,8 @@ export function useVtx() {
     // --- Save ---
     // Error/cancellation handling and the isSaving state are owned by the caller's runSave()
     // (useSaving); this only marshals data and issues the MSP writes. Persist is EEPROM-only
-    // (no reboot), matching the previous writeConfiguration(false) behavior. The exact set and
-    // order of MSP_SET_VTX* writes is preserved: VTX config, then each power level, then each band.
+    // (no reboot). The exact set and order of MSP_SET_VTX* writes is preserved: VTX config, then
+    // each power level, then each band.
     /**
      * @param beforePersist runs after the parameter groups are written and before the persist that
      *   serialises them, which is where a CLI `set` has to sit

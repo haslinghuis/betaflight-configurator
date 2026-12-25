@@ -19,20 +19,21 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import DeviceHandler from "../device_handler";
 import { gui_log } from "../gui_log";
 import { i18n } from "../localization";
-import MspHelper from "../msp/MSPHelper";
+import { mspHelper } from "../msp/MSPHelper";
 import MSP from "../msp";
 import MSPCodes from "../msp/MSPCodes";
 import { serial } from "../serial";
-import { MIN_FC_VERSION_FOR_MSP_CLI, isMspCliSupported } from "../../composables/useMspCliSession";
+import type { Lease } from "../connection_manager";
+import { isConnectable } from "../device_address";
+import { MIN_FC_VERSION_FOR_MSP_CLI, isMspCliSupported, parseErrors, send } from "../../composables/useMspCliSession";
 import semver from "semver";
 import { useFlightControllerStore } from "../../stores/fc";
 import { addTimeout, removeTimeout } from "../timers";
 import { useConnectionStore } from "../../stores/connection";
+import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
 
-const DEFAULT_COMMAND_TIMEOUT_MS = 2000;
 const CONNECT_TIMEOUT_MS = 10000;
 const TIMEOUT_NAME = "msp_restore_timeout";
 // Time to let the `save` command flush to the FC before we tear down the connection.
@@ -54,11 +55,10 @@ export interface AutoRestoreResult {
 type AutoRestoreCallback = (result: AutoRestoreResult) => void;
 
 class AutoRestore {
-    readonly boundHandleConnect = this.handleConnect.bind(this);
     readonly boundHandleDisconnect = this.handleDisconnect.bind(this);
     readonly boundHandleSerialReceive = this.handleSerialReceive.bind(this);
     private _callback: AutoRestoreCallback | null = null;
-    private _mspHelper: MspHelper | null = null;
+    private _lease: Lease | null = null;
     private _cliLines: string[] | null = null;
     // Count of CLI lines that returned an error (rejected/###ERROR) during restore.
     private _skipped = 0;
@@ -88,10 +88,6 @@ class AutoRestore {
         MSP.read((event as CustomEvent).detail.data);
     }
 
-    handleConnect(event: Event) {
-        void this.onConnect((event as CustomEvent).detail);
-    }
-
     handleDisconnect() {
         // A disconnect while saving means the FC rebooted after a successful save —
         // that is the expected success path, not a failure.
@@ -105,15 +101,7 @@ class AutoRestore {
         this._cleanup(false, i18n.getMessage("firmwareFlasherRestoreConnectionFailed"));
     }
 
-    async onConnect(openInfo: unknown) {
-        // A "connect" event can fire for a failed attempt too (the serial wrapper
-        // normalizes the detail into a truthy object), so verify the transport is
-        // actually connected rather than relying on openInfo being falsy.
-        if (!openInfo || !serial.connected) {
-            this._cleanup(false, i18n.getMessage("serialPortOpenFail"));
-            return;
-        }
-
+    async onConnect() {
         // CRITICAL: Reset FC state to clear stale data before any MSP queries
         const fcStore = useFlightControllerStore();
         fcStore.resetState();
@@ -123,10 +111,11 @@ class AutoRestore {
         serial.addEventListener("receive", this.boundHandleSerialReceive);
 
         // Create MSP helper and listen for incoming data
-        this._mspHelper = new MspHelper();
-        MSP.listen(this._mspHelper.process_data.bind(this._mspHelper));
+        MSP.listen(mspHelper.process_data.bind(mspHelper));
 
-        // Set connect timeout — if API version not received within CONNECT_TIMEOUT_MS, abort
+        // Set connect timeout — if API version not received within CONNECT_TIMEOUT_MS, abort.
+        // addTimeout keeps each timer with the same name, so remove the open timeout first.
+        removeTimeout(TIMEOUT_NAME);
         addTimeout(
             TIMEOUT_NAME,
             () => {
@@ -182,19 +171,7 @@ class AutoRestore {
      * failure in `errors` and the log, so the batch carries on with the next line.
      */
     _sendCliCommand(command: string, errors: CliError[]): Promise<string[] | null> {
-        return new Promise<string[]>((resolve, reject) => {
-            MSP.send_cli_command(
-                command,
-                (data, error) => {
-                    if (error) {
-                        reject(error);
-                        return;
-                    }
-                    resolve(Array.isArray(data) ? data : []);
-                },
-                { timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS },
-            );
-        }).catch((error) => {
+        return send(command).catch((error) => {
             const message = String(error?.message ?? error);
             errors.push({ command, error: message });
             gui_log(`CLI command failed: ${command} — ${message}`);
@@ -227,7 +204,7 @@ class AutoRestore {
 
                 // Check for error lines in response
                 if (response) {
-                    const errorLines = response.filter((l) => l?.startsWith("###ERROR"));
+                    const errorLines = parseErrors(response);
                     if (errorLines.length > 0) {
                         errors.push({ command: trimmed, error: errorLines.join("; ") });
                         gui_log(`CLI command failed: ${trimmed} — ${errorLines.join("; ")}`);
@@ -276,14 +253,13 @@ class AutoRestore {
         this._callback = null;
         this._saving = false;
 
-        // serial.disconnect() is async; _cleanup is not, so handle any rejection with
+        // The disconnect is async; _cleanup is not, so handle any rejection with
         // .catch() rather than a (useless) synchronous try/catch.
-        serial.disconnect().catch((error) => {
+        this._lease?.disconnect().catch((error) => {
             console.error("AutoRestore: disconnect error:", error);
         });
 
         serial.removeEventListener("receive", this.boundHandleSerialReceive);
-        serial.removeEventListener("connect", this.boundHandleConnect);
         serial.removeEventListener("disconnect", this.boundHandleDisconnect);
 
         MSP.clearListeners();
@@ -295,33 +271,62 @@ class AutoRestore {
         callback({ success, errors: errorMsg, skipped: this._skipped });
     }
 
-    async execute(cliLines: string[], callback: AutoRestoreCallback) {
+    /** @param lease - the restore runs under this lease and does not take its own */
+    async execute(lease: Lease, cliLines: string[], callback: AutoRestoreCallback) {
         if (!this.canAttemptConnection()) {
             callback({ success: false, errors: i18n.getMessage("firmwareFlasherRestoreConnectionFailed") });
             return;
         }
 
         this._cliLines = cliLines;
+        this._lease = lease;
         this._callback = callback;
         this._saving = false;
         this._skipped = 0;
 
         // The board is already booted and the port is available when restore is invoked,
         // so connect directly — no need to wait for the port.
-        const port = DeviceHandler.devicePicker.selectedDevice;
-        const baud = DeviceHandler.devicePicker.selectedBauds;
+        const address = useDevicesStore().resolvedSelection();
+        const baud = DEFAULT_BAUDS;
 
-        try {
-            serial.addEventListener("connect", this.boundHandleConnect, { once: true });
-            serial.addEventListener("disconnect", this.boundHandleDisconnect, { once: true });
+        if (!isConnectable(address)) {
+            callback({ success: false, errors: i18n.getMessage("firmwareFlasherRestoreConnectionFailed") });
+            return;
+        }
 
-            const result = await serial.connect(port, { baudRate: baud });
-            if (!result) {
+        serial.addEventListener("disconnect", this.boundHandleDisconnect, { once: true });
+
+        // The facade limits only the wait for a close, not the open of the transport. Limit the
+        // open: at the end of the time, give up the open and end the restore. onConnect replaces
+        // this timeout with the handshake timeout. An open that never ends must not hold execute().
+        let giveUp!: () => void;
+        const watchdogFired = new Promise<false>((resolve) => {
+            giveUp = () => resolve(false);
+        });
+        addTimeout(
+            TIMEOUT_NAME,
+            () => {
+                lease.cancelPendingOpen();
+                giveUp();
                 this._cleanup(false, i18n.getMessage("firmwareFlasherRestoreConnectionFailed"));
-            }
+            },
+            CONNECT_TIMEOUT_MS,
+        );
+
+        let opened = false;
+        try {
+            opened = await Promise.race([lease.connect(address, { baudRate: baud }), watchdogFired]);
         } catch (error) {
             console.error("AutoRestore: Connection exception:", error);
-            this._cleanup(false, i18n.getMessage("firmwareFlasherRestoreConnectionFailed"));
+        }
+        // A drop or the timeout during the open ended this restore.
+        if (this._callback !== callback) {
+            return;
+        }
+        if (opened) {
+            void this.onConnect();
+        } else {
+            this._cleanup(false, i18n.getMessage("serialPortOpenFail"));
         }
     }
 }

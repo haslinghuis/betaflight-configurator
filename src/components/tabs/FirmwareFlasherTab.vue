@@ -142,20 +142,34 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, ref, onMounted, onBeforeUnmount, inject, nextTick, provide } from "vue";
+import {
+    computed,
+    defineComponent,
+    reactive,
+    ref,
+    shallowRef,
+    onMounted,
+    onBeforeUnmount,
+    inject,
+    nextTick,
+    provide,
+} from "vue";
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "../elements/WikiButton.vue";
 import { i18n } from "../../js/localization";
 import { useDialog } from "@/composables/useDialog";
 import { useCloudBuild } from "../../composables/useCloudBuild";
-import { requireTargetReleases, useBoardSelection } from "../../composables/useBoardSelection";
+import { useBoardSelection } from "../../composables/useBoardSelection";
+import { useFirmwareSelection } from "../../composables/useFirmwareSelection";
 import { useFirmwareFlashing, cleanUnifiedConfigFile } from "../../composables/useFirmwareFlashing";
 import { get as getConfig, set as setConfig } from "../../js/ConfigStorage";
 import { get as getStorage, set as setStorage } from "../../js/SessionStorage";
 import BuildApi from "../../js/BuildApi";
 import { hasCustomDefaultsArea } from "../../js/ConfigInserter";
 import { getTracking } from "../../js/Analytics";
-import DeviceHandler from "../../js/device_handler";
+import Discovery from "../../js/discovery";
+import { getPlatformOptions } from "../../js/platform";
+import { useDevicesStore } from "../../stores/devices";
 import { gui_log } from "../../js/gui_log";
 import semver from "semver";
 import FileSystem from "../../js/FileSystem";
@@ -178,13 +192,15 @@ import {
     type CommitOption,
     type TargetDetail,
 } from "./firmware-flasher/flasherState";
-import type { FirmwareRelease, FirmwareVersionOption } from "../../composables/useBoardSelection";
+import type { FirmwareRelease } from "../../composables/useBoardSelection";
 import type { FirmwareData, FlashMessageTypes, ShowDialogVerifyBoard } from "../../composables/useFirmwareFlashing";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import SubtabNav from "../elements/SubtabNav.vue";
 import { applyExpertMode } from "../../js/utils/applyExpertMode";
 import { useConnectionStore } from "../../stores/connection";
+import type { Lease } from "../../js/connection_manager";
 import { useNavigationStore } from "../../stores/navigation";
+import { getConnectionManager } from "@/stores/connectionInstances";
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -214,8 +230,33 @@ export default defineComponent({
         const dialog = useDialog();
         const fcStore = useFlightControllerStore();
 
+        // One lease from the Flash click to the end of the flash, across the backup, the dialogs
+        // and the reboot to the bootloader. The part of the flash that reaches its end releases it.
+        const flashLease = shallowRef<Lease | null>(null);
+        const flashing = computed(() => getConnectionManager().holdsOperation(flashLease.value));
+
+        const beginFlash = (): boolean => {
+            const lease = getConnectionManager().acquireOperation("firmware_flasher", { flash: true });
+            if (!lease) {
+                console.warn(
+                    `${logHead} Flash refused: "${getConnectionManager().operation?.owner ?? "session"}" holds the link`,
+                );
+                gui_log(i18n.getMessage("tabSwitchWaitForOperation"));
+                return false;
+            }
+            flashLease.value = lease;
+            return true;
+        };
+
+        const endFlash = () => {
+            flashLease.value?.release();
+            flashLease.value = null;
+        };
+
+        let restoreLease: Lease | null = null;
+
         // Reactive state, provided to the sub-tabs below
-        const state = createFlasherState();
+        const state = createFlasherState(flashing);
         provide(FLASHER_STATE, state);
 
         // Sponsor component ref
@@ -281,9 +322,8 @@ export default defineComponent({
         };
 
         const updateDfuExitButtonState = () => {
-            const selectedDevice = DeviceHandler.devicePicker?.selectedDevice || "";
-            const hasDfuPortSelected = typeof selectedDevice === "string" && selectedDevice.startsWith("usb");
-            enableDfuExitButton(DeviceHandler.dfuAvailable || hasDfuPortSelected);
+            const hasDfuPortSelected = useDevicesStore().selected?.type === "usb";
+            enableDfuExitButton(useDevicesStore().available("usb") || hasDfuPortSelected);
         };
 
         const flashingMessage = (message: string | null, type: string) => {
@@ -316,8 +356,8 @@ export default defineComponent({
             }
 
             // Capture terminal flash results for persistence (VALID = success, INVALID = failure)
-            // Must check flashProgressValue because flashProgress(100) clears flashingInProgress
-            // before the final flashingMessage call arrives.
+            // Must check flashProgressValue too: the flash lease (flashingInProgress) can end
+            // before the final message arrives.
             if (
                 (state.flashingInProgress || state.flashProgressValue > 0) &&
                 (type === FLASH_MESSAGE_TYPES.VALID || type === FLASH_MESSAGE_TYPES.INVALID)
@@ -333,16 +373,10 @@ export default defineComponent({
                 return;
             }
             state.flashProgressValue = Math.max(0, Math.min(100, n));
-            if (n >= 100) {
-                state.flashingInProgress = false;
-                connectionStore.flashingInProgress = false;
-            }
         };
 
         const resetFlashingState = () => {
             state.flashProgressValue = 0;
-            state.flashingInProgress = false;
-            connectionStore.flashingInProgress = false;
             enableFlashButton(
                 !!firmwareFlashing.getParsedHex() ||
                     !!firmwareFlashing.getUf2Binary() ||
@@ -626,6 +660,17 @@ export default defineComponent({
 
         const buildOptions = (data: BuildOptionsResponse | null | undefined) => {
             if (!data) {
+                // Do not keep the options of the previous release.
+                state.radioProtocolOptions = [];
+                state.telemetryProtocolOptions = [];
+                state.osdProtocolOptions = [];
+                state.motorProtocolOptions = [];
+                state.optionsListOptions = [];
+                state.selectedRadioProtocol = undefined;
+                state.selectedTelemetryProtocol = undefined;
+                state.selectedOsdProtocol = undefined;
+                state.selectedMotorProtocol = undefined;
+                state.selectedOptions = [];
                 return;
             }
 
@@ -795,106 +840,6 @@ export default defineComponent({
             }
         };
 
-        const selectFirmware = async (release: string | FirmwareVersionOption | undefined) => {
-            // Extract release string from object if needed
-            const releaseStr = typeof release === "string" ? release : release?.release;
-
-            if (!state.localFirmwareLoaded) {
-                enableFlashButton(false);
-                clearLoadedFirmwareInfo();
-                flashingMessage($t("firmwareFlasherLoadFirmwareFile"), FLASH_MESSAGE_TYPES.NEUTRAL);
-                if (firmwareFlashing.getParsedHex()?.bytes_total) {
-                    // Changing the board triggers a version change, so we need only dump it here.
-                    firmwareFlashing.clearFirmwareState();
-                }
-            }
-
-            const target = boardSelection.state.selectedBoard;
-
-            const loadCommitsForUnstableRelease = async (detail: TargetDetail) => {
-                const commits = await buildApi.loadCommits(detail.release);
-                if (commits) {
-                    state.commitOptions = commits.map((commit: { message: string; sha: string }) => ({
-                        label: commit.message.split("\n")[0],
-                        value: commit.sha,
-                    }));
-                }
-                state.commitSelectionVisible = true;
-            };
-
-            const handleCloudBuildConfiguration = async (detail: TargetDetail) => {
-                const expertMode = state.expertMode;
-                if (expertMode && detail.releaseType === "Unstable") {
-                    await loadCommitsForUnstableRelease(detail);
-                } else {
-                    state.commitSelectionVisible = false;
-                }
-
-                state.expertOptionsVisible = expertMode;
-                // Reset core build mode when switching to a new cloud build target
-                state.coreBuildMode = false;
-            };
-
-            const loadTargetDetail = async (detail: TargetDetail | null | undefined) => {
-                if (!detail) {
-                    enableLoadRemoteFileButton(false);
-                    return;
-                }
-
-                state.targetDetail = detail;
-
-                if (detail.cloudBuild === true) {
-                    await handleCloudBuildConfiguration(detail);
-                }
-
-                if (detail.configuration && !state.isConfigLocal) {
-                    setBoardConfig(detail.configuration);
-                }
-
-                enableLoadRemoteFileButton(true);
-                enableLoadFileButton(true);
-            };
-
-            // With no board or release there is nothing to ask the build server for. The requests
-            // used to go out anyway, as ".../undefined", and their 404s ended in the same state.
-            if (!target || !releaseStr) {
-                await loadTargetDetail(null);
-                return;
-            }
-
-            try {
-                const targetDetail = await buildApi.loadTarget(target, releaseStr);
-                await loadTargetDetail(targetDetail);
-
-                // Show release notes after loading target detail
-                if (targetDetail) {
-                    showReleaseNotes(targetDetail);
-                }
-            } catch (error) {
-                console.error("Failed to load target:", error);
-                loadFailed();
-                updateTargetQualification(null);
-                return;
-            }
-
-            try {
-                // validateBuildKey() already requires a 32-character key; the local check narrows it.
-                const buildKey = cloudBuild.state.cloudBuildKey;
-                if (buildKey && validateBuildKey()) {
-                    const options = await buildApi.loadOptionsByBuildKey(releaseStr, buildKey);
-                    if (options) {
-                        buildOptions(options);
-                        return;
-                    }
-                }
-                const options = await buildApi.loadOptions(releaseStr);
-                buildOptions(options);
-            } catch (error) {
-                console.error("Failed to load build options:", error);
-                return;
-            }
-        };
-
         const populateReleases = async (target: { target: string; releases: FirmwareRelease[] }) => {
             const releases = target.releases;
             if (releases && releases.length > 0) {
@@ -967,6 +912,7 @@ export default defineComponent({
                 updateDfuExitButtonState,
                 initiateFlashing,
                 startFlashing,
+                beginFlash,
             });
 
             EventBus.$on("device-handler:auto-select-usb-device", detectedUsbDevice);
@@ -1012,6 +958,15 @@ export default defineComponent({
         onBeforeUnmount(() => {
             teardownEventBusListeners();
 
+            // Else every tab change and connect stays blocked until a reload.
+            if (flashing.value || restoreLease) {
+                console.warn(`${logHead} Tab closed while a flash or a restore holds the link: ending it`);
+                connectionStore.bootloaderRebootMode = 0;
+            }
+            endFlash();
+            restoreLease?.release();
+            restoreLease = null;
+
             if (dfuMonitorInterval) {
                 clearInterval(dfuMonitorInterval);
                 dfuMonitorInterval = null;
@@ -1045,11 +1000,10 @@ export default defineComponent({
                 $t("stm32DfuPermissionRequired"),
                 async () => {
                     try {
-                        const device = await DeviceHandler.dfuProtocol.requestPermission();
-                        if (!device) {
+                        // A grant continues the flash: addedDevice → detectedUsbDevice → startFlashing.
+                        if (!(await STM32.grantDfuPermission())) {
                             onCancel();
                         }
-                        // handleNewDevice → addedDevice → detectedUsbDevice → startFlashing
                     } catch (e) {
                         console.error(`${logHead} DFU permission request failed:`, e);
                         onCancel();
@@ -1085,6 +1039,7 @@ export default defineComponent({
                 selectedBoard: selectedBoardTarget ?? undefined,
                 localFirmwareLoaded: state.localFirmwareLoaded,
                 showDialogVerifyBoard,
+                lease: flashLease.value,
                 // UI callbacks
                 setFlashOnConnect: (value) => {
                     state.flashOnConnect = value;
@@ -1092,38 +1047,38 @@ export default defineComponent({
             });
         };
 
+        const abortBackup = (message: string) => {
+            endFlash();
+            enableFlashButton(true);
+            enableLoadRemoteFileButton(true);
+            enableLoadFileButton(true);
+            flashingMessage($t(message), FLASH_MESSAGE_TYPES.INVALID);
+        };
+
         const startBackup = async (callback: () => void) => {
-            connectionStore.connectLock = true;
-
-            const aborted = function (message: string) {
-                connectionStore.connectLock = false;
-                state.flashingInProgress = false;
-                connectionStore.flashingInProgress = false;
-                enableFlashButton(true);
-                enableLoadRemoteFileButton(true);
-                enableLoadFileButton(true);
-                flashingMessage($t(message), FLASH_MESSAGE_TYPES.INVALID);
-            };
-
             const callBackWhenPortAvailable = function () {
                 const startTime = Date.now();
                 const interval = setInterval(() => {
-                    if (DeviceHandler.portAvailable) {
+                    if (useDevicesStore().available("serial")) {
                         clearInterval(interval);
                         callback();
                     } else if (Date.now() - startTime > 5000) {
                         clearInterval(interval);
-                        aborted("portsSelectNone");
+                        abortBackup("portsSelectNone");
                     }
                 }, 100);
             };
 
-            AutoBackup.execute((result) => {
-                connectionStore.connectLock = false;
+            const lease = flashLease.value;
+            if (!lease) {
+                abortBackup("firmwareFlasherCanceledBackup");
+                return;
+            }
+            AutoBackup.execute(lease, (result) => {
                 if (result) {
                     callBackWhenPortAvailable();
                 } else {
-                    aborted("firmwareFlasherCanceledBackup");
+                    abortBackup("firmwareFlasherCanceledBackup");
                 }
             });
         };
@@ -1211,7 +1166,8 @@ export default defineComponent({
 
             const response = await cloudBuild.requestCloudBuild(targetDetail, additionalParams);
             if (response) {
-                // The caller passes state.targetDetail itself, so this writes the same object.
+                // This writes the detail that the build was requested for. When the selection
+                // changed during the build, selectFirmware has already replaced state.targetDetail.
                 targetDetail.file = response.file;
             }
         };
@@ -1282,6 +1238,28 @@ export default defineComponent({
             logHead,
         });
         provide(BOARD_SELECTION, boardSelection);
+
+        const { selectFirmware } = useFirmwareSelection({
+            state,
+            buildApi,
+            selection: boardSelection.state,
+            cloudBuildState: cloudBuild.state,
+            firmwareFlashing,
+            $t,
+            FLASH_MESSAGE_TYPES,
+            validateBuildKey,
+            enableFlashButton,
+            enableLoadRemoteFileButton,
+            enableLoadFileButton,
+            clearLoadedFirmwareInfo,
+            flashingMessage,
+            clearBoardConfig,
+            setBoardConfig,
+            showReleaseNotes,
+            loadFailed,
+            updateTargetQualification,
+            buildOptions,
+        });
 
         // Wrapper functions to handle state updates from composable
         const onBuildTypeChange = async () => {
@@ -1395,8 +1373,7 @@ export default defineComponent({
 
                 if (boardTarget) {
                     try {
-                        const targetReleases = await requireTargetReleases(buildApi, boardTarget);
-                        await populateReleases({ target: boardTarget, releases: targetReleases.releases });
+                        await boardSelection.loadReleases(boardTarget);
                     } catch (error) {
                         console.error(
                             `${logHead} Failed to load target releases when hiding development releases:`,
@@ -1432,19 +1409,22 @@ export default defineComponent({
         };
 
         // DFU permission request — moved here from the global ConnectButton dropdown
-        const showDfuButton = DeviceHandler.showUsbOption;
-        const handleRequestDfuPermission = () => DeviceHandler.requestDevicePermission("usb");
+        const showDfuButton = getPlatformOptions().usb;
+        const handleRequestDfuPermission = () => Discovery.requestDevicePermission("usb");
 
         // Click event handlers for buttons
         const handleExitDfu = async () => {
             await firmwareFlashing.exitDfu({
                 dfuExitButtonDisabled: state.dfuExitButtonDisabled,
-                connectLock: connectionStore.connectLock,
             });
         };
 
         const handleFlashFirmware = async () => {
             if (state.flashButtonDisabled || activeFlasherStep.value !== "flash") {
+                return;
+            }
+            // Take the lease before the backup prompt and the unstable firmware dialog.
+            if (!beginFlash()) {
                 return;
             }
 
@@ -1456,18 +1436,16 @@ export default defineComponent({
             state.lastFlashResultClass = "";
             state.restoreInProgress = false;
             state.restoreCompleted = false;
-            state.flashingInProgress = true;
-            connectionStore.flashingInProgress = true;
             activeFlasherStep.value = "flash";
             await nextTick();
 
             const options = {
-                connectLock: connectionStore.connectLock,
+                lease: flashLease.value,
                 firmwareType: state.firmware_type,
                 filename: state.filename,
                 flashOnConnect: state.flashOnConnect,
-                portAvailable: DeviceHandler.portAvailable,
-                dfuAvailable: DeviceHandler.dfuAvailable,
+                portAvailable: useDevicesStore().available("serial"),
+                dfuAvailable: useDevicesStore().available("usb"),
                 preservePreFlashingState,
                 enableFlashButton,
                 enableDfuExitButton,
@@ -1485,8 +1463,7 @@ export default defineComponent({
             try {
                 await firmwareFlashing.runFlashWorkflow(options);
             } catch (error) {
-                state.flashingInProgress = false;
-                connectionStore.flashingInProgress = false;
+                endFlash();
                 throw error;
             }
         };
@@ -1638,6 +1615,9 @@ export default defineComponent({
             state.dialogUnstableFirmwareAcknowledgementCheckbox = false;
             unstableFirmwareAcknowledgementCallback.value = null;
             unstableFirmwareOpen.value = false;
+            // The flash took its lease before this dialog. Else every tab change stays blocked.
+            endFlash();
+            resetFlashingState();
         };
 
         const handleVerifyBoardAbort = () => {
@@ -1690,17 +1670,26 @@ export default defineComponent({
                     const hasDefaultsNoSave = fileLines.some((line) => line.trim().toLowerCase() === "defaults nosave");
                     const cliLines = hasDefaultsNoSave ? fileLines : ["defaults nosave", ...fileLines];
 
-                    // Set connect lock to prevent tab switching interference
-                    connectionStore.connectLock = true;
+                    const lease = getConnectionManager().acquireOperation("backup_restore");
+                    if (!lease) {
+                        gui_log($t("tabSwitchWaitForOperation"));
+                        dialog.openInfo($t("warningTitle"), $t("tabSwitchWaitForOperation"), () => {});
+                        return;
+                    }
+                    restoreLease = lease;
                     state.restoreInProgress = true;
 
                     // Open wait dialog
                     dialog.openWait($t("firmwareFlasherRestoreBackupTitle"), null);
 
                     // Execute restore
-                    AutoRestore.execute(cliLines, (result) => {
+                    // The restore reports every result through the callback.
+                    void AutoRestore.execute(lease, cliLines, (result) => {
                         dialog.close();
-                        connectionStore.connectLock = false;
+                        lease.release();
+                        if (restoreLease === lease) {
+                            restoreLease = null;
+                        }
                         state.restoreInProgress = false;
 
                         if (result.success) {

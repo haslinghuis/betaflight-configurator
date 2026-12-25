@@ -3,13 +3,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("../../src/js/msp", () => ({ default: { send_cli_command: vi.fn() } }));
+// Keep the import graph light: useMspCliSession imports the connection session.
+vi.mock("../../src/js/connection_session", () => ({
+    prepareRebootReconnect: vi.fn(() => ({ schedule: vi.fn(), cancel: vi.fn() })),
+}));
+// The real send() and findCliError() run on the mocked MSP, so a reply with ###ERROR is checked.
+vi.mock("../../src/composables/useMspCliSession", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/composables/useMspCliSession")>()),
+    saveAndReconnect: vi.fn(async () => ({ ok: true, error: null })),
+    exitAndReconnect: vi.fn(async () => {}),
+}));
 
 // The waypoint list is module-scope shared state, so every test gets a fresh module.
 async function loadFlightPlan() {
     vi.resetModules();
     const module = await import("../../src/composables/useFlightPlan");
     const { default: MSP } = await import("../../src/js/msp");
-    return { ...module, MSP: vi.mocked(MSP) };
+    const { saveAndReconnect, exitAndReconnect } = await import("../../src/composables/useMspCliSession");
+    const { gui_log } = await import("../../src/js/gui_log");
+    return {
+        ...module,
+        MSP: vi.mocked(MSP),
+        saveAndReconnect: vi.mocked(saveAndReconnect),
+        exitAndReconnect: vi.mocked(exitAndReconnect),
+        guiLog: vi.mocked(gui_log),
+    };
 }
 
 describe("useFlightPlan", () => {
@@ -143,5 +161,111 @@ describe("useFlightPlan", () => {
                 order: 2,
             },
         ]);
+    });
+
+    describe("the save on the FC reboots it, and the app reconnects", () => {
+        async function planWithCli() {
+            const loaded = await loadFlightPlan();
+            const sent: string[] = [];
+            loaded.MSP.send_cli_command.mockImplementation((command, callback) => {
+                sent.push(command);
+                callback?.(["ok"]);
+            });
+            return { ...loaded, sent, plan: loaded.useFlightPlan() };
+        }
+
+        it("saves the waypoints through saveAndReconnect", async () => {
+            const { plan, sent, saveAndReconnect, guiLog } = await planWithCli();
+            plan.addWaypoint({ type: "flyover" });
+
+            await plan.saveToFC();
+
+            expect(saveAndReconnect).toHaveBeenCalledTimes(1);
+            expect(sent).not.toContain("save");
+            expect(guiLog).toHaveBeenCalledWith("flightPlanSavedToFC");
+        });
+
+        it("clears the waypoints through saveAndReconnect", async () => {
+            const { plan, MSP, sent, saveAndReconnect, guiLog } = await planWithCli();
+
+            await plan.clearOnFC();
+
+            expect(sent).toEqual(["waypoint clear"]);
+            // A command to an FC that does not answer times out, and does not hold the CLI queue.
+            expect(MSP.send_cli_command).toHaveBeenCalledWith(
+                "waypoint clear",
+                expect.any(Function),
+                expect.objectContaining({ timeoutMs: expect.any(Number) }),
+            );
+            expect(saveAndReconnect).toHaveBeenCalledTimes(1);
+            expect(guiLog).toHaveBeenCalledWith("flightPlanClearedFC");
+        });
+
+        // A failed save does not change the FC RAM again: no `exit` follows it.
+        it("reports a failed save, and does not leave the CLI after it", async () => {
+            const { plan, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
+            saveAndReconnect.mockResolvedValueOnce({ ok: false, error: new Error("Timed out") });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            plan.addWaypoint({ type: "flyover" });
+
+            await plan.saveToFC();
+
+            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
+            expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
+            expect(exitAndReconnect).not.toHaveBeenCalled();
+        });
+
+        // The FC refuses a waypoint (for example, an index that is not valid). It must not be
+        // reported as saved, and no save may follow.
+        it("reports a waypoint that the FC refuses, and does not save", async () => {
+            const { plan, MSP, sent, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
+            MSP.send_cli_command.mockImplementation((command, callback) => {
+                sent.push(command);
+                const refused = command.startsWith("waypoint insert");
+                callback?.(refused ? ["###ERROR IN waypoint: INVALID INDEX"] : ["Waypoints cleared"], null);
+            });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            plan.addWaypoint({ type: "flyover" });
+
+            await plan.saveToFC();
+
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            // The FC RAM holds a partial plan: `exit` drops it, and the FC reboots.
+            expect(exitAndReconnect).toHaveBeenCalledTimes(1);
+            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
+            expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
+        });
+
+        // `waypoint clear` fails. The FC RAM can have changed, so the clear must not be saved.
+        it("leaves the CLI with no save when the clear fails", async () => {
+            const { plan, MSP, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
+            MSP.send_cli_command.mockImplementation((_command, callback) => {
+                callback?.([], new Error("Timed out"));
+            });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+
+            await plan.clearOnFC();
+
+            expect(exitAndReconnect).toHaveBeenCalledTimes(1);
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
+        });
+
+        // The port closed during the upload. `exit` cannot reach the FC: send none, and start no
+        // reboot reconnect.
+        it("does not leave the CLI when the port closed during the upload", async () => {
+            const { plan, MSP, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
+            MSP.send_cli_command.mockImplementation((_command, callback) => {
+                callback?.([], Object.assign(new Error("Serial connection closed"), { connectionClosed: true }));
+            });
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            plan.addWaypoint({ type: "flyover" });
+
+            await plan.saveToFC();
+
+            expect(exitAndReconnect).not.toHaveBeenCalled();
+            expect(saveAndReconnect).not.toHaveBeenCalled();
+            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
+        });
     });
 });

@@ -28,13 +28,20 @@ import { gui_log } from "@/js/gui_log";
 import { usePortsConfiguration } from "@/composables/ports/usePortsConfiguration";
 
 const { saveToEeprom, reboot } = vi.hoisted(() => ({ saveToEeprom: vi.fn(), reboot: vi.fn() }));
-vi.mock("@/js/tab_adapters", () => ({ tabSwitchCleanup: (callback: () => void) => callback() }));
 vi.mock("@/js/msp", () => ({ default: { promise: vi.fn() } }));
 vi.mock("@/js/msp/MSPHelper", () => ({ mspHelper: { crunch: (code: number) => [code] } }));
 vi.mock("@/js/gui_log", () => ({ gui_log: vi.fn() }));
 vi.mock("@/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
 vi.mock("@/js/Analytics", () => ({ getTracking: () => undefined }));
-vi.mock("@/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom, reboot }) }));
+// saveAndReboot stands in for the composable: the save, then the reboot.
+vi.mock("@/composables/useReboot", () => ({
+    useReboot: () => ({
+        saveAndReboot: async () => {
+            await saveToEeprom();
+            reboot();
+        },
+    }),
+}));
 vi.mock("@/stores/fc", () => ({
     useFlightControllerStore: () => ({
         serialConfig: { ports: [] },
@@ -107,7 +114,7 @@ describe("Ports toolbar saving state", () => {
                 if (step !== "persist") expect(saveToEeprom).not.toHaveBeenCalled();
                 await saveConfig();
                 expect(isSaving.value).toBe(false);
-                expect(gui_log).toHaveBeenCalledWith("portsEepromSave");
+                expect(reboot).toHaveBeenCalledTimes(1);
             } finally {
                 consoleError.mockRestore();
             }

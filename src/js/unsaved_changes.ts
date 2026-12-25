@@ -23,8 +23,8 @@ import { getCurrentInstance, onScopeDispose } from "vue";
 import { useDialogStore } from "../stores/dialog";
 import { useConnectionStore } from "../stores/connection";
 import { useNavigationStore } from "../stores/navigation";
-import { getConnectionState } from "./connection_state";
 import { pinia } from "./pinia_instance";
+import { getConnectionState } from "../stores/connectionInstances";
 
 /** Returns true while the source holds edits that have not been written to the FC. */
 export type UnsavedChangesSource = () => boolean;

@@ -36,17 +36,19 @@ import { MspCancelledError } from "../msp/mspErrors";
 import MSPCodes from "../msp/MSPCodes";
 import PortUsage from "../port_usage";
 import { serial } from "../serial";
-import { getConnectionState } from "../connection_state";
+import type { ConnectableAddress } from "../device_address";
+import type { Lease } from "../connection_manager";
 // NOTE: the flashing path must NOT depend on serial_backend (the MSP-connection
 // orchestrator). During flashing the received bytes are always MSP, so we feed
 // MSP.read directly instead of serial_backend.read_serial.
 import { DFU_AUTH_REQUIRED } from "../protocols/usbdfu";
-import DeviceHandler from "../device_handler";
+import { getDfuProtocol } from "../platform";
 import NotificationManager from "../utils/notifications";
 import { get as getConfig } from "../ConfigStorage";
 import { MspBuffer } from "../msp/mspBytes";
 import { addInterval, removeInterval } from "../timers";
 import { useConnectionStore } from "../../stores/connection";
+import { DEFAULT_BAUDS } from "../../stores/devices";
 
 /** One contiguous block from the Intel HEX parser (`workers/hex_parser.ts`). */
 interface HexBlock {
@@ -83,6 +85,11 @@ export interface STM32FlashOptions {
     resetFlashingState?(): void;
     /** Asks the user for WebUSB permission when the browser blocked the request. */
     requestDfuPermission?(): void;
+    /**
+     * The operation lease of the flash. It stays held across the reboot to the bootloader; the
+     * protocol releases it where the flash ends here (a failure, an abort, the serial flash end).
+     */
+    lease?: Lease | null;
 }
 
 function readSerialAdapter(event: Event): void {
@@ -99,8 +106,10 @@ function onMSPConnectionError() {
 class STM32Protocol {
     readonly logHead = "[STM32]";
     baud: number | null = null;
-    port!: string;
+    port!: ConnectableAddress;
     serialOptions!: STM32FlashOptions;
+    /** The lease of the flash. Set by connect() before any upload step uses it. */
+    flashLease!: Lease;
     mspOptions?: { no_reboot: boolean; reboot_baud: number; erase_chip: boolean };
     callback: (() => void) | null | undefined = null;
     // Set by connect() before any upload step reads it.
@@ -174,15 +183,12 @@ class STM32Protocol {
     }
 
     /**
-     * Centralized error handling method that resets UI state, releases the connection lock
+     * Centralized error handling method that resets UI state, ends the flash lease
      * and drops any pending reboot to the bootloader
      */
     handleError(): void {
         const connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
-        // Flash aborted/failed — release the FLASHING state alongside the lock so
-        // the connection state hard-block can't strand a later connect (endFlashing is idempotent).
-        getConnectionState().endFlashing();
+        this.serialOptions?.lease?.release();
         // Otherwise a DFU device appearing later would start a flash the UI has already reset.
         connectionStore.bootloaderRebootMode = 0;
         this.serialOptions?.resetFlashingState?.();
@@ -197,18 +203,15 @@ class STM32Protocol {
     }
 
     handleConnect(connectionResult: unknown): void {
-        const connectionStore = useConnectionStore();
         console.log(`${this.logHead} Connected to serial port`, connectionResult);
         if (connectionResult) {
-            // we are connected, disabling connect button in the UI
-            connectionStore.connectLock = true;
-            // The flasher now owns the raw port — stand the MSP reconnect down and
-            // enter FLASHING (hard-blocks connect/reboot until the flash completes).
-            getConnectionState().beginDeviceReplacement();
-
             this.initialize();
         } else {
             gui_log(i18n.getMessage("serialPortOpenFail"));
+            // The port did not open, so no close comes. End the flash here. The once disconnect
+            // listener must go too, or the next close would end a later flash.
+            serial.removeEventListener("disconnect", this._boundHandleDisconnect);
+            this.handleError();
         }
     }
 
@@ -227,7 +230,7 @@ class STM32Protocol {
             // Poll for an already-authorized DFU device (no user gesture needed).
             // Keep timeout short (~4s) so the Flash button's transient user
             // activation is still valid if we need to fall back to requestPermission.
-            const device = await DeviceHandler.dfuProtocol.waitForDfu(4000, 500);
+            const device = await getDfuProtocol().waitForDfu(4000, 500);
             console.log(`${this.logHead} DFU device found via waitForDfu:`, device);
         } catch (e) {
             if ((e as { code?: unknown }).code !== DFU_AUTH_REQUIRED) {
@@ -239,24 +242,39 @@ class STM32Protocol {
         }
     }
 
+    /**
+     * Asks the user for the WebUSB permission of the DFU device. On a grant the DFU device
+     * continues the flash under its lease (addedDevice → detectedUsbDevice → startFlashing).
+     * The automatic request and the fallback dialog of the flasher tab both use it.
+     * @returns true when the permission is granted, false when it is not (no device picked)
+     */
+    async grantDfuPermission(): Promise<boolean> {
+        // Not through Discovery: the addedDevice event below continues the flash, and Discovery
+        // lists and selects the device from that event.
+        // eslint-disable-next-line no-restricted-syntax
+        const device = await getDfuProtocol().requestPermission();
+        if (!device) {
+            return false;
+        }
+        // The board is already attached, so a grant fires no connect event. Only WebUSB needs
+        // this dispatch: the Android Capacitor adapter emits addedDevice from requestPermission().
+        if (!getDfuProtocol().transport?.emitsAddedDeviceOnPermissionGrant) {
+            getDfuProtocol().dispatchEvent(new CustomEvent("addedDevice", { detail: device }));
+        }
+        return true;
+    }
+
     // The rebooted board is in DFU but was never authorised for WebUSB: ask for it.
     private async requestDfuPermission(): Promise<void> {
-        const connectionStore = useConnectionStore();
         // Device not previously authorized via WebUSB.
         // Try requestPermission directly — browser may still honour the
         // original user gesture from the Flash button click.
         console.warn(`${this.logHead} No authorized DFU device found, requesting permission`);
         gui_log(i18n.getMessage("stm32UsbDfuNotFound"));
-        connectionStore.connectLock = false;
+        // The flash keeps its lease while the user grants the permission: the DFU device then
+        // continues it (detectedUsbDevice), and a cancel ends it (handleError).
 
-        const device = await DeviceHandler.dfuProtocol.requestPermission();
-        if (device) {
-            // Only WebUSB needs a manual dispatch here. The Android
-            // Capacitor adapter already emits addedDevice from
-            // requestPermission().
-            if (!DeviceHandler.dfuProtocol.transport?.emitsAddedDeviceOnPermissionGrant) {
-                DeviceHandler.dfuProtocol.dispatchEvent(new CustomEvent("addedDevice", { detail: device }));
-            }
+        if (await this.grantDfuPermission()) {
             return;
         }
 
@@ -306,9 +324,7 @@ class STM32Protocol {
     }
 
     onAbort(): void {
-        const connectionStore = useConnectionStore();
-        connectionStore.connectLock = false;
-        getConnectionState().endFlashing();
+        this.serialOptions?.lease?.release();
         this.connectionStore.bootloaderRebootMode = 0;
         console.log(`${this.logHead} User cancelled because selected target does not match verified board`);
         this.reboot();
@@ -376,24 +392,32 @@ class STM32Protocol {
 
     // no input parameters
     connect(
-        port: string,
+        port: ConnectableAddress,
         baud: number,
         hex: ParsedHex,
         options: STM32FlashOptions,
         callback?: (() => void) | null,
     ): void {
-        const connectionStore = useConnectionStore();
         this.hex = hex;
         this.port = port;
         this.baud = baud;
         this.callback = callback;
         this.serialOptions = options;
 
+        // The flash opens and closes the link through its lease.
+        const lease = options.lease;
+        if (!lease) {
+            console.error(`${this.logHead} The flash has no lease, so it cannot open the link`);
+            this.handleError();
+            return;
+        }
+        this.flashLease = lease;
+
         // we will crunch the options here since doing it inside initialization routine would be too late
         // The reboot runs over MSP, so without an explicit rate use the one picked for MSP.
         this.mspOptions = {
             no_reboot: false,
-            reboot_baud: options.reboot_baud || DeviceHandler.devicePicker.selectedBauds,
+            reboot_baud: options.reboot_baud || DEFAULT_BAUDS,
             erase_chip: false,
         };
 
@@ -406,17 +430,24 @@ class STM32Protocol {
         }
 
         if (this.mspOptions.no_reboot) {
+            // The STM32 serial bootloader needs even parity, which only some transports can set.
+            if (!serial.capabilitiesOf(port).serialOptions) {
+                gui_log(i18n.getMessage("stm32SerialOptionsUnsupported"));
+                this.flashingMessage(i18n.getMessage("stm32ProgrammingFailed"), "INVALID");
+                this.handleError();
+                return;
+            }
             this.prepareSerialPort();
-            void serial.connect(port, { baudRate: this.baud, parityBit: "even", stopBits: "one" });
+            void lease.connect(port, { baudRate: this.baud, parityBit: "even", stopBits: "one" });
         } else {
             this.connectionStore.bootloaderRebootMode = 0; // FIRMWARE
 
-            connectionStore.connectLock = true;
             this.flashingMessage(i18n.getMessage("stm32RebootingToBootloader"), "NEUTRAL");
 
             serial.addEventListener("disconnect", this._boundHandleDisconnect, { once: true });
 
             this.mspConnector.connect(
+                lease,
                 this.port,
                 this.mspOptions.reboot_baud,
                 this.handleMSPConnect,
@@ -1108,7 +1139,7 @@ class STM32Protocol {
 
                 // close connection
                 if (serial.connectionId) {
-                    void serial.disconnect(() => this.cleanup());
+                    void this.flashLease.disconnect(() => this.cleanup());
                 } else {
                     this.cleanup();
                 }
@@ -1118,13 +1149,10 @@ class STM32Protocol {
         }
     }
     cleanup(): void {
-        const connectionStore = useConnectionStore();
         PortUsage.reset();
 
-        // unlocking connect button
-        connectionStore.connectLock = false;
-        // Flash complete — leave FLASHING so normal connect/reboot resume.
-        getConnectionState().endFlashing();
+        // The serial flash ends here.
+        this.serialOptions?.lease?.release();
 
         // handle timing
         const timeSpent = Date.now() - this.upload_time_start;

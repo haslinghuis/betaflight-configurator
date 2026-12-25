@@ -42,12 +42,11 @@ import { defaultHuffmanTree, defaultHuffmanLenIndex } from "../default_huffman_t
 import { updateTabList } from "../utils/updateTabList";
 import { showErrorDialog } from "../utils/showErrorDialog";
 import { OSD } from "../../components/tabs/osd/osd";
-import { reinitializeConnection } from "../serial_backend";
 import type { MspCallback, MspFrame, MspResponse } from "../msp";
 import type { CurrentMeterConfig, LedStripEntry } from "../../stores/fc.types";
 import type Features from "../Features";
 import type Beepers from "../Beepers";
-import { TABS, tabSwitchCleanup } from "../tab_adapters";
+import { TABS } from "../tab_adapters";
 
 // serial_backend's initFeaturesOnConnect (or VirtualFC) replaces the reset value null with these
 // instances before any feature or beeper MSP is exchanged.
@@ -787,20 +786,15 @@ class MspHelper {
         this.applyArmingState({ armingDisabled: false, runawayTakeoffPreventionDisabled: true }, onCompleteCallback);
     }
 
-    // Sends MSP_SET_ARMING_DISABLED only when the FC is not already in `target`.
+    // Always sends MSP_SET_ARMING_DISABLED: after a lost reply, the store can differ from the FC.
     private applyArmingState(target: ArmingState, onCompleteCallback?: () => void) {
         const fcStore = useFlightControllerStore();
-        if (
-            fcStore.config.armingDisabled === target.armingDisabled &&
-            fcStore.config.runawayTakeoffPreventionDisabled === target.runawayTakeoffPreventionDisabled
-        ) {
-            onCompleteCallback?.();
-            return;
-        }
-
+        // crunch reads the request from the store.
         fcStore.config.armingDisabled = target.armingDisabled;
         fcStore.config.runawayTakeoffPreventionDisabled = target.runawayTakeoffPreventionDisabled;
 
+        // Only the newest state must resend. The older entries stay queued for the reply.
+        MSP.stopRetries(MSPCodes.MSP_SET_ARMING_DISABLED);
         MSP.send_message(MSPCodes.MSP_SET_ARMING_DISABLED, this.crunch(MSPCodes.MSP_SET_ARMING_DISABLED), false, () => {
             if (target.armingDisabled) {
                 gui_log(i18n.getMessage("armingDisabled"));
@@ -827,29 +821,6 @@ class MspHelper {
     sendSerialConfig(callback?: () => void) {
         const mspCode = MSPCodes.MSP2_COMMON_SET_SERIAL_CONFIG;
         MSP.send_message(mspCode, mspHelper.crunch(mspCode), false, callback);
-    }
-
-    writeConfiguration(reboot: boolean, callback?: () => void) {
-        const fcStore = useFlightControllerStore();
-        // We need some protection when testing motors on motors tab
-        if (!fcStore.config.armingDisabled) {
-            this.disableArming();
-        }
-
-        setTimeout(function () {
-            MSP.send_message(MSPCodes.MSP_EEPROM_WRITE, false, false, function () {
-                gui_log(i18n.getMessage("configurationEepromSaved"));
-                console.log("Configuration saved to EEPROM");
-                if (reboot) {
-                    tabSwitchCleanup(function () {
-                        return reinitializeConnection();
-                    });
-                }
-                if (callback) {
-                    callback();
-                }
-            });
-        }, 100); // 100ms delay before sending MSP_EEPROM_WRITE to ensure that all settings have been received
     }
 }
 

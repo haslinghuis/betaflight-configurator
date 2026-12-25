@@ -93,10 +93,6 @@
         "message": "Disconnect (Bluetooth)",
         "description": "Disconnect button label shown when connected via Bluetooth."
     },
-    "portsSelectNoSelection": {
-        "message": "Select your device",
-        "description": "Text for the option to select a device in the port selection dropdown"
-    },
     "portsSelectManual": {
         "message": "Manual Selection"
     },
@@ -241,12 +237,6 @@
     },
     "copyToClipboard": {
         "message": "Copy to Clipboard"
-    },
-    "autoConnectEnabled": {
-        "message": "Auto-Connect: Enabled - App automatically tries to connect when new port is detected"
-    },
-    "autoConnectDisabled": {
-        "message": "Auto-Connect: Disabled - User needs to select the correct serial port and click \"Connect\" button on its own"
     },
     "expertMode": {
         "message": "Enable Expert Mode"
@@ -795,6 +785,10 @@
     },
     "stm32ProgrammingFailed": {
         "message": "Programming: FAILED"
+    },
+    "stm32SerialOptionsUnsupported": {
+        "message": "This port cannot use the even parity that the STM32 bootloader needs. Flash without the \"No reboot sequence\" option.",
+        "description": "Shown when a flash with the no-reboot option starts on a port that cannot set the parity, for example a network port"
     },
     "stm32AddressLoadFailed": {
         "message": "Address load for option bytes sector failed. Very likely due to read protection."
@@ -2038,6 +2032,9 @@
     },
     "configurationSaveFailed": {
         "message": "Failed to save configuration"
+    },
+    "cliExitNotSent": {
+        "message": "The flight controller did not get the exit command. It stays in CLI mode."
     },
     "configurationEepromSaved": {
         "message": "$t(eeprom_saved_ok.message)",
@@ -4266,6 +4263,10 @@
     },
     "firmwareFlasherFailedToLoadOnlineFirmware": {
         "message": "Failed to load remote firmware"
+    },
+    "firmwareFlasherFailedToLoadBuildOptions": {
+        "message": "Failed to load the build options of this release. Select the release again to try again.",
+        "description": "Shown in the firmware flasher when the build server does not send the build options of a cloud build release"
     },
     "firmwareFlasherCanceledBackup": {
         "message": "Backup cancelled, flashing aborted"
@@ -9720,7 +9721,7 @@
         "message": "Disconnect"
     },
     "mavlinkTcpUnsupported": {
-        "message": "A browser can't open a raw TCP connection. Use a ws:// bridge, or the desktop or Android app."
+        "message": "This target cannot be opened here. A browser has no raw TCP connection. A browser without Web Serial has no serial port. Use a ws:// bridge, or the desktop or Android app."
     },
     "mavlinkConnectFailed": {
         "message": "Could not open {{target}}."

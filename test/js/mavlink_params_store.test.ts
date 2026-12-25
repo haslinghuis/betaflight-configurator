@@ -41,7 +41,6 @@ vi.mock("../../src/composables/useMspSetting", () => ({
 }));
 vi.mock("../../src/js/msp", () => ({ default: { promise: msp.promise } }));
 vi.mock("../../src/js/msp/MSPCodes", () => ({ default: { MSP_EEPROM_WRITE: 250 } }));
-vi.mock("../../src/js/device_handler", () => ({ default: { devicePicker: { selectedDevice: null } } }));
 
 import type { SerialProtocol } from "../../src/js/serial";
 import { encodeFrame } from "../../src/js/protocols/mavlink/codec";

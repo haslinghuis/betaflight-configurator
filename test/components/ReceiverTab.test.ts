@@ -38,10 +38,15 @@ const reboot = vi.fn();
 vi.mock("../../src/js/timers", () => ({ addInterval: vi.fn(), removeInterval: vi.fn() }));
 vi.mock("../../src/js/msp", () => ({ default: { promise: vi.fn(), send_message: vi.fn() } }));
 vi.mock("../../src/js/msp/MSPHelper", () => ({ mspHelper: { crunch: vi.fn(), setRawRx: vi.fn() } }));
-vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom, reboot }) }));
-vi.mock("../../src/js/tab_adapters", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../src/js/tab_adapters")>()),
-    tabSwitchCleanup: (callback: () => void) => callback(),
+// saveAndReboot stands in for the composable: the save, then the reboot.
+vi.mock("../../src/composables/useReboot", () => ({
+    useReboot: () => ({
+        saveToEeprom,
+        saveAndReboot: async () => {
+            await saveToEeprom();
+            reboot();
+        },
+    }),
 }));
 vi.mock("../../src/js/model", () => ({ default: vi.fn() }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));

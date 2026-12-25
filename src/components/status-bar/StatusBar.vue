@@ -244,7 +244,7 @@ export default defineComponent({
         const navigationStore = useNavigationStore();
         const liveDataPolled = computed(() => navigationStore.liveDataPolled);
         const isVirtualMode = computed(() => connectionStore.virtualMode);
-        const isConnectedToVirtual = computed(() => connectionStore.connectedTo === "virtual");
+        const isConnectedToVirtual = computed(() => connectionStore.connectedTo?.type === "virtual");
 
         const onExpertModeChange = (enabled: boolean) => {
             expertMode.value = enabled;

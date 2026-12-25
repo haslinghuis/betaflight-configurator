@@ -46,13 +46,16 @@ import type { MissionItem as MissionItemFields } from "../../src/js/protocols/ma
 export class FakeTransport extends EventTarget {
     connected = false;
     failOpen = false;
-    /** Resolve connect() first and dispatch "connect" only when open() is called, as a WebSocket does. */
+    /** Resolve connect() only when open() is called, as a slow open does. */
     openLater = false;
     sent: Uint8Array[] = [];
+    private finishOpen: ((opened: boolean) => void) | null = null;
 
-    connect = vi.fn((_path: string, _options?: unknown): Promise<boolean | void> => {
+    connect = vi.fn((_path: string, _options?: unknown): Promise<boolean> => {
         if (this.openLater) {
-            return Promise.resolve(undefined);
+            return new Promise<boolean>((resolve) => {
+                this.finishOpen = resolve;
+            });
         }
         if (this.failOpen) {
             this.dispatchEvent(new CustomEvent("connect", { detail: false }));
@@ -65,6 +68,8 @@ export class FakeTransport extends EventTarget {
     open(): void {
         this.connected = true;
         this.dispatchEvent(new CustomEvent("connect", { detail: { connectionId: "fake" } }));
+        this.finishOpen?.(true);
+        this.finishOpen = null;
     }
 
     disconnect = vi.fn((): Promise<boolean> => {
@@ -82,10 +87,6 @@ export class FakeTransport extends EventTarget {
     });
 
     getDevices = vi.fn((): Promise<unknown[]> => Promise.resolve([]));
-
-    getConnectedDevice(): unknown {
-        return null;
-    }
 
     receive(data: Uint8Array): void {
         this.dispatchEvent(new CustomEvent("receive", { detail: data }));

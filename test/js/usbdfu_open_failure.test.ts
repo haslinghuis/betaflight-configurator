@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 // ---------------------------------------------------------------------------
@@ -53,6 +53,8 @@ vi.mock("../../src/js/protocols/WebUsbDfuTransport", () => ({ default: class ext
 import { UsbDfuProtocol, type DfuConnectOptions, type DfuTransport } from "../../src/js/protocols/usbdfu";
 import { gui_log } from "../../src/js/gui_log";
 import { getOS, type OperatingSystem } from "../../src/js/utils/checkCompatibility";
+import type { WebUsbDevice } from "../../src/js/protocols/WebUsbDfuTransport";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 const { default: RealWebUsbDfuTransport } = await vi.importActual<
     typeof import("../../src/js/protocols/WebUsbDfuTransport")
@@ -90,10 +92,6 @@ class FailingOpenTransport extends EventTarget {
         this.closeCount++;
         return Promise.resolve();
     }
-
-    getConnectedDevice(): null {
-        return null;
-    }
 }
 
 const namedError = (name: string, message: string): Error => Object.assign(new Error(message), { name });
@@ -102,11 +100,11 @@ const disconnected = () => namedError("NetworkError", "The device was disconnect
 
 const flashMessageTypes = { INVALID: "INVALID" };
 
-type FlasherHooks = Pick<DfuConnectOptions, "flashingMessage" | "resetFlashingState">;
+type FlasherHooks = Pick<DfuConnectOptions, "flashingMessage" | "resetFlashingState" | "lease">;
 
 function createDfu(transport: FailingOpenTransport, hooks: FlasherHooks = {}): UsbDfuProtocol {
     const dfu = new UsbDfuProtocol(transport as unknown as DfuTransport);
-    dfu.connectedDevice = { path: "usb_test", displayName: "DFU" };
+    dfu.connectedPath = "usb_test";
     dfu.options = { erase_chip: false, exitDfu: false, flashMessageTypes, ...hooks };
     return dfu;
 }
@@ -137,6 +135,22 @@ function recordFlasherHooks() {
     return { calls, hooks };
 }
 
+/** A WebUSB device double whose open() succeeds. */
+function fakeWebUsbDevice(fields: { serialNumber?: string; vendorId: number; productId: number }) {
+    return {
+        ...fields,
+        productName: "STM32 BOOTLOADER",
+        configuration: {},
+        open: vi.fn(() => Promise.resolve()),
+    } as unknown as WebUsbDevice & { open: ReturnType<typeof vi.fn> };
+}
+
+/** Puts a `navigator.usb` in place that lists these granted devices. */
+function stubWebUsb(devices: WebUsbDevice[]): void {
+    const usb = Object.assign(new EventTarget(), { getDevices: () => Promise.resolve(devices) });
+    vi.stubGlobal("navigator", { usb });
+}
+
 const loggedMessages = () => mockedGuiLog.mock.calls.map(([message]) => message);
 
 describe("DFU open failure diagnostics", () => {
@@ -144,6 +158,10 @@ describe("DFU open failure diagnostics", () => {
         // usbdfu releases the connect lock through the connection store.
         setActivePinia(createPinia());
         vi.clearAllMocks();
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
     });
 
     it("points at udev rules when Linux denies access to the device node", async () => {
@@ -171,6 +189,20 @@ describe("DFU open failure diagnostics", () => {
 
         expect(loggedMessages()).toContain("usbDeviceOpenFail");
         expect(loggedMessages()).not.toContain("usbDeviceUdevNotice");
+    });
+
+    // Discovery keeps the selection on the DFU device through the flash lease. A device that
+    // did not open is not recorded.
+    it.each([
+        [true, { type: "usb", id: "usb_test" }],
+        [false, null],
+    ])("records the DFU device on the flash lease when it opens (opened=%s)", async (opened, expected) => {
+        mockedGetOS.mockReturnValue("Linux");
+        const lease = getConnectionManager().acquireOperation("firmware_flasher", { flash: true })!;
+
+        await runOpen(new FailingOpenTransport(accessDenied(), opened), { lease });
+
+        expect(lease.linkAddress).toEqual(expected);
     });
 
     it("closes the device during cleanup after a failed open", async () => {
@@ -233,6 +265,79 @@ describe("DFU open failure diagnostics", () => {
         expect(hooks.resetFlashingState).toHaveBeenCalledTimes(resets);
     });
 
+    it.each([
+        ["firmware_flasher", false, false],
+        ["firmware_flasher", false, true],
+        ["dfu_exit", true, true],
+    ])("ends the %s lease when it leaves DFU (exitDfu=%s, succeeded=%s)", (owner, exitDfu, succeeded) => {
+        const lease = getConnectionManager().acquireOperation(owner);
+        const dfu = createDfu(new FailingOpenTransport(accessDenied()), { ...recordFlasherHooks().hooks, lease });
+        dfu.options = { ...dfu.options!, exitDfu };
+        vi.spyOn(dfu, "clearStatus").mockImplementation((callback) => callback([]));
+        vi.spyOn(dfu, "loadAddress").mockImplementation((_address, callback) => callback([]));
+        vi.spyOn(dfu, "controlTransfer").mockImplementation((...args) => args[6]({ status: "ok" }));
+
+        dfu.leave(succeeded);
+
+        expect(lease?.released).toBe(true);
+        expect(getConnectionManager().busy.value).toBe(false);
+    });
+
+    it("ends the flash lease and keeps the unplug message after a successful unprotect", () => {
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        const { calls, hooks } = recordFlasherHooks();
+        const dfu = createDfu(new FailingOpenTransport(accessDenied()), { ...hooks, lease });
+        dfu.options = { ...dfu.options!, flashMessageTypes: { ...flashMessageTypes, ACTION: "ACTION" } };
+        dfu._connecting = true;
+
+        // The unprotect command stalls the device. A GETSTATUS error is the expected result.
+        (dfu as unknown as { reportUnprotectResult(data: number[], error: number): void }).reportUnprotectResult([], 1);
+
+        expect(lease?.released).toBe(true);
+        expect(getConnectionManager().busy.value).toBe(false);
+        expect(dfu._connecting).toBe(false);
+        expect(calls).toEqual([["message", "stm32UnprotectUnplug", "ACTION"]]);
+    });
+
+    it("ends the flash lease when the device has gone before it could be opened", async () => {
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        const { hooks } = recordFlasherHooks();
+        const dfu = new UsbDfuProtocol(new FailingOpenTransport(accessDenied()) as unknown as DfuTransport);
+        vi.spyOn(dfu, "getDevices").mockResolvedValue([]);
+
+        await dfu.connect("usb_gone", null, { ...hooks, flashMessageTypes, lease });
+
+        expect(lease?.released).toBe(true);
+    });
+
+    it("keeps the flash lease of the session in progress when a duplicate connect is ignored", async () => {
+        const lease = getConnectionManager().acquireOperation("firmware_flasher");
+        const inProgress = recordFlasherHooks();
+        const dfu = createDfu(new FailingOpenTransport(accessDenied()), { ...inProgress.hooks, lease });
+        dfu._connecting = true;
+
+        // The same flash asks again (for example, the DFU device was reported twice).
+        await dfu.connect("usb_test", null, { ...recordFlasherHooks().hooks, flashMessageTypes, lease });
+
+        expect(lease?.released).toBe(false);
+        expect(getConnectionManager().operation).toBe(lease);
+        lease?.release();
+    });
+
+    it("ends the lease of a duplicate connect that is not the lease of the session in progress", async () => {
+        // A DFU exit is in progress with its own lease; a flash asks to connect.
+        const exitLease = getConnectionManager().acquireOperation("dfu_exit");
+        const dfu = createDfu(new FailingOpenTransport(accessDenied()), { lease: exitLease });
+        dfu._connecting = true;
+        exitLease?.release();
+        const flashLease = getConnectionManager().acquireOperation("firmware_flasher");
+
+        await dfu.connect("usb_test", null, { ...recordFlasherHooks().hooks, flashMessageTypes, lease: flashLease });
+
+        expect(flashLease?.released).toBe(true);
+        expect(getConnectionManager().busy.value).toBe(false);
+    });
+
     it("releases the caller's flasher when a connect is ignored because another is in progress", async () => {
         const inProgress = recordFlasherHooks();
         const ignored = recordFlasherHooks();
@@ -248,6 +353,64 @@ describe("DFU open failure diagnostics", () => {
         expect(inProgress.hooks.resetFlashingState).not.toHaveBeenCalled();
         expect(dfu.options?.resetFlashingState).toBe(inProgress.hooks.resetFlashingState);
         expect(dfu._connecting).toBe(true);
+    });
+
+    it.each([
+        [
+            "with a serial number",
+            { serialNumber: "316B387E3331", vendorId: 0x0483, productId: 0xdf11 },
+            "usb_316B387E3331",
+        ],
+        ["without a serial number", { vendorId: 0x0483, productId: 0xdf11 }, "usb_1155_57105"],
+    ])("opens the granted WebUSB device with the listed path (%s)", async (_name, fields, path) => {
+        const other = fakeWebUsbDevice({ serialNumber: "OTHER", vendorId: 0x0483, productId: 0xdf11 });
+        const device = fakeWebUsbDevice(fields);
+        stubWebUsb([other, device]);
+        const transport = new RealWebUsbDfuTransport();
+
+        await transport.open(path);
+
+        expect(transport.createPort(device).path).toBe(path);
+        expect(device.open).toHaveBeenCalledTimes(1);
+        expect(other.open).not.toHaveBeenCalled();
+        expect(transport.usbDevice).toBe(device);
+    });
+
+    it("opens the first of two WebUSB devices that share a path", async () => {
+        const first = fakeWebUsbDevice({ vendorId: 0x0483, productId: 0xdf11 });
+        const second = fakeWebUsbDevice({ vendorId: 0x0483, productId: 0xdf11 });
+        stubWebUsb([first, second]);
+        const transport = new RealWebUsbDfuTransport();
+
+        await transport.open("usb_1155_57105");
+
+        expect(first.open).toHaveBeenCalledTimes(1);
+        expect(second.open).not.toHaveBeenCalled();
+    });
+
+    it("rejects a path that no granted WebUSB device has, and opens nothing", async () => {
+        const device = fakeWebUsbDevice({ serialNumber: "316B387E3331", vendorId: 0x0483, productId: 0xdf11 });
+        stubWebUsb([device]);
+        const transport = new RealWebUsbDfuTransport();
+
+        await expect(transport.open("usb_unknown")).rejects.toThrow("DFU device not found: usb_unknown");
+        expect(device.open).not.toHaveBeenCalled();
+        expect(transport.usbDevice).toBeNull();
+    });
+
+    it("reports an open failure when the device is gone at open time", async () => {
+        mockedGetOS.mockReturnValue("Windows");
+        const { calls, hooks } = recordFlasherHooks();
+        const transport = new RealWebUsbDfuTransport();
+        stubWebUsb([]);
+        const dfu = new UsbDfuProtocol(transport as unknown as DfuTransport);
+        // The pre-open check still lists the device; open() enumerates again and finds nothing.
+        vi.spyOn(dfu, "getDevices").mockResolvedValue([{ path: "usb_gone", displayName: "DFU" }]);
+
+        await dfu.connect("usb_gone", null, { ...hooks, flashMessageTypes });
+        await settle();
+
+        expect(calls).toEqual([["message", null, undefined], ["message", "dfuDeviceOpenFailed", "INVALID"], ["reset"]]);
     });
 
     it("treats releaseInterface as a no-op when no device was ever opened", async () => {

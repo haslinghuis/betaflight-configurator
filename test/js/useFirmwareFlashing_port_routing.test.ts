@@ -26,15 +26,18 @@ import { createPinia, setActivePinia } from "pinia";
 // path ("/dev/ttyACM0", "COM8"), not Web Serial's "serial_N", so a prefix check sent them to
 // the DFU permission fallback and Flash did nothing.
 
-const { dfuConnect, dfuRequestPermission, stm32Connect, handler } = vi.hoisted(() => {
+const { dfuConnect, requestDevicePermission, stm32Connect, handler } = vi.hoisted(() => {
     const listed = ["serial_1", "/dev/ttyACM0", "COM8", "capacitor-usb-1"];
+    // The flasher asks Discovery for DFU permission; Discovery returns the granted address.
+    const requestDevicePermission = vi.fn(async (): Promise<{ type: "usb"; id: string } | null> => null);
     return {
         dfuConnect: vi.fn(),
-        dfuRequestPermission: vi.fn(async () => null),
+        requestDevicePermission,
         stm32Connect: vi.fn(),
         handler: {
-            devicePicker: { selectedDevice: "noselection", selectedBauds: 115200 },
-            isSerialDevicePath: (path: string) => listed.includes(path),
+            isListedDevice: (address: { type: string; id?: string } | null) =>
+                address?.type === "serial" && listed.includes(address.id ?? ""),
+            requestDevicePermission,
         },
     };
 });
@@ -42,14 +45,18 @@ const { dfuConnect, dfuRequestPermission, stm32Connect, handler } = vi.hoisted((
 vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({}) }));
 vi.mock("../../src/js/Analytics", () => ({ getTracking: () => null }));
 vi.mock("../../src/js/protocols/webstm32", () => ({ default: { connect: stm32Connect } }));
-vi.mock("../../src/js/device_handler", () => ({
-    default: Object.assign(handler, {
-        dfuProtocol: { connect: dfuConnect, requestPermission: dfuRequestPermission },
-    }),
+vi.mock("../../src/js/discovery", () => ({ default: handler }));
+vi.mock("../../src/js/platform", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/js/platform")>()),
+    // addEventListener: the serial facade subscribes to the device events of the DFU protocol.
+    getDfuProtocol: () => ({ connect: dfuConnect, addEventListener: vi.fn() }),
 }));
 
 import { useFirmwareFlashing } from "../../src/composables/useFirmwareFlashing";
+import { useDevicesStore } from "../../src/stores/devices";
 import type { ParsedHex } from "../../src/js/workers/hex_parser";
+import type { DeviceAddress } from "../../src/js/device_address";
+import { getConnectionManager } from "../../src/stores/connectionInstances";
 
 const firmware: ParsedHex = {
     data: [{ address: 0x08000000, bytes: 4, data: [1, 2, 3, 4] }],
@@ -58,10 +65,9 @@ const firmware: ParsedHex = {
     start_linear_address: 0,
 };
 
-function flash(port: string) {
-    handler.devicePicker.selectedDevice = port;
-    const flashing = useFirmwareFlashing({
-        flashingMessage: vi.fn(),
+function flasher(flashingMessage = vi.fn()) {
+    return useFirmwareFlashing({
+        flashingMessage,
         flashProgress: vi.fn(),
         FLASH_MESSAGE_TYPES: {
             NEUTRAL: "NEUTRAL",
@@ -74,40 +80,129 @@ function flash(port: string) {
         },
         $t: (key) => key,
     });
-    flashing.firmwareState.parsedHex = firmware;
-    flashing.startFlashing({ config: {} });
 }
+
+function flash(address: DeviceAddress | null, resetFlashingState = vi.fn()) {
+    useDevicesStore().select(address);
+    const flashing = flasher();
+    flashing.firmwareState.parsedHex = firmware;
+    // A flash runs under the operation lease that the tab takes at the Flash click.
+    flashing.startFlashing({
+        config: {},
+        lease: getConnectionManager().acquireOperation("firmware_flasher"),
+        resetFlashingState,
+    });
+}
+
+/** Lets the promise chain of a DFU permission request settle. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("useFirmwareFlashing port routing", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         dfuConnect.mockReset();
-        dfuRequestPermission.mockClear();
+        requestDevicePermission.mockReset();
+        requestDevicePermission.mockResolvedValue(null);
         stm32Connect.mockReset();
     });
 
     it.each(["serial_1", "/dev/ttyACM0", "COM8", "capacitor-usb-1"])(
         "reboots a listed serial port %s into the bootloader",
         (port) => {
-            flash(port);
+            flash({ type: "serial", id: port });
 
-            expect(stm32Connect).toHaveBeenCalledWith(port, 115200, firmware, expect.anything());
+            expect(stm32Connect).toHaveBeenCalledWith(
+                { type: "serial", id: port },
+                115200,
+                firmware,
+                expect.anything(),
+            );
             expect(dfuConnect).not.toHaveBeenCalled();
-            expect(dfuRequestPermission).not.toHaveBeenCalled();
+            expect(requestDevicePermission).not.toHaveBeenCalled();
         },
     );
 
     it("flashes a DFU port directly", () => {
-        flash("usb_316B387E3331");
+        flash({ type: "usb", id: "usb_316B387E3331" });
 
         expect(dfuConnect).toHaveBeenCalledWith("usb_316B387E3331", firmware, expect.anything());
         expect(stm32Connect).not.toHaveBeenCalled();
     });
 
-    it("asks for a DFU device when the selection is neither", () => {
-        flash("noselection");
+    it.each([
+        ["nothing", null],
+        ["an unlisted serial port", { type: "serial", id: "COM99" }],
+        ["a manual target", { type: "manual" }],
+    ] as const)("asks for a DFU device when %s is selected", (_name, address) => {
+        flash(address);
 
-        expect(dfuRequestPermission).toHaveBeenCalled();
+        expect(requestDevicePermission).toHaveBeenCalledWith("usb");
         expect(stm32Connect).not.toHaveBeenCalled();
+    });
+
+    describe("DFU permission when no valid port is selected", () => {
+        it("flashes the granted DFU device", async () => {
+            requestDevicePermission.mockResolvedValueOnce({ type: "usb", id: "usb_1" });
+
+            flash(null);
+            await settle();
+
+            expect(dfuConnect).toHaveBeenCalledWith("usb_1", firmware, expect.anything());
+        });
+
+        it.each([
+            ["no DFU device is granted", () => {}],
+            [
+                "the DFU connect fails",
+                () => {
+                    requestDevicePermission.mockResolvedValueOnce({ type: "usb", id: "usb_1" });
+                    dfuConnect.mockRejectedValueOnce(new Error("open failed"));
+                },
+            ],
+        ])("ends its lease and resets the flash state once when %s", async (_name, setup) => {
+            setup();
+            const resetFlashingState = vi.fn();
+
+            flash(null, resetFlashingState);
+            await settle();
+
+            expect(getConnectionManager().busy.value).toBe(false);
+            expect(resetFlashingState).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("DFU exit", () => {
+        const exitDfu = () => flasher().exitDfu();
+
+        it("holds its own operation lease and passes it to the DFU protocol", async () => {
+            requestDevicePermission.mockResolvedValueOnce({ type: "usb", id: "usb_1" });
+
+            await exitDfu();
+
+            expect(dfuConnect.mock.calls[0][0]).toBe("usb_1");
+            const lease = dfuConnect.mock.calls[0][2].lease;
+            expect(lease.owner).toBe("dfu_exit");
+            // The DFU protocol ends it when the exit ends (mocked here, so it is still held).
+            expect(getConnectionManager().operation).toBe(lease);
+            lease.release();
+        });
+
+        it("ends its lease when no DFU device is picked", async () => {
+            await exitDfu();
+
+            expect(dfuConnect).not.toHaveBeenCalled();
+            expect(getConnectionManager().busy.value).toBe(false);
+        });
+
+        it("does not start while a flash holds the link", async () => {
+            const flashLease = getConnectionManager().acquireOperation("firmware_flasher");
+            const flashingMessage = vi.fn();
+
+            await flasher(flashingMessage).exitDfu();
+
+            expect(requestDevicePermission).not.toHaveBeenCalled();
+            expect(getConnectionManager().operation).toBe(flashLease);
+            expect(flashingMessage).toHaveBeenCalledWith("tabSwitchWaitForOperation", "NEUTRAL");
+        });
     });
 });

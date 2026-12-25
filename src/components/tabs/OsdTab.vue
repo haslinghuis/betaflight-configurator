@@ -736,7 +736,7 @@ const uploadProgress = ref(0);
 const uploadProgressLabel = ref("");
 const { isSaving, runSave } = useSaving();
 const { reboot } = useReboot();
-const { rebootAfterFontUpload } = useOsdFontUpload();
+const { uploadFontAndReboot } = useOsdFontUpload();
 const logoImageSizeParams = {
     logoWidthPx: FONT.constants.SIZES.CHAR_WIDTH * 24,
     logoHeightPx: FONT.constants.SIZES.CHAR_HEIGHT * 4,
@@ -1687,21 +1687,22 @@ function confirmFontUpload() {
 }
 
 async function flashFont() {
-    if (connectionStore.connectLock) {
-        return;
-    }
+    await uploadFontAndReboot(uploadFont);
+}
 
-    connectionStore.connectLock = true;
-
+/** @param leaseHeld - false after a link drop during a wait */
+async function uploadFont(leaseHeld: () => boolean): Promise<boolean> {
     // Wait for any background load (avoid uploading a partially replaced font).
     // Give up if the selected preset is still not the loaded font.
     await fontPresetLoad;
+    if (!leaseHeld()) {
+        return false;
+    }
     const presetFont = fontTypes.value[selectedFontPreset.value];
     if (presetFont && FONT.data?.loaded_font_file !== presetFont.file) {
         console.error(`Font preset ${presetFont.file} is not loaded, cannot upload`);
         uploadProgressLabel.value = i18n.getMessage("osdSetupUploadingFontFailed");
-        connectionStore.connectLock = false;
-        return;
+        return false;
     }
 
     // If "User supplied font" is selected but no custom font file has been loaded yet,
@@ -1717,17 +1718,17 @@ async function flashFont() {
             updatePreviewBuffer();
         } catch (err) {
             console.error("User cancelled custom font selection or error occurred", err);
-            connectionStore.connectLock = false;
-            return; // Cancel the upload process
+            return false; // Cancel the upload process
+        }
+        // The file picker can stay open across a link drop.
+        if (!leaseHeld()) {
+            return false;
         }
     }
 
     // Warn before uploading a font (built-in or user supplied) that does not match the OSD's font mode.
-    if (FONT.isSmallFont() !== isFbOsdSmallFont.value) {
-        if (!confirmFontUpload()) {
-            connectionStore.connectLock = false;
-            return;
-        }
+    if (FONT.isSmallFont() !== isFbOsdSmallFont.value && !confirmFontUpload()) {
+        return false;
     }
 
     uploadProgress.value = 0;
@@ -1750,15 +1751,14 @@ async function flashFont() {
         uploadProgressLabel.value = i18n.getMessage("osdSetupUploadingFontEnd", {
             length: FONT.requireData().characters.length,
         });
-        // Close the dialog before rebooting so the user isn't left with
+        // Close the dialog before the caller reboots, so the user isn't left with
         // a stale modal over a disconnected UI.
         closeFontManager();
-        rebootAfterFontUpload();
+        return true;
     } catch (err) {
         console.error("Font upload failed:", err);
         uploadProgressLabel.value = i18n.getMessage("osdSetupUploadingFontFailed");
-    } finally {
-        connectionStore.connectLock = false;
+        return false;
     }
 }
 

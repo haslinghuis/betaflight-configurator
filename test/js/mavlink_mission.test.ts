@@ -141,6 +141,25 @@ describe("planToMissionItems", () => {
         expect(without.param1).not.toBeCloseTo(withSpeed.param1, 3);
     });
 
+    it("sends a hold with no pattern as a timed hold, with no loss", () => {
+        const { items, losses } = planToMissionItems([wp({ type: "hold", pattern: "none", duration: 2 })], {
+            speedItems: false,
+        });
+
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ command: MAV_CMD.NAV_LOITER_TIME, param1: 120 });
+        expect(losses).toEqual([]);
+    });
+
+    // Plans saved by older app versions use "circle" for an orbit.
+    it("sends a circle hold as an orbit", () => {
+        const { items } = planToMissionItems([wp({ type: "hold", pattern: "circle", duration: 1 })], {
+            speedItems: false,
+        });
+
+        expect(items[0].command).toBe(MAV_CMD.NAV_LOITER_TURNS);
+    });
+
     it("reports a figure 8, which MAVLink can't carry, and sends a timed hold", () => {
         const result = planToMissionItems([wp({}), wp({ type: "hold", pattern: "figure8", duration: 2 })], {
             speedItems: false,

@@ -37,6 +37,7 @@ vi.mock("@/composables/useFlightPlan", () => ({
         addWaypoint,
         updateWaypoint,
         cancelEdit: vi.fn(),
+        defaultPatternFor: (type: string | undefined) => (type === "hold" ? "circle" : "none"),
         hasWaypointPosition: (type: string) => !["yaw_rate", "alt_change", "delay", "rtl"].includes(type),
     }),
 }));
@@ -114,6 +115,50 @@ describe("waypoint editing when display units change", () => {
         await nextTick();
         await wrapper.find("form").trigger("submit");
         expect(updateWaypoint).toHaveBeenCalledWith("wp", expect.objectContaining({ altitude: 400.3, speed: 10.26 }));
+        wrapper.unmount();
+    });
+
+    it("keeps pattern as none when editing a non-hold waypoint loaded from FC", async () => {
+        const wrapper = editor();
+        editingWaypointUid.value = "wp-none";
+        editingWaypoint.value = {
+            latitude: 52.1,
+            longitude: 5.1,
+            altitude: 100,
+            speed: 0,
+            type: "flyover",
+            duration: 0,
+            pattern: "none",
+        };
+        showEditorDialog.value = true;
+        await nextTick();
+        await wrapper.find("form").trigger("submit");
+        expect(updateWaypoint).toHaveBeenCalledWith(
+            "wp-none",
+            expect.objectContaining({ type: "flyover", pattern: "none" }),
+        );
+        wrapper.unmount();
+    });
+
+    it("preserves none pattern when editing a hold waypoint loaded from FC", async () => {
+        const wrapper = editor();
+        editingWaypointUid.value = "wp-hold-none";
+        editingWaypoint.value = {
+            latitude: 52.1,
+            longitude: 5.1,
+            altitude: 100,
+            speed: 0,
+            type: "hold",
+            duration: 1,
+            pattern: "none",
+        };
+        showEditorDialog.value = true;
+        await nextTick();
+        await wrapper.find("form").trigger("submit");
+        expect(updateWaypoint).toHaveBeenCalledWith(
+            "wp-hold-none",
+            expect.objectContaining({ type: "hold", pattern: "none" }),
+        );
         wrapper.unmount();
     });
 });

@@ -147,6 +147,9 @@ export function planToMissionItems(
                 if (wp.pattern === "figure8") {
                     // No MAVLink command flies a figure 8; it becomes a timed hold.
                     losses.push({ waypoint: index, kind: "figure8" });
+                }
+                if (wp.pattern === "none" || wp.pattern === "figure8") {
+                    // The firmware reads LOITER_TIME as a hold with no pattern, LOITER_TURNS as an orbit.
                     items.push(item(MAV_CMD.NAV_LOITER_TIME, { ...position, param1: durationDs / 10 }));
                 } else {
                     items.push(

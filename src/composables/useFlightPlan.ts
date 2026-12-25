@@ -24,11 +24,13 @@ import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
 import { gui_log } from "../js/gui_log";
 import { i18n } from "../js/localization";
 import { exitAndReconnect, findCliError, isConnectionClosedError, saveAndReconnect, send } from "./useMspCliSession";
+import { withSaveFailureMessage } from "./useSaving";
 
 const STORAGE_KEY = "flightPlans";
 const DEFAULT_ALTITUDE = 400;
 const DEFAULT_TYPE = "flyover";
 const DEFAULT_SPEED = 10; // knots
+const MAX_VERT_RATE_CMS = 0xffff; // firmware uint16_t vertRate
 
 // Unit conversion constants (configurator ↔ firmware)
 const FEET_TO_CM = 30.48;
@@ -67,11 +69,14 @@ const MODIFIER_TYPES = new Set(["alt_change", "delay", "yaw_rate"]);
 
 export const isModifierWaypointType = (type: string | undefined) => type !== undefined && MODIFIER_TYPES.has(type);
 
+export const defaultPatternFor = (type: string | undefined): string => (type === "hold" ? "circle" : "none");
+
 // RTL flies home, so it has no position of its own either.
 export const hasWaypointPosition = (type: string | undefined) => !isModifierWaypointType(type) && type !== "rtl";
 
 // Pattern mapping (configurator → firmware)
 const PATTERN_TO_CLI: Record<string, string | undefined> = {
+    none: "NONE",
     circle: "ORBIT",
     orbit: "ORBIT",
     figure8: "FIGURE8",
@@ -79,9 +84,12 @@ const PATTERN_TO_CLI: Record<string, string | undefined> = {
 
 // Pattern mapping (firmware → configurator)
 const CLI_TO_PATTERN: Record<string, string | undefined> = {
+    NONE: "none",
     ORBIT: "orbit",
     FIGURE8: "figure8",
 };
+
+const VALID_YAW_BEHAVIOURS = new Set(["DEFAULT", "FACE_TARGET", "FACE_NEXT", "HOLD"]);
 
 export interface Waypoint {
     uid: string;
@@ -95,6 +103,10 @@ export interface Waypoint {
     /** minutes */
     duration: number;
     pattern: string;
+    /** firmware vertical rate in cm/s (0-65535), preserved across FC round-trips */
+    vertRate?: number;
+    /** firmware yaw behaviour, preserved across FC round-trips */
+    yawBehaviour?: string;
     order: number;
 }
 
@@ -243,15 +255,18 @@ export function useFlightPlan() {
             return false;
         }
 
+        const type = waypointData.type ?? DEFAULT_TYPE;
         const waypoint: Waypoint = {
             uid: crypto.randomUUID(),
             latitude: waypointData.latitude ?? 0,
             longitude: waypointData.longitude ?? 0,
             altitude: waypointData.altitude ?? DEFAULT_ALTITUDE,
             speed: waypointData.speed ?? DEFAULT_SPEED,
-            type: waypointData.type ?? DEFAULT_TYPE,
+            type,
             duration: waypointData.duration ?? 0,
-            pattern: waypointData.pattern ?? "circle",
+            pattern: waypointData.pattern ?? defaultPatternFor(type),
+            ...(waypointData.vertRate !== undefined ? { vertRate: waypointData.vertRate } : {}),
+            ...(waypointData.yawBehaviour !== undefined ? { yawBehaviour: waypointData.yawBehaviour } : {}),
             order: state.waypoints.length,
         };
 
@@ -350,11 +365,24 @@ export function useFlightPlan() {
         return true;
     };
 
-    // Clear all waypoints
-    const clearPlan = () => {
-        state.waypoints = [];
-        state.selectedWaypointUid = null;
-        state.editingWaypointUid = null;
+    // Clear all waypoints, or only the confirmed subset when provided
+    const clearPlan = (uidsToClear?: ReadonlySet<string>) => {
+        if (uidsToClear) {
+            state.waypoints = state.waypoints.filter((wp) => !uidsToClear.has(wp.uid));
+            state.waypoints.forEach((wp, idx) => {
+                wp.order = idx;
+            });
+            if (state.selectedWaypointUid && uidsToClear.has(state.selectedWaypointUid)) {
+                state.selectedWaypointUid = null;
+            }
+            if (state.editingWaypointUid && uidsToClear.has(state.editingWaypointUid)) {
+                state.editingWaypointUid = null;
+            }
+        } else {
+            state.waypoints = [];
+            state.selectedWaypointUid = null;
+            state.editingWaypointUid = null;
+        }
         savePlan();
         gui_log(i18n.getMessage("flightPlanCleared"));
         console.log("Cleared all waypoints");
@@ -386,24 +414,17 @@ export function useFlightPlan() {
         console.log("Cancelled editing");
     };
 
-    // A reply with `###ERROR` (for example a refused `waypoint insert`) is a failure.
+    // Send a CLI command with a finite timeout. Reject an empty reply or a command that the FC refused.
     const sendCliCommand = async (cmd: string) => {
         const lines = await send(cmd);
         if (lines.length === 0) {
             throw new Error(`Empty response for: ${cmd}`);
         }
-        const error = findCliError(lines);
-        if (error) {
-            throw new Error(error);
+        const cliError = findCliError(lines);
+        if (cliError) {
+            throw new Error(`CLI error for "${cmd}": ${cliError}`);
         }
         return lines;
-    };
-
-    const saveOnFC = async () => {
-        const { ok, error } = await saveAndReconnect();
-        if (!ok) {
-            throw error;
-        }
     };
 
     // Parse a "waypoint insert ..." CLI line into a waypoint object
@@ -414,7 +435,7 @@ export function useFlightPlan() {
         }
 
         const parts = trimmed.split(/\s+/);
-        // Expected: waypoint insert <idx> <lat> <lon> <alt> <spd> <type> <dur> <pat>
+        // Expected: waypoint insert <idx> <lat> <lon> <alt> <spd> <type> <dur> <pat> [<vrate> <yaw>]
         if (parts.length < 10) {
             return null;
         }
@@ -426,7 +447,7 @@ export function useFlightPlan() {
         const patternName = parts[9].toUpperCase();
         const type = CLI_TO_TYPE[typeName] ?? DEFAULT_TYPE;
 
-        return {
+        const waypoint: Waypoint = {
             uid: crypto.randomUUID(),
             latitude: Number.parseFloat(parts[3]),
             longitude: Number.parseFloat(parts[4]),
@@ -435,9 +456,25 @@ export function useFlightPlan() {
             speed: type === "yaw_rate" ? speedRaw : Math.round((speedRaw / KNOTS_TO_CMS) * 10) / 10,
             type,
             duration: Math.round((durationDs / MINUTES_TO_DECISECONDS) * 10) / 10,
-            pattern: CLI_TO_PATTERN[patternName] ?? "orbit",
+            pattern: CLI_TO_PATTERN[patternName] ?? defaultPatternFor(type),
             order: Number.parseInt(parts[2], 10),
         };
+
+        if (parts.length >= 12) {
+            const vertRate = /^\d+$/.test(parts[10]) ? Number(parts[10]) : Number.NaN;
+            const yawBehaviour = parts[11].toUpperCase();
+            if (
+                Number.isInteger(vertRate) &&
+                vertRate >= 0 &&
+                vertRate <= MAX_VERT_RATE_CMS &&
+                VALID_YAW_BEHAVIOURS.has(yawBehaviour)
+            ) {
+                waypoint.vertRate = vertRate;
+                waypoint.yawBehaviour = yawBehaviour;
+            }
+        }
+
+        return waypoint;
     };
 
     // Convert a waypoint to a CLI insert command string
@@ -448,9 +485,20 @@ export function useFlightPlan() {
         const speedRaw = wp.type === "yaw_rate" ? Math.round(wp.speed) : Math.round(wp.speed * KNOTS_TO_CMS);
         const typeCli = TYPE_TO_CLI[wp.type] ?? "FLYOVER";
         const durationDs = Math.round(wp.duration * MINUTES_TO_DECISECONDS);
-        const patternCli = PATTERN_TO_CLI[wp.pattern] ?? "ORBIT";
+        const patternCli = PATTERN_TO_CLI[wp.pattern] ?? PATTERN_TO_CLI[defaultPatternFor(wp.type)] ?? "NONE";
 
-        return `waypoint insert ${index} ${lat} ${lon} ${altCm} ${speedRaw} ${typeCli} ${durationDs} ${patternCli}`;
+        const base = `waypoint insert ${index} ${lat} ${lon} ${altCm} ${speedRaw} ${typeCli} ${durationDs} ${patternCli}`;
+        const vertRate =
+            wp.vertRate !== undefined && Number.isFinite(wp.vertRate)
+                ? Math.min(MAX_VERT_RATE_CMS, Math.max(0, Math.round(wp.vertRate)))
+                : 0;
+        const yawUpper = wp.yawBehaviour?.toUpperCase();
+        const yawCli = yawUpper && VALID_YAW_BEHAVIOURS.has(yawUpper) ? yawUpper : "DEFAULT";
+        // Omit the trailing pair when it matches firmware defaults so older firmware (2026.6.x) accepts the command.
+        if (vertRate !== 0 || yawCli !== "DEFAULT") {
+            return `${base} ${vertRate} ${yawCli}`;
+        }
+        return base;
     };
 
     // Load waypoints from flight controller via CLI
@@ -488,63 +536,51 @@ export function useFlightPlan() {
         }
     };
 
-    // After a failed waypoint command the FC RAM can hold a partial plan. `exit` drops it and
-    // reboots with the plan in EEPROM. After a port close, send no `exit`.
-    const discardOnFC = async (error: unknown) => {
-        console.error("A flight plan command failed on the FC:", error);
-        gui_log(i18n.getMessage("flightPlanFCSaveError"));
-        if (!isConnectionClosedError(error)) {
-            await exitAndReconnect();
+    // Sends waypoint commands, then saves them. A failure is thrown, so that no caller takes it for a success.
+    const writeToFC = async (commands: string[]) => {
+        try {
+            for (const command of commands) {
+                await sendCliCommand(command);
+            }
+        } catch (error) {
+            // The FC RAM can hold a partial plan. `exit` drops it and reboots with the plan in
+            // EEPROM. After a port close, send no `exit`.
+            if (!isConnectionClosedError(error)) {
+                await exitAndReconnect();
+            }
+            throw error;
+        }
+
+        // Persist to EEPROM. The FC reboots, and the app reconnects.
+        const { ok, error } = await saveAndReconnect();
+        if (!ok) {
+            throw error ?? new Error("save failed");
         }
     };
 
     // Save waypoints to flight controller via CLI
-    const saveToFC = async () => {
+    const saveToFC = async (): Promise<void> => {
         const sorted = [...state.waypoints].sort((a, b) => a.order - b.order);
         try {
-            // Clear existing waypoints on FC
-            await sendCliCommand("waypoint clear");
-
-            // Insert each waypoint
-            for (let i = 0; i < sorted.length; i++) {
-                await sendCliCommand(waypointToCliCommand(sorted[i], i));
-            }
+            await writeToFC(["waypoint clear", ...sorted.map((wp, index) => waypointToCliCommand(wp, index))]);
         } catch (error) {
-            await discardOnFC(error);
-            return;
+            throw withSaveFailureMessage(error, i18n.getMessage("flightPlanFCSaveError"));
         }
+        gui_log(i18n.getMessage("flightPlanSavedToFC"));
 
-        try {
-            // Persist to EEPROM
-            await saveOnFC();
-
-            gui_log(i18n.getMessage("flightPlanSavedToFC"));
-
-            // Also cache to localStorage
-            savePlan();
-            console.log(`Saved ${sorted.length} waypoints to FC`);
-        } catch (error) {
-            console.error("Failed to save flight plan to FC:", error);
-            gui_log(i18n.getMessage("flightPlanFCSaveError"));
-        }
+        // Also cache to localStorage
+        savePlan();
+        console.log(`Saved ${sorted.length} waypoints to FC`);
     };
 
     // Clear waypoints on the flight controller
-    const clearOnFC = async () => {
+    const clearOnFC = async (): Promise<void> => {
         try {
-            await sendCliCommand("waypoint clear");
+            await writeToFC(["waypoint clear"]);
         } catch (error) {
-            await discardOnFC(error);
-            return;
+            throw withSaveFailureMessage(error, i18n.getMessage("flightPlanFCSaveError"));
         }
-
-        try {
-            await saveOnFC();
-            gui_log(i18n.getMessage("flightPlanClearedFC"));
-        } catch (error) {
-            console.error("Failed to clear flight plan on FC:", error);
-            gui_log(i18n.getMessage("flightPlanFCSaveError"));
-        }
+        gui_log(i18n.getMessage("flightPlanClearedFC"));
     };
 
     // Get waypoint type label for display
@@ -597,6 +633,7 @@ export function useFlightPlan() {
         cancelEdit,
         getWaypointTypeLabel,
         isModifierWaypointType,
+        defaultPatternFor,
         hasWaypointPosition,
     };
 }

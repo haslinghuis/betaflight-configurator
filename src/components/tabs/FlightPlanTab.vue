@@ -147,12 +147,16 @@ const handleClear = () => {
 };
 
 const confirmClear = async () => {
-    clearPlan();
-    if (canUseFC.value) {
-        // The clear saves and reboots the FC: the save guard stops a second save or clear.
-        await runSave(clearOnFC);
-    }
     showClearDialog.value = false;
+    if (canUseFC.value) {
+        const confirmedUids = new Set(waypoints.value.map((wp) => wp.uid));
+        if (!(await runSave(clearOnFC))) {
+            return;
+        }
+        clearPlan(confirmedUids);
+        return;
+    }
+    clearPlan();
 };
 
 const confirmLoadFromFC = async () => {

@@ -153,6 +153,7 @@ const confirmDelete = () => {
 
 const getPatternLabel = (pattern: string) => {
     const labels: Record<string, string | undefined> = {
+        none: i18n.getMessage("flightPlanPatternNone"),
         circle: i18n.getMessage("flightPlanPatternCircle"),
         figure8: i18n.getMessage("flightPlanPatternFigure8"),
         orbit: i18n.getMessage("flightPlanPatternOrbit"),

@@ -1,3 +1,24 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
@@ -122,8 +143,8 @@ describe("useFlightPlan", () => {
         const inserts = sent.filter((command) => command.startsWith("waypoint insert "));
         expect(inserts).toEqual([
             "waypoint insert 0 47.1234567 8.7654321 3048 1029 HOLD 0 ORBIT",
-            "waypoint insert 1 0.0000000 0.0000000 12192 30 YAW_RATE 0 ORBIT",
-            "waypoint insert 2 0.0000000 0.0000000 12192 514 RTL 0 ORBIT",
+            "waypoint insert 1 0.0000000 0.0000000 12192 30 YAW_RATE 0 NONE",
+            "waypoint insert 2 0.0000000 0.0000000 12192 514 RTL 0 NONE",
         ]);
 
         replayed = inserts;
@@ -147,7 +168,7 @@ describe("useFlightPlan", () => {
                 speed: 30,
                 type: "yaw_rate",
                 duration: 0,
-                pattern: "orbit",
+                pattern: "none",
                 order: 1,
             },
             {
@@ -157,10 +178,95 @@ describe("useFlightPlan", () => {
                 speed: 10,
                 type: "rtl",
                 duration: 0,
-                pattern: "orbit",
+                pattern: "none",
                 order: 2,
             },
         ]);
+    });
+
+    it("omits default vrate/yaw on save for 2026.6 compatibility while preserving NONE and non-default values", async () => {
+        const { useFlightPlan, MSP, saveAndReconnect } = await loadFlightPlan();
+        const fcLines = [
+            "waypoint insert 0 52.1000000 5.1000000 3048 0 FLYOVER 0 NONE 0 DEFAULT",
+            "waypoint insert 1 52.1000000 5.2000000 6096 1029 FLYBY 0 NONE 250 FACE_NEXT",
+            "waypoint insert 2 52.1000000 5.3000000 3048 0 HOLD 600 NONE 0 DEFAULT",
+        ];
+        const sent: string[] = [];
+        MSP.send_cli_command.mockImplementation((command, callback) => {
+            sent.push(command);
+            callback?.(command === "waypoint list" ? fcLines : ["ok"], null);
+        });
+
+        const plan = useFlightPlan();
+        await plan.loadFromFC();
+
+        expect(plan.waypoints.value.map(({ uid: _uid, ...wp }) => wp)).toEqual([
+            {
+                latitude: 52.1,
+                longitude: 5.1,
+                altitude: 100,
+                speed: 0,
+                type: "flyover",
+                duration: 0,
+                pattern: "none",
+                vertRate: 0,
+                yawBehaviour: "DEFAULT",
+                order: 0,
+            },
+            {
+                latitude: 52.1,
+                longitude: 5.2,
+                altitude: 200,
+                speed: 20,
+                type: "flyby",
+                duration: 0,
+                pattern: "none",
+                vertRate: 250,
+                yawBehaviour: "FACE_NEXT",
+                order: 1,
+            },
+            {
+                latitude: 52.1,
+                longitude: 5.3,
+                altitude: 100,
+                speed: 0,
+                type: "hold",
+                duration: 1,
+                pattern: "none",
+                vertRate: 0,
+                yawBehaviour: "DEFAULT",
+                order: 2,
+            },
+        ]);
+
+        sent.length = 0;
+        await plan.saveToFC();
+
+        const inserts = sent.filter((command) => command.startsWith("waypoint insert "));
+        expect(inserts).toEqual([
+            "waypoint insert 0 52.1000000 5.1000000 3048 0 FLYOVER 0 NONE",
+            "waypoint insert 1 52.1000000 5.2000000 6096 1029 FLYBY 0 NONE 250 FACE_NEXT",
+            "waypoint insert 2 52.1000000 5.3000000 3048 0 HOLD 600 NONE",
+        ]);
+        expect(saveAndReconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores non-digit vrate tokens and uses type-aware pattern fallback on unknown CLI patterns", async () => {
+        const { useFlightPlan, MSP } = await loadFlightPlan();
+        const fcLines = [
+            "waypoint insert 0 52.1000000 5.1000000 3048 0 FLYOVER 0 NONE 250abc FACE_NEXT",
+            "waypoint insert 1 52.1000000 5.2000000 3048 0 HOLD 600 UNKNOWN_PATTERN",
+        ];
+        MSP.send_cli_command.mockImplementation((command, callback) => {
+            callback?.(command === "waypoint list" ? fcLines : ["ok"], null);
+        });
+
+        const plan = useFlightPlan();
+        await plan.loadFromFC();
+
+        expect(plan.waypoints.value[0].vertRate).toBeUndefined();
+        expect(plan.waypoints.value[0].yawBehaviour).toBeUndefined();
+        expect(plan.waypoints.value[1].pattern).toBe("circle");
     });
 
     describe("the save on the FC reboots it, and the app reconnects", () => {
@@ -205,12 +311,10 @@ describe("useFlightPlan", () => {
         it("reports a failed save, and does not leave the CLI after it", async () => {
             const { plan, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
             saveAndReconnect.mockResolvedValueOnce({ ok: false, error: new Error("Timed out") });
-            vi.spyOn(console, "error").mockImplementation(() => {});
             plan.addWaypoint({ type: "flyover" });
 
-            await plan.saveToFC();
+            await expect(plan.saveToFC()).rejects.toMatchObject({ saveFailureMessage: "flightPlanFCSaveError" });
 
-            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
             expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
             expect(exitAndReconnect).not.toHaveBeenCalled();
         });
@@ -224,48 +328,42 @@ describe("useFlightPlan", () => {
                 const refused = command.startsWith("waypoint insert");
                 callback?.(refused ? ["###ERROR IN waypoint: INVALID INDEX"] : ["Waypoints cleared"], null);
             });
-            vi.spyOn(console, "error").mockImplementation(() => {});
             plan.addWaypoint({ type: "flyover" });
 
-            await plan.saveToFC();
+            await expect(plan.saveToFC()).rejects.toMatchObject({ saveFailureMessage: "flightPlanFCSaveError" });
 
             expect(saveAndReconnect).not.toHaveBeenCalled();
             // The FC RAM holds a partial plan: `exit` drops it, and the FC reboots.
             expect(exitAndReconnect).toHaveBeenCalledTimes(1);
-            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
             expect(guiLog).not.toHaveBeenCalledWith("flightPlanSavedToFC");
         });
 
         // `waypoint clear` fails. The FC RAM can have changed, so the clear must not be saved.
         it("leaves the CLI with no save when the clear fails", async () => {
-            const { plan, MSP, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
+            const { plan, MSP, saveAndReconnect, exitAndReconnect } = await planWithCli();
             MSP.send_cli_command.mockImplementation((_command, callback) => {
                 callback?.([], new Error("Timed out"));
             });
-            vi.spyOn(console, "error").mockImplementation(() => {});
 
-            await plan.clearOnFC();
+            await expect(plan.clearOnFC()).rejects.toMatchObject({ saveFailureMessage: "flightPlanFCSaveError" });
 
             expect(exitAndReconnect).toHaveBeenCalledTimes(1);
             expect(saveAndReconnect).not.toHaveBeenCalled();
-            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
         });
 
         // The port closed during the upload. `exit` cannot reach the FC: send none, and start no
         // reboot reconnect.
         it("does not leave the CLI when the port closed during the upload", async () => {
-            const { plan, MSP, saveAndReconnect, exitAndReconnect, guiLog } = await planWithCli();
+            const { plan, MSP, saveAndReconnect, exitAndReconnect } = await planWithCli();
             MSP.send_cli_command.mockImplementation((_command, callback) => {
                 callback?.([], Object.assign(new Error("Serial connection closed"), { connectionClosed: true }));
             });
-            vi.spyOn(console, "error").mockImplementation(() => {});
             plan.addWaypoint({ type: "flyover" });
 
-            await plan.saveToFC();
+            await expect(plan.saveToFC()).rejects.toMatchObject({ saveFailureMessage: "flightPlanFCSaveError" });
 
             expect(exitAndReconnect).not.toHaveBeenCalled();
             expect(saveAndReconnect).not.toHaveBeenCalled();
-            expect(guiLog).toHaveBeenCalledWith("flightPlanFCSaveError");
         });
     });
 });

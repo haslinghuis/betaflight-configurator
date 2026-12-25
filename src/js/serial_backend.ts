@@ -55,6 +55,7 @@ import { selectDefaultTabWhenConnected, switchTab } from "./tab_switch";
 import { useConnectionStore } from "../stores/connection";
 import { useDevicesStore } from "../stores/devices";
 import { useDialogStore } from "../stores/dialog";
+import { readArmed } from "./msp/armedState";
 import { isMspCancelled } from "./msp/mspErrors";
 import { TABS } from "./tab_adapters";
 import { addTimeout } from "./timers";
@@ -82,6 +83,8 @@ let liveDataRefreshTimerId: ReturnType<typeof setInterval> | false = false;
 // Changes on each open and each reset. A cancelled MSP request stops the handshake, but a step
 // that waits for something else (an HTTP request) compares this value after the wait.
 let handshakeAttempt = 0;
+// The question about an armed FC, so that a reset closes it and no other dialog.
+let armedQuestionId: number | null = null;
 
 /** What the handshake asks of the session. */
 export interface SessionHooks {
@@ -241,6 +244,12 @@ export function resetApplication() {
     connectionStore.cliValid = false;
     connectionStore.cliActive = false;
     handshakeAttempt++;
+
+    const dialogStore = useDialogStore();
+    if (armedQuestionId !== null && dialogStore.activeDialog?.id === armedQuestionId) {
+        dialogStore.close();
+    }
+    armedQuestionId = null;
 }
 
 // The delay lets the Vue app mount before the copy to the global CONNECTION object.
@@ -601,7 +610,76 @@ async function processCraftName() {
         }
     }
 
-    mspHelper.disableArming(setRtc);
+    await disableArmingUnlessArmed();
+}
+
+/**
+ * Disables arming for the MSP session, which makes the firmware disarm an armed craft. When the FC
+ * is armed, or does not report its state, the user decides first.
+ */
+async function disableArmingUnlessArmed() {
+    if (useConnectionStore().virtualMode) {
+        mspHelper.disableArming(setRtc);
+        return;
+    }
+
+    // A full timeout for the status read, so that a silent FC gives the question.
+    hooks().stopHandshakeTimeout();
+    hooks().startHandshakeTimeout();
+
+    let questionKey: string | null = null;
+    try {
+        // The mode in the store dates from the start of the handshake, so read it again.
+        if (await readArmed()) {
+            questionKey = "connectArmedText";
+        }
+    } catch (error) {
+        if (isMspCancelled(error)) {
+            return;
+        }
+        console.error("Failed to read the armed state:", error);
+        questionKey = "connectArmedStateUnknownText";
+    }
+
+    if (questionKey) {
+        askToDisarm(questionKey);
+    } else {
+        mspHelper.disableArming(setRtc);
+    }
+}
+
+function askToDisarm(textKey: string) {
+    const attempt = handshakeAttempt;
+    const dialogStore = useDialogStore();
+    hooks().stopHandshakeTimeout();
+    dialogStore.open(
+        "YesNoDialog",
+        {
+            title: i18n.getMessage("connectArmedTitle"),
+            text: i18n.getMessage(textKey),
+            yesText: i18n.getMessage("connectArmedConfirm"),
+            noText: i18n.getMessage("disconnect"),
+            destructive: true,
+        },
+        {
+            yes: () => {
+                dialogStore.close();
+                // The link closed while the question was open: this handshake is stale.
+                if (attempt !== handshakeAttempt) {
+                    return;
+                }
+                hooks().startHandshakeTimeout();
+                mspHelper.disableArming(setRtc);
+            },
+            no: () => {
+                dialogStore.close();
+                if (attempt === handshakeAttempt) {
+                    hooks().disconnect();
+                }
+            },
+        },
+    );
+    armedQuestionId = dialogStore.activeDialog?.id ?? null;
 }
 
 function setRtc() {

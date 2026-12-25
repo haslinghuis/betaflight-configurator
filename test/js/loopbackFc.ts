@@ -43,6 +43,7 @@ const PROTO_V1 = 77; // "M"
 const PROTO_V2 = 88; // "X"
 const TO_FC = 60; // "<"
 const FROM_FC = 62; // ">"
+const REFUSED = 33; // "!"
 
 const text = (value: string): number[] => Array.from(value, (c) => c.codePointAt(0)!);
 const lengthPrefixed = (value: string): number[] => [value.length, ...text(value)];
@@ -137,16 +138,17 @@ function handshakeResponders(id: LoopbackIdentity): Map<number, Responder> {
  * @param version - PROTO_V1 or PROTO_V2
  * @param code - the request code
  * @param payload - the reply payload
+ * @param direction - FROM_FC, or REFUSED for an error reply
  */
-function encodeReply(version: number, code: number, payload: number[]): Uint8Array {
+function encodeReply(version: number, code: number, payload: number[], direction = FROM_FC): Uint8Array {
     if (version === PROTO_V1) {
         const body = [payload.length, code, ...payload];
         const checksum = body.reduce((acc, byte) => acc ^ byte, 0);
-        return Uint8Array.from([DOLLAR, PROTO_V1, FROM_FC, ...body, checksum]);
+        return Uint8Array.from([DOLLAR, PROTO_V1, direction, ...body, checksum]);
     }
     const body = [0, ...u16(code), ...u16(payload.length), ...payload];
     const crc = body.reduce((acc, byte) => crc8DvbS2(acc, byte), 0);
-    return Uint8Array.from([DOLLAR, PROTO_V2, FROM_FC, ...body, crc]);
+    return Uint8Array.from([DOLLAR, PROTO_V2, direction, ...body, crc]);
 }
 
 export class LoopbackFc extends SerialTransport {
@@ -157,6 +159,8 @@ export class LoopbackFc extends SerialTransport {
     readonly requests: LoopbackRequest[] = [];
     /** Replies that take precedence over the handshake ones; null means no reply. */
     readonly overrides = new Map<number, Responder>();
+    /** Codes that get an error reply. A responder can add its own code to refuse from then on. */
+    readonly refused = new Set<number>();
     /** While set, a close waits for this promise before it ends. See holdClose(). */
     private closeGate: Promise<void> | null = null;
     /** Goes up on each connect and disconnect. A request queued in an earlier session gets no answer. */
@@ -170,6 +174,7 @@ export class LoopbackFc extends SerialTransport {
     /** The facade keeps one instance for all tests in a file, so call this before each test. */
     reset(): void {
         this.overrides.clear();
+        this.refused.clear();
         this.requests.length = 0;
         this.closeGate = null;
     }
@@ -292,7 +297,8 @@ export class LoopbackFc extends SerialTransport {
         if (payload === null || !this.connected) {
             return;
         }
-        const frame = encodeReply(version, code, payload);
+        const refused = this.refused.has(code);
+        const frame = encodeReply(version, code, refused ? [] : payload, refused ? REFUSED : FROM_FC);
         this.bytesReceived += frame.byteLength;
         this.dispatchEvent(new CustomEvent("receive", { detail: frame }));
     }

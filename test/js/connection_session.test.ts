@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MspResponse } from "../../src/js/msp";
 import { createPinia, setActivePinia } from "pinia";
 import type { ResolvedAddress } from "../../src/js/device_address";
 import type { LeaseLink } from "../../src/js/connection_manager";
@@ -117,7 +118,8 @@ vi.mock("../../src/js/msp", () => ({
     __esModule: true,
     default: {
         send_message: vi.fn(),
-        promise: vi.fn(() => Promise.resolve()),
+        // A real link always resolves with a reply; "undefined" is for the virtual FC only.
+        promise: vi.fn(() => Promise.resolve({ unsupported: 0 })),
         listen: vi.fn(),
         clearListeners: vi.fn(),
         disconnect_cleanup: vi.fn(),
@@ -2164,7 +2166,7 @@ describe("connection_session aborted handshake", () => {
     });
 
     afterEach(() => {
-        vi.mocked(MSP.promise).mockImplementation(() => Promise.resolve(undefined));
+        vi.mocked(MSP.promise).mockImplementation(() => Promise.resolve({ unsupported: 0 } as MspResponse));
         vi.mocked(MSP.disconnect_cleanup).mockImplementation(() => {});
         vi.mocked(BuildApi).mockReset();
         vi.mocked(ispConnected).mockReturnValue(false);

@@ -9,7 +9,7 @@
  * Usage:
  *   node scripts/generate-build-options.mjs [<version>|<url>] [--out <path>]
  *
- *   <version>      Release version served by the options API (default: 2026.12).
+ *   <version>      Release version served by the options API (default: 2027.6).
  *                  Expanded to https://build.betaflight.com/api/options/<version>.
  *   <url>          A full http(s) URL, used verbatim instead of the default endpoint.
  *   --out <path>   Output file (default: src/js/build_options.ts).
@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, "..");
 
-const DEFAULT_VERSION = "2026.12";
+const DEFAULT_VERSION = "2027.6";
 const DEFAULT_OUT = "src/js/build_options.ts";
 const ENDPOINT_BASE = "https://build.betaflight.com/api/options";
 const FETCH_TIMEOUT_MS = 10000;

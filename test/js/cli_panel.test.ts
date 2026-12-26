@@ -38,35 +38,47 @@ vi.mock("../../src/js/msp", async (importOriginal) => ({
 }));
 vi.mock("../../src/js/connection_session", () => ({ prepareRebootReconnect, endSessionForModeReboot }));
 vi.mock("../../src/js/localization", () => ({ i18n: { getMessage: (key: string) => key } }));
-vi.mock("../../src/stores/dialog", () => ({ useDialogStore: () => ({ open: vi.fn(), close: vi.fn() }) }));
 
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import GlobalDialogs from "../../src/components/dialogs/GlobalDialogs.vue";
+import { useDialogStore } from "../../src/stores/dialog";
 import { showCliPanel } from "../../src/js/cli_panel";
 import type { CliCallback } from "../../src/js/msp";
 
+const MODAL_STUB = { template: '<div><slot name="body" /><slot name="footer" /></div>' };
+
+let wrapper: VueWrapper;
+
 function runCommand(command: string): CliCallback {
-    const input = document.getElementById("cli-command") as HTMLInputElement;
-    input.value = command;
-    input.dispatchEvent(new Event("change"));
+    const input = wrapper.get<HTMLInputElement>("#cli-command");
+    input.element.value = command;
+    void input.trigger("keydown", { key: "Enter" });
     return sendCliCommand.mock.calls.at(-1)?.[1] as CliCallback;
 }
 
+const response = () => wrapper.get<HTMLTextAreaElement>("#cli-response").element.value;
+
 describe("CLI panel", () => {
-    beforeEach(() => {
-        vi.useFakeTimers();
+    beforeEach(async () => {
         sendCliCommand.mockReset();
         prepareRebootReconnect.mockClear();
         scheduleReconnect.mockClear();
         endSessionForModeReboot.mockClear();
-        // Stands in for the dialog the panel opens.
-        document.body.innerHTML = '<input id="cli-command" /><pre id="cli-response"></pre>';
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        wrapper = mount(GlobalDialogs, {
+            global: {
+                plugins: [pinia],
+                stubs: { UModal: MODAL_STUB, Modal: MODAL_STUB, UButton: true, Button: true },
+                mocks: { $t: (key: string) => key },
+            },
+        });
         showCliPanel();
-        vi.advanceTimersByTime(100);
+        await flushPromises();
     });
 
-    afterEach(() => {
-        vi.useRealTimers();
-        document.body.innerHTML = "";
-    });
+    afterEach(() => wrapper.unmount());
 
     it("sends the command with a timeout, so an unanswered one cannot block the CLI queue", () => {
         runCommand("status");
@@ -74,11 +86,12 @@ describe("CLI panel", () => {
         expect(sendCliCommand).toHaveBeenCalledWith("status", expect.any(Function), { timeoutMs: 5000 });
     });
 
-    it("shows the response lines", () => {
+    it("shows the response lines", async () => {
         runCommand("status")(["line 1", "line 2"]);
+        await flushPromises();
 
-        expect(document.getElementById("cli-response")?.textContent).toBe("\nline 1\nline 2\n");
-        expect((document.getElementById("cli-command") as HTMLInputElement).value).toBe("");
+        expect(response()).toBe("\nline 1\nline 2\n");
+        expect(wrapper.get<HTMLInputElement>("#cli-command").element.value).toBe("");
     });
 
     it("starts the reboot reconnect when the reply ends on the Rebooting line", async () => {
@@ -110,9 +123,45 @@ describe("CLI panel", () => {
         expect(endSessionForModeReboot).not.toHaveBeenCalled();
     });
 
-    it("shows the error when the command fails or times out", () => {
+    it("shows the error when the command fails or times out", async () => {
         runCommand("status")([], new Error("Timed out after 5000ms"));
+        await flushPromises();
 
-        expect(document.getElementById("cli-response")?.textContent).toBe("\nTimed out after 5000ms\n");
+        expect(response()).toBe("\nTimed out after 5000ms\n");
+    });
+
+    it("works after another dialog covered it, and shows a reply that came at that time", async () => {
+        const dialogs = useDialogStore();
+        const reply = runCommand("status");
+        const notice = dialogs.open("InformationDialog", { title: "notice" });
+        await flushPromises();
+        expect(wrapper.find("#cli-command").exists()).toBe(false);
+        reply(["line 1"]);
+
+        dialogs.close(notice);
+        await flushPromises();
+
+        expect(response()).toBe("\nline 1\n");
+        runCommand("version");
+        expect(sendCliCommand).toHaveBeenLastCalledWith("version", expect.any(Function), { timeoutMs: 5000 });
+    });
+
+    it("does not send a command that is not complete when the input loses the focus", () => {
+        const input = wrapper.get<HTMLInputElement>("#cli-command");
+        input.element.value = "defau";
+        void input.trigger("change");
+        void input.trigger("blur");
+
+        expect(sendCliCommand).not.toHaveBeenCalled();
+    });
+
+    it("opens only one panel when Ctrl+I comes again", async () => {
+        runCommand("status")(["line 1"]);
+
+        showCliPanel();
+        await flushPromises();
+
+        expect(useDialogStore().dialogs).toHaveLength(1);
+        expect(response()).toBe("");
     });
 });

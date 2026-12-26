@@ -178,8 +178,17 @@ function openVirtual() {
 /**
  * Ends the session operation (the OSD font upload) before the UI teardown: switchTab is rejected
  * while an operation lease is held, which leaves a blank content area.
+ *
+ * The dialogs of the session close too, also the covered ones: they must not come back without the
+ * link. The reboot dialog closes itself when the window ends.
+ * @param keepNotices - keep the notices and the quick CLI panel, for example to tell why a connect
+ * failed, or during a reboot
  */
-function teardownSessionUi() {
+function teardownSessionUi({ keepNotices }: { keepNotices: boolean }) {
+    useDialogStore().closeAll(({ type }) => {
+        const isNotice = type === "InformationDialog" || type === "InteractiveDialog";
+        return type !== "RebootDialog" && !(keepNotices && isNotice);
+    });
     getConnectionManager().endSessionOperation();
     teardownConnectionUi();
 }
@@ -337,7 +346,7 @@ function disconnectForReboot() {
 // The teardown of onClosed without the close of the link.
 function resetAppConnectionState() {
     resetConnection();
-    teardownSessionUi();
+    teardownSessionUi({ keepNotices: true });
     getConnectionState().setLinkOpen(false);
 }
 
@@ -525,12 +534,7 @@ function finishClose() {
     // unlock the device picker
     useDevicesStore().setPickerDisabled(false);
 
-    if (wasConnected) {
-        // For example the version-mismatch notice.
-        useDialogStore().closeAll(({ type }) => type === "InteractiveDialog" || type === "InformationDialog");
-    }
-
-    teardownSessionUi();
+    teardownSessionUi({ keepNotices: !wasConnected });
 
     getConnectionState().setLinkOpen(false);
     endSessionIfOver();
@@ -545,10 +549,7 @@ function finishUnexpectedDisconnect() {
     // Before the UI teardown, so that a late removedDevice does not call connectDisconnect() again.
     getConnectionState().setLinkOpen(false);
 
-    // Close the modals of the lost link. The reboot dialog stays: it closes itself when the window ends.
-    useDialogStore().closeAll((dialog) => dialog.type !== "RebootDialog");
-
-    teardownSessionUi();
+    teardownSessionUi({ keepNotices: false });
 }
 
 function setConnectionTimeout() {

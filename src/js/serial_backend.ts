@@ -83,8 +83,8 @@ let liveDataRefreshTimerId: ReturnType<typeof setInterval> | false = false;
 // Changes on each open and each reset. A cancelled MSP request stops the handshake, but a step
 // that waits for something else (an HTTP request) compares this value after the wait.
 let handshakeAttempt = 0;
-// The open question about an armed FC.
-let armedQuestionId: number | null = null;
+// The question that the handshake waits for. It closes with the handshake.
+let handshakeQuestionId: number | null = null;
 
 /** What the handshake asks of the session. */
 export interface SessionHooks {
@@ -249,9 +249,9 @@ export function resetApplication() {
 /** The handshake takes no more steps: a step that waits sees a stale attempt, and the question closes. */
 export function endHandshakeAttempt() {
     handshakeAttempt++;
-    if (armedQuestionId !== null) {
-        useDialogStore().close(armedQuestionId);
-        armedQuestionId = null;
+    if (handshakeQuestionId !== null) {
+        useDialogStore().close(handshakeQuestionId);
+        handshakeQuestionId = null;
     }
 }
 
@@ -404,7 +404,7 @@ function processCustomDefaults() {
         fcStore.config.configurationState === fcStore.CONFIGURATION_STATES.DEFAULTS_BARE
     ) {
         const dialogStore = useDialogStore();
-        dialogStore.open(
+        const questionId = dialogStore.open(
             "YesNoDialog",
             {
                 title: i18n.getMessage("noticeTitle"),
@@ -414,7 +414,7 @@ function processCustomDefaults() {
             },
             {
                 yes: () => {
-                    dialogStore.close();
+                    dialogStore.close(questionId);
 
                     const buffer = [];
                     buffer.push(mspHelper.RESET_TYPES.CUSTOM_DEFAULTS);
@@ -429,13 +429,14 @@ function processCustomDefaults() {
                     );
                 },
                 no: () => {
-                    dialogStore.close();
+                    dialogStore.close(questionId);
 
                     hooks().startHandshakeTimeout();
                     void checkReportProblems();
                 },
             },
         );
+        handshakeQuestionId = questionId;
 
         hooks().stopHandshakeTimeout();
     } else {
@@ -682,7 +683,7 @@ function askToDisarm(textKey: string) {
             },
         },
     );
-    armedQuestionId = questionId;
+    handshakeQuestionId = questionId;
 }
 
 function setRtc() {

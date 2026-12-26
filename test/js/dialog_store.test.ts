@@ -139,9 +139,9 @@ describe("dialog store", () => {
 
     describe("updateProps", () => {
         it("merges into the open dialog's props, new values winning", () => {
-            store.open("WaitDialog", { title: "Waiting", cancelText: "Cancel" });
+            const id = store.open("WaitDialog", { title: "Waiting", cancelText: "Cancel" });
 
-            store.updateProps({ title: "Still waiting", showCancel: true });
+            store.updateProps(id, { title: "Still waiting", showCancel: true });
 
             expect(store.activeDialog?.props).toEqual({
                 title: "Still waiting",
@@ -152,27 +152,35 @@ describe("dialog store", () => {
 
         it("leaves the caller's original props object untouched", () => {
             const props = { title: "Waiting" };
-            store.open("WaitDialog", props);
+            const id = store.open("WaitDialog", props);
 
-            store.updateProps({ title: "Done" });
+            store.updateProps(id, { title: "Done" });
 
             expect(props).toEqual({ title: "Waiting" });
         });
 
         it("keeps the type, id and listeners", () => {
             const cancel = vi.fn();
-            store.open("WaitDialog", { title: "Waiting" }, { cancel });
-            const { id } = store.activeDialog ?? {};
+            const id = store.open("WaitDialog", { title: "Waiting" }, { cancel });
 
-            store.updateProps({ title: "Done" });
+            store.updateProps(id, { title: "Done" });
 
             expect(store.activeDialog?.type).toBe("WaitDialog");
             expect(store.activeDialog?.id).toBe(id);
             expect(store.activeDialog?.listeners.cancel).toBe(cancel);
         });
 
+        it("changes a dialog below another one", () => {
+            const id = store.open("WaitDialog", { title: "Waiting" });
+            store.open("InformationDialog", { title: "Second" });
+
+            store.updateProps(id, { title: "Done" });
+
+            expect(store.dialogs.map((dialog) => dialog.props.title)).toEqual(["Done", "Second"]);
+        });
+
         it("does not open a dialog when none is open", () => {
-            store.updateProps({ title: "Orphan" });
+            store.updateProps(1, { title: "Orphan" });
 
             expect(store.activeDialog).toBeNull();
         });

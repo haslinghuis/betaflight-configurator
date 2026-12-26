@@ -85,9 +85,11 @@ export const useDialogStore = defineStore("dialog", () => {
         dialogs.value = dialogs.value.filter((dialog) => !matches(dialog));
     }
 
-    function updateProps(newProps: DialogProps): void {
-        if (activeDialog.value) {
-            activeDialog.value.props = { ...activeDialog.value.props, ...newProps };
+    /** Changes the props of one dialog, also one below another dialog. */
+    function updateProps(id: number, newProps: DialogProps): void {
+        const dialog = dialogs.value.find((open) => open.id === id);
+        if (dialog) {
+            dialog.props = { ...dialog.props, ...newProps };
         }
     }
 

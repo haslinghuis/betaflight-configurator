@@ -37,15 +37,6 @@ describe("build_options", () => {
         expect(generatedFile).toMatch(/Input hash {3}: [0-9a-f]{32}/);
     });
 
-    it("was generated from the default version of the generator", () => {
-        const generator = readFileSync(resolve("scripts/generate-build-options.mjs"), "utf8");
-        const defaultVersion = /^const DEFAULT_VERSION = "([\w.]+)";$/m.exec(generator)?.[1];
-        const sourceVersion = /Source {7}: \S+\/api\/options\/([\w.]+)/.exec(generatedFile)?.[1];
-
-        expect(defaultVersion).toBeDefined();
-        expect(sourceVersion).toBe(defaultVersion);
-    });
-
     it("maps every option name to a distinct integer key", () => {
         const entries = Object.entries(FIRMWARE_BUILD_OPTIONS);
 

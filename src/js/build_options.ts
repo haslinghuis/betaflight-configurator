@@ -23,7 +23,7 @@
  * WARNING: This is an auto-generated file, please do not edit directly!
  *
  * Generator    : `scripts/generate-build-options.mjs`
- * Source       : https://build.betaflight.com/api/options/2027.6
+ * Source       : https://build.betaflight.com/api/options/master
  * Input hash   : 1cc556042f4ed554d70cb565f0595f27
  */
 

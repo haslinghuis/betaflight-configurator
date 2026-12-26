@@ -16,7 +16,7 @@ Vue 3, Pinia, `@nuxt/ui` v4 and Tailwind v4 (not a Nuxt app), TypeScript `strict
 - One concern per pull request. Convert a JavaScript test that you change to `.test.ts`.
 - New source files start with the header in `DEFAULT_LICENSE.md`.
 - User-visible text goes in `locales/en/messages.json` only; Crowdin makes the other languages.
-- Do not edit generated files (`build_options.ts`, `debug_*_table.ts`, `mavlink/definitions.ts`); run `npm run generate:*`.
+- Do not edit generated files; run the generator that the file header names.
 - `v-html` only for text from `locales/`; sanitise other HTML with DOMPurify.
 - Colours come from the tokens in `src/css/theme.css`. Check light, dark and the colour themes.
 

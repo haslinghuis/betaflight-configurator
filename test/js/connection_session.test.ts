@@ -78,8 +78,16 @@ const {
         selectDefaultTabWhenConnected: vi.fn(),
         dialogStore: {
             activeDialog: null as { type: string } | null,
+            get dialogs() {
+                return this.activeDialog ? [this.activeDialog] : [];
+            },
             open: vi.fn(),
             close: vi.fn(),
+            closeAll(matches: (dialog: { type: string }) => boolean) {
+                if (this.dialogs.some(matches)) {
+                    this.close();
+                }
+            },
             updateProps: vi.fn(),
         },
         mspHelperInstance: {

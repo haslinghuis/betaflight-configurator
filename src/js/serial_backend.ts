@@ -83,7 +83,7 @@ let liveDataRefreshTimerId: ReturnType<typeof setInterval> | false = false;
 // Changes on each open and each reset. A cancelled MSP request stops the handshake, but a step
 // that waits for something else (an HTTP request) compares this value after the wait.
 let handshakeAttempt = 0;
-// The question about an armed FC, so that a reset closes it and no other dialog.
+// The open question about an armed FC.
 let armedQuestionId: number | null = null;
 
 /** What the handshake asks of the session. */
@@ -243,13 +243,16 @@ export function resetApplication() {
     connectionStore.connectionValid = false;
     connectionStore.cliValid = false;
     connectionStore.cliActive = false;
-    handshakeAttempt++;
+    endHandshakeAttempt();
+}
 
-    const dialogStore = useDialogStore();
-    if (armedQuestionId !== null && dialogStore.activeDialog?.id === armedQuestionId) {
-        dialogStore.close();
+/** The handshake takes no more steps: a step that waits sees a stale attempt, and the question closes. */
+export function endHandshakeAttempt() {
+    handshakeAttempt++;
+    if (armedQuestionId !== null) {
+        useDialogStore().close(armedQuestionId);
+        armedQuestionId = null;
     }
-    armedQuestionId = null;
 }
 
 // The delay lets the Vue app mount before the copy to the global CONNECTION object.
@@ -652,7 +655,7 @@ function askToDisarm(textKey: string) {
     const attempt = handshakeAttempt;
     const dialogStore = useDialogStore();
     hooks().stopHandshakeTimeout();
-    dialogStore.open(
+    const questionId = dialogStore.open(
         "YesNoDialog",
         {
             title: i18n.getMessage("connectArmedTitle"),
@@ -663,7 +666,7 @@ function askToDisarm(textKey: string) {
         },
         {
             yes: () => {
-                dialogStore.close();
+                dialogStore.close(questionId);
                 // The link closed while the question was open: this handshake is stale.
                 if (attempt !== handshakeAttempt) {
                     return;
@@ -672,14 +675,14 @@ function askToDisarm(textKey: string) {
                 mspHelper.disableArming(setRtc);
             },
             no: () => {
-                dialogStore.close();
+                dialogStore.close(questionId);
                 if (attempt === handshakeAttempt) {
                     hooks().disconnect();
                 }
             },
         },
     );
-    armedQuestionId = dialogStore.activeDialog?.id ?? null;
+    armedQuestionId = questionId;
 }
 
 function setRtc() {

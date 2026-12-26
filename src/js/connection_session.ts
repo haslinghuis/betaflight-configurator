@@ -56,6 +56,7 @@ import { addTimeout, killAllIntervals, killAllTimeouts, removeTimeout } from "./
 import { useNavigationStore } from "../stores/navigation";
 import {
     clearConnectionTimestamp,
+    endHandshakeAttempt,
     isCliOnlyMode,
     onOpen,
     onOpenVirtual,
@@ -279,15 +280,14 @@ function rebootLoopRuns(): boolean {
 
 // The dialog closes itself after a concluded window, but a cancel must not wait for its delay.
 function closeRebootDialog() {
-    const dialogStore = useDialogStore();
-    if (dialogStore.activeDialog?.type === "RebootDialog") {
-        dialogStore.close();
-    }
+    useDialogStore().closeAll((dialog) => dialog.type === "RebootDialog");
 }
 
 function prepareDisconnect() {
     // onClosed then skips the unexpected-disconnect teardown.
     getConnectionState().markIntentionalDisconnect();
+    // The link stays open until the FC releases arming, so the handshake must not disarm the craft.
+    endHandshakeAttempt();
     // The reboot cycle is not ended here: the flush of the cycle also uses this function.
     killAllTimeouts();
     killAllIntervals();
@@ -527,11 +527,7 @@ function finishClose() {
 
     if (wasConnected) {
         // For example the version-mismatch notice.
-        const dialogStore = useDialogStore();
-        const activeType = dialogStore.activeDialog?.type;
-        if (activeType === "InteractiveDialog" || activeType === "InformationDialog") {
-            dialogStore.close();
-        }
+        useDialogStore().closeAll(({ type }) => type === "InteractiveDialog" || type === "InformationDialog");
     }
 
     teardownSessionUi();
@@ -549,11 +545,8 @@ function finishUnexpectedDisconnect() {
     // Before the UI teardown, so that a late removedDevice does not call connectDisconnect() again.
     getConnectionState().setLinkOpen(false);
 
-    // Close a modal of the lost link. The reboot dialog stays: it closes itself when the window ends.
-    const dialogStore = useDialogStore();
-    if (dialogStore.activeDialog?.type !== "RebootDialog") {
-        dialogStore.close();
-    }
+    // Close the modals of the lost link. The reboot dialog stays: it closes itself when the window ends.
+    useDialogStore().closeAll((dialog) => dialog.type !== "RebootDialog");
 
     teardownSessionUi();
 }
@@ -937,7 +930,7 @@ function reportRebootFailure(retried: boolean) {
     const message = i18n.getMessage("rebootFlightControllerFailed");
     gui_log(message);
     // The reboot dialog shows the result itself.
-    if (useDialogStore().activeDialog?.type !== "RebootDialog") {
+    if (!useDialogStore().dialogs.some((dialog) => dialog.type === "RebootDialog")) {
         showConnectionFailedDialog(message);
     }
 }

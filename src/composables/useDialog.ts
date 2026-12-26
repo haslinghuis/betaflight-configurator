@@ -120,8 +120,8 @@ export function useDialog() {
         );
     };
 
-    const openWait = (title: string, onCancel?: DialogCallback, options: WaitOptions = {}) => {
-        store.open(
+    const openWait = (title: string, onCancel?: DialogCallback, options: WaitOptions = {}): number => {
+        return store.open(
             "WaitDialog",
             {
                 title,
@@ -238,8 +238,8 @@ export function useDialog() {
      * Opens a wait dialog and returns a close function.
      */
     const showWait = (title: string, onCancel?: DialogCallback, options: WaitOptions = {}): WaitHandle => {
-        openWait(title, onCancel, options);
-        return { close: () => store.close() };
+        const id = openWait(title, onCancel, options);
+        return { close: () => store.close(id) };
     };
 
     const close = () => {

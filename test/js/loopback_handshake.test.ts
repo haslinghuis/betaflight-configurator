@@ -236,6 +236,9 @@ describe("arming guard on connect", () => {
     const disarmSent = () =>
         loopback().requests.some(({ code, payload }) => code === MSPCodes.MSP_SET_ARMING_DISABLED && payload[0] === 1);
 
+    const statusReads = () => loopback().requestCodes.filter((code) => code === MSPCodes.MSP_STATUS).length;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
     async function connectToQuestion(timeout = 2000) {
         connectDisconnect();
         const dialogs = useDialogStore();
@@ -342,6 +345,89 @@ describe("arming guard on connect", () => {
 
         await vi.waitFor(() => expect(serial.connected).toBe(false), { timeout: 2000 });
         expect(useDialogStore().activeDialog).toBeNull();
+    });
+
+    // The reply ends before the mode field.
+    it("asks when the status reply is too short", async () => {
+        answerStatus([125, 0, 0, 0, 0, 0]);
+        const { props } = await connectToQuestion();
+
+        expect(props.text).toBe("connectArmedStateUnknownText");
+        expect(disarmSent()).toBe(false);
+    });
+
+    it("shows the configuration problems after the answer", async () => {
+        const fc = useFlightControllerStore();
+        answerStatus(status(ARMED));
+        const answerArmed = loopback().overrides.get(MSPCodes.MSP_STATUS)!;
+        loopback().overrides.set(MSPCodes.MSP_STATUS, (request) => {
+            fc.config.configurationProblems = 1 << fc.CONFIGURATION_PROBLEM_FLAGS.MOTOR_PROTOCOL_DISABLED;
+            return answerArmed(request);
+        });
+        const { listeners } = await connectToQuestion();
+        expect(disarmSent()).toBe(false);
+
+        listeners.yes();
+
+        expect(useDialogStore().activeDialog?.type).toBe("ReportProblemsDialog");
+    });
+
+    // For example, the prompt about a new app version.
+    it("comes back after another dialog covered it", async () => {
+        answerStatus(status(ARMED));
+        await connectToQuestion();
+        const dialogs = useDialogStore();
+        dialogs.open("YesNoDialog", { title: "update" });
+        await settle();
+        expect(dialogs.activeDialog?.props.title).toBe("update");
+
+        dialogs.close();
+
+        await vi.waitFor(() => expect(dialogs.activeDialog?.props.title).toBe("connectArmedTitle"));
+        (dialogs.activeDialog!.listeners as unknown as { yes: () => void }).yes();
+        await vi.waitFor(() => expect(useConnectionStore().connectionValid).toBe(true), { timeout: 2000 });
+        await settle();
+        expect(dialogs.activeDialog).toBeNull();
+    });
+
+    // The reboot dialog closes only when the connect completes.
+    it("shows on top of the reboot dialog", async () => {
+        answerStatus(status(ARMED));
+        useDialogStore().open("RebootDialog");
+
+        await connectToQuestion();
+    });
+
+    it("does not open after the link closed behind another dialog", async () => {
+        answerStatus(status(ARMED));
+        await connectToQuestion();
+        const dialogs = useDialogStore();
+        dialogs.open("YesNoDialog", { title: "update" });
+        await settle();
+
+        await serial.disconnect();
+        dialogs.close();
+        await settle();
+
+        expect(dialogs.activeDialog).toBeNull();
+    });
+
+    // The link stays open until the FC answers the arming release.
+    it("does not ask or disarm after a disconnect started", async () => {
+        answerStatus(status(ARMED));
+        await connectToQuestion();
+        const dialogs = useDialogStore();
+        dialogs.open("YesNoDialog", { title: "update" });
+        await settle();
+        loopback().overrides.set(MSPCodes.MSP_SET_ARMING_DISABLED, () => null);
+
+        disconnect();
+        dialogs.close();
+        await settle();
+
+        expect(serial.connected).toBe(true);
+        expect(dialogs.activeDialog).toBeNull();
+        expect(disarmSent()).toBe(false);
     });
 
     it("waits for the answer without a time limit", async () => {

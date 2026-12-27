@@ -29,6 +29,7 @@ import {
     API_VERSION_1_47,
     API_VERSION_1_48,
     API_VERSION_1_49,
+    API_VERSION_1_50,
 } from "../../../js/data_storage";
 import semver from "semver";
 import { have_sensor } from "../../../js/sensor_helpers";
@@ -1057,6 +1058,20 @@ OSD.loadDisplayFields = function () {
                 );
             },
         },
+        DECIMAL_COMPASS_BAR: {
+            name: "DECIMAL_COMPASS_BAR",
+            text: "osdTextElementDecimalCompassBar",
+            desc: "osdDescElementDecimalCompassBar",
+            defaultPosition: -1,
+            draw_order: 315,
+            positionable: true,
+            /** @returns {string} North-facing nine-column bar, with edge labels shifted inward. */
+            preview() {
+                const line = FONT.symbol(SYM.HEADING_LINE);
+                const dividedLine = FONT.symbol(SYM.HEADING_DIVIDED_LINE);
+                return `270${line}0${line}${dividedLine}90`;
+            },
+        },
         WARNINGS: {
             name: "WARNINGS",
             text: "osdTextElementWarnings",
@@ -2035,6 +2050,10 @@ function buildGatedDisplayFields(fcStore: FcStore, F: typeof OSD.ALL_DISPLAY_FIE
         if (hasPitot) {
             fields = fields.concat([F.PITOT_AIRSPEED]);
         }
+    }
+
+    if (semver.gte(fcStore.config.apiVersion, API_VERSION_1_50)) {
+        fields = fields.concat([F.DECIMAL_COMPASS_BAR]);
     }
 
     return fields;

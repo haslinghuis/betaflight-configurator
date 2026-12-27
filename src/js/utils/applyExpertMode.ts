@@ -21,14 +21,12 @@
 
 import { set as setConfig } from "../ConfigStorage";
 import { checkSetupAnalytics } from "../Analytics";
-import { updateTabList } from "./updateTabList";
 import { EventBus } from "../../components/eventBus";
-import { useFlightControllerStore } from "../../stores/fc";
 import { useNavigationStore } from "../../stores/navigation";
 import { TABS } from "../tab_adapters";
 
 export function applyExpertMode(checked: boolean, { persist = true }: { persist?: boolean } = {}): void {
-    if (globalThis.vm) {
+    if (globalThis.vm?.expertMode !== undefined) {
         globalThis.vm.expertMode = checked;
     }
 
@@ -37,9 +35,6 @@ export function applyExpertMode(checked: boolean, { persist = true }: { persist?
             status: checked ? "On" : "Off",
         });
     });
-
-    const fcStore = useFlightControllerStore();
-    updateTabList(fcStore.features?.features);
 
     const activeTab = useNavigationStore().activeTab;
     if (activeTab) {

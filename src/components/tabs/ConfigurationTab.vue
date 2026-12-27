@@ -248,7 +248,6 @@ import { gui_log } from "../../js/gui_log";
 import { i18n } from "../../js/localization";
 import semver from "semver";
 import { API_VERSION_1_45, API_VERSION_1_46, API_VERSION_1_47 } from "../../js/data_storage";
-import { updateTabList } from "../../js/utils/updateTabList";
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "../elements/WikiButton.vue";
 import UiBox from "../elements/UiBox.vue";
@@ -345,7 +344,6 @@ export default defineComponent({
                 return;
             }
             featuresHelper.updateData({ name: feature.name, checked });
-            updateTabList(featuresHelper);
         };
 
         const isBeeperEnabled = (beeper: Beeper) => {

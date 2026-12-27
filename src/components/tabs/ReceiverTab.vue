@@ -626,7 +626,6 @@ import RateCurve, { axisRateCurveParams, type CurrentRates } from "@/js/RateCurv
 import { degToRad } from "@/js/utils/common";
 import { bit_check } from "@/js/bit";
 import { get as getConfig, set as setConfig } from "@/js/ConfigStorage";
-import { updateTabList } from "@/js/utils/updateTabList";
 import { gui_log } from "@/js/gui_log";
 import { API_VERSION_1_45, API_VERSION_1_47 } from "@/js/data_storage";
 import { MD5 } from "crypto-es";
@@ -1119,7 +1118,6 @@ const channelMapPresetValue = computed({
 function toggleTelemetry(checked: boolean) {
     if (features.value?.features?.updateData) {
         features.value.features.updateData({ name: "TELEMETRY", checked });
-        updateTabList(features.value.features);
         needReboot.value = needReboot.value || checked !== undefined;
     }
 }
@@ -1149,7 +1147,6 @@ function onRxModeChange() {
                 featuresHelper.enable(selectedFeature.name);
             }
         }
-        updateTabList(featuresHelper);
         needReboot.value = true;
     }
 }

@@ -39,7 +39,6 @@ import {
 import EscProtocols from "../utils/EscProtocols";
 import huffmanDecodeBuf from "../huffman";
 import { defaultHuffmanTree, defaultHuffmanLenIndex } from "../default_huffman_tree";
-import { updateTabList } from "../utils/updateTabList";
 import { showErrorDialog } from "../utils/showErrorDialog";
 import { OSD } from "../../components/tabs/osd/osd";
 import type { MspCallback, MspFrame, MspResponse } from "../msp";
@@ -1528,8 +1527,6 @@ const DECODERS: Partial<Record<number, Decoder>> = {
 
     [MSPCodes.MSP_FEATURE_CONFIG](data) {
         features().setMask(data.readU32());
-
-        updateTabList(features());
     },
 
     [MSPCodes.MSP_BEEPER_CONFIG](data) {

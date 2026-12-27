@@ -309,7 +309,6 @@ import { defineComponent, ref, reactive, computed, onMounted, onUnmounted, nextT
 import type { FeatureDefinition } from "../../js/Features";
 import type { GpsData } from "../../stores/fc.types";
 import BaseTab from "./BaseTab.vue";
-import { updateTabList } from "../../js/utils/updateTabList";
 import { initMap, type MapLayer } from "../../js/utils/map";
 import { fromLonLat } from "ol/proj";
 import { ispConnected } from "../../js/utils/connection";
@@ -614,7 +613,6 @@ export default defineComponent({
                 return;
             }
             featuresHelper.updateData({ name: feature.name, checked });
-            updateTabList(featuresHelper);
         };
 
         const setLayer = (layerKey: MapLayer) => {

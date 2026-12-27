@@ -38,7 +38,6 @@ import { API_VERSION_1_45, API_VERSION_1_46, API_VERSION_1_47, API_VERSION_ACCEP
 import { bit_check } from "./bit";
 import { have_sensor } from "./sensor_helpers";
 import { gui_log } from "./gui_log";
-import { updateTabList } from "./utils/updateTabList";
 import { applyExpertMode } from "./utils/applyExpertMode";
 import { get as getConfig } from "./ConfigStorage";
 import { getTracking } from "./Analytics";
@@ -373,7 +372,6 @@ export function onOpen(openInfo: unknown, hooksOfSession: SessionHooks) {
 /** The virtual FC needs no MSP handshake. */
 export function onOpenVirtual(hooksOfSession: SessionHooks) {
     session = hooksOfSession;
-    const fcStore = useFlightControllerStore();
     const connectionStore = useConnectionStore();
     connectionStore.connectedTo = connectionStore.connectingTo;
     connectionStore.connectingTo = null;
@@ -392,8 +390,6 @@ export function onOpenVirtual(hooksOfSession: SessionHooks) {
     VirtualFC.setVirtualConfig();
 
     processBoardInfo();
-
-    updateTabList(fcStore.features.features);
 }
 
 function processCustomDefaults() {

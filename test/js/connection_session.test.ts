@@ -201,7 +201,6 @@ vi.mock("../../src/js/VirtualFC", () => ({
 vi.mock("../../src/js/BuildApi", () => ({ __esModule: true, default: vi.fn() }));
 vi.mock("../../src/js/bit", () => ({ __esModule: true, bit_check: vi.fn(() => false) }));
 vi.mock("../../src/js/sensor_helpers", () => ({ __esModule: true, have_sensor: () => false }));
-vi.mock("../../src/js/utils/updateTabList", () => ({ __esModule: true, updateTabList: vi.fn() }));
 vi.mock("../../src/js/utils/applyExpertMode", () => ({ __esModule: true, applyExpertMode: vi.fn() }));
 vi.mock("../../src/js/ConfigStorage", () => ({ __esModule: true, get: () => ({}), set: vi.fn() }));
 vi.mock("../../src/js/utils/connection", () => ({ __esModule: true, ispConnected: vi.fn(() => false) }));

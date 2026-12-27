@@ -1,163 +1,53 @@
----
-description: "Vue 3 development standards for Betaflight Configurator: architecture guardrails, how each is enforced, and taste-call guidance."
-applyTo: "**/*.vue, **/*.ts, **/*.js, **/*.scss, **/*.less"
----
+# Betaflight App
 
-# Vue 3 Development Instructions
+Vue 3, Pinia, `@nuxt/ui` v4 and Tailwind v4 (not a Nuxt app), TypeScript `strict`, Tauri (desktop), Capacitor (Android). If this file disagrees with the code, follow the code and correct this file. Lint enforces more rules than this file lists; its messages tell you what to do.
 
-Standards for AI-assisted contributions to Betaflight Configurator. Adapted from the [awesome-copilot Vue 3 instructions](https://github.com/github/awesome-copilot/blob/main/instructions/vuejs3.instructions.md), with project-specific guardrails.
+## Verify
 
-## Project context
-- **Stack**: Vue 3 + Composition API + `<script setup lang="ts">`, Pinia 4, Vite 8, Tauri 2 (desktop), Capacitor 8 (Android).
-- **UI**: `@nuxt/ui` v4 components + Tailwind CSS v4. Not a Nuxt app — no SSR, no `useAsyncData`, no Nuxt auto-imports outside the UI library.
-- **TypeScript**: `strict: true` everywhere, type-checked by `vue-tsc` (`npm run typecheck`, part of `npm run lint`). Every `.ts` and `.vue` file is checked, and `allowJs` is off, so nothing reaches the checker untyped (#5542). The only JavaScript left in `src/` is the dev-only MSP debug tools and the vendored three.js renderer, each typed by a `.d.ts` next to its entry point.
-- **State**: Pinia stores own all state. The `FC`, `GUI` and `CONFIGURATOR` singletons are gone (#4800); flight-controller state lives in `useFlightControllerStore()` (`src/stores/fc.ts`).
-- **Naming**: `PascalCase` for both component names and `.vue` file names.
+- `npm run lint` (ESLint and type-check), `npx vitest run`, `npm run build`. Tests are in `test/`.
+- Without hardware: virtual mode in the app, `test/js/loopbackFc.ts` in tests. Test transport, reboot and flashing changes on hardware. Say in the pull request what you did not test.
+- A test must be able to fail: for a bug fix, it fails without the fix.
 
-## Architecture guardrails
+## Code rules
 
-Read these before writing code. A rule stays listed after tooling lands, so a new PR knows where code belongs before lint rejects it; the **Enforced by** column says what catches a violation.
-
-Legend: ✅ tooled (CI fails) · 🔧 partially tooled · 🚧 guidance only, tooling planned · 📐 guidance (taste call, not lintable).
-Formatting (indentation, semicolons, trailing commas, quotes) is owned by Prettier and ESLint and is not repeated here.
-
-### Layering — #4800
-
-| Rule | Status | Enforced by |
-|---|---|---|
-| Components never talk to the flight controller. MSP calls go in a store action or a composable; components read and write Pinia only | ✅ | `boundaries/dependencies` in `eslint.config.js`: only `src/stores/**`, `src/composables/**` and `src/js/**` may import `src/js/msp.ts` or `src/js/msp/**` (static and dynamic `import()`; `import type` is allowed) |
-| `src/js/**` is the transport and protocol layer (serial, MSP framing, flashing). It does not import components | 📐 | Review call |
-| FC state lives in `useFlightControllerStore()`. New fields go there, typed in `src/stores/fc.types.ts` — never a new module-level singleton | 🔧 | `vue-tsc` rejects untyped fields; a new singleton is a review call |
-| Side effects (MSP, network, persistence, polling) live in store actions or composables, not in components | 🔧 | MSP: the boundary rule above. Network and persistence: review call |
-| New MSP codes: `src/js/msp/MSPCodes.ts` + encode/decode in `MSPHelper.ts`, aligned with firmware `msp_protocol.h` | ✅ | `scripts/check-msp-codes.mjs` against every supported firmware branch; weekly and on pull requests touching the table (`.github/workflows/msp-codes.yml`) |
-
-### TypeScript — #5542
-
-| Rule | Status | Enforced by |
-|---|---|---|
-| New files are `.ts` or `<script setup lang="ts">` | ✅ | ESLint rejects any `.js` under `src/` (except the dev-only `src/js/msp/debug/**` and the vendored `src/js/utils/three/**`), and `allowJs: false` in `tsconfig.json` makes importing untyped JavaScript a type error |
-| `strict` typing; no `any` to silence the checker | 🔧 | `strict: true` + `vue-tsc`; `@typescript-eslint/no-explicit-any` |
-| A file you touch for other reasons converts to TypeScript in the same PR; a touched test converts to `.test.ts` | 📐 | Review call |
-
-### Nuxt UI v4 + Tailwind — #4995
-
-| Rule | Status | Enforced by |
-|---|---|---|
-| Reach for `@nuxt/ui` v4 first: `UButton`, `UInput`, `UInputNumber`, `USelect`, `USwitch`, `UModal`, … | 📐 | Taste call |
-| Use shared wrappers in `src/components/elements/`: `UiBox`, `SettingRow`, `SettingColumn`, `HelpIcon`, `WikiButton` | 📐 | Taste call |
-| No `<style scoped>`: promote shared rules to `src/css/theme.css` or `nuxt-ui.css`, and nest a component's own rules under its root class | ✅ | ESLint `vue/enforce-style-attribute` |
-| No hard-coded colors — theme via CSS custom properties | ✅ | ESLint `betaflight/no-hex-colours` (`scripts/eslint/no-hex-colours.mjs`): no hex colour in a `.vue` file's `<style>` blocks or `style` attributes. Canvas drawing in `.ts` takes its colours from the theme too (`ThemeColors` in the blackbox viewer), as a review call |
-| Respect light/dark (`.dark`) and color themes (`data-theme`) | 📐 | Visual review |
-
-### MAVLink — betaflight/betaflight#16166
-
-The MAVLink tab talks to QGroundControl-compatible firmware, so it follows the [MAVLink specification](https://mavlink.io/en/) exactly, as the firmware must (see the firmware `AGENTS.md`).
-
-| Rule | Status | Enforced by |
-|---|---|---|
-| Encode and decode messages, commands, enums and microservices (mission, parameter, command) as `common.xml` defines them. Do not give a field a meaning the specification does not give it, and do not add custom messages | 📐 | Review call |
-| Do not use a message, command or enum value that `common.xml` marks `deprecated`; use its replacement | 📐 | Review call |
-| MAVLink definitions match the `common.xml` of the firmware's `lib/modules/mavlink` submodule | 🚧 | Review call; a check against the firmware, like `scripts/check-msp-codes.mjs`, is planned |
-| Something the firmware does not carry or support (a lost mission field, `MAV_RESULT_UNSUPPORTED`, `MAV_MISSION_UNSUPPORTED`) is shown to the user. Do not drop it silently or work around it with a non-standard encoding | 📐 | Review call |
-| Use only behaviour that firmware `master` has; link the firmware pull request when the tab needs one | 📐 | Review call |
-| Files use their standard formats: QGroundControl `.plan`, `.tlog` (an 8-byte big-endian microsecond Unix timestamp before each raw frame) | 📐 | Review call |
-| The pull request links the part of the specification it implements | 📐 | Review call |
-
-### Always-on
-
-| Rule | Status | Enforced by |
-|---|---|---|
-| `.vue` filenames and component names: `PascalCase` | 📐 | Review call (no violations today) |
-| New source files start with the GPL header in `DEFAULT_LICENSE.md` (same text as the firmware) | 📐 | Review call |
-| Don't edit `dist/`, `node_modules/`, generated output | 📐 | Review call (`.gitignore` covers `dist/` and `node_modules/`) |
-| i18n source of truth is `locales/en/messages.json` (Crowdin syncs the rest) | 📐 | Review call |
-| Tests for non-trivial behaviour (Vitest, `npm run test`) | 📐 | Coverage gate is a proxy; review call |
-| Tests must catch bugs, not confirm the fix. A suite co-authored with the change is confirmation-biased — it passes while the code is still broken. Verify by driving the real behaviour (hardware/e2e), and write bug-hunting tests independently/adversarially, ideally blind to the implementation. | 📐 | Review call; separate adversarial pass |
-| One concern per PR (one tab, one store, one TS file) | 📐 | PR template / reviewer call |
-| Comments state non-obvious why (rationale) or what (functionality) concisely — no restating what well-named code shows, no personality/filler, skip it if removing wouldn't confuse a future reader. Before finishing, re-check new comments against this row | 📐 | Review call |
-
-When tooling lands for a 🚧 or 🔧 rule, update its **Status** and **Enforced by** — don't delete the row.
-
----
-
-# Development standards (📐 guidance — not tooled)
-
-The sections below are taste-call patterns that can't be reasonably linted.
+- **Fix the root cause.** Fix the code that makes the wrong value or state, not the places that read it. Do not hide a symptom with a guard, delay, retry, special case, cast or changed test expectation. Handling a state that occurs in real use (short payload, dropped link, old firmware) is not a workaround. If you cannot fix the cause, say so and open an issue.
+- **DRY.** Look for existing code first: `src/js/utils/`, `src/composables/` (`useSaving`, `useTabLoad`, `useDirtyState`, `useReboot`, `useInterval`, `useDialog`), `src/components/elements/`. Do not merge code that only looks alike.
+- **Comments only when strictly needed.** Code explains itself; comments get out of date. Write the few that remain (a reason, a constraint, a protocol detail) in ASD-STE100 Simplified Technical English.
+- One concern per pull request. Convert a JavaScript test that you change to `.test.ts`.
+- New source files start with the header in `DEFAULT_LICENSE.md`.
+- User-visible text goes in `locales/en/messages.json` only; Crowdin makes the other languages.
+- Do not edit generated files; run the generator that the file header names.
+- `v-html` only for text from `locales/`; sanitise other HTML with DOMPurify.
+- Colours come from the tokens in `src/css/theme.css`. Check light, dark and the colour themes.
 
 ## Architecture
-- Favour the Composition API (`setup` functions and composables) over the Options API.
-- Organise components and composables by feature or domain for scalability.
-- Separate presentational components (UI-focused) from container components (logic-focused).
-- Extract reusable logic into composables under `src/composables/`.
-- Structure Pinia stores by domain, with clearly defined state, getters, and actions.
 
-## TypeScript integration
-- New files: `.ts` or `<script setup lang="ts">` with `defineProps` / `defineEmits`.
-- Type props with `defineProps<T>()` and defaults with `withDefaults`.
-- Define interfaces or type aliases for complex prop and state shapes.
-- Type event handlers and refs; type store getters and actions explicitly.
+- Components read and write Pinia. MSP, network, persistence and polling go in store actions or composables.
+- Flight controller state lives in `src/stores/fc.ts`, typed in `fc.types.ts`. No new module-level singletons.
+- MSP codes and their encode/decode go in `src/js/msp/`, aligned with the firmware `msp_protocol.h`.
 
-## Component design
-- Single responsibility per component; keep them small.
-- `<script setup>` syntax is the default.
-- Validate props with TypeScript; runtime checks only when crossing untrusted boundaries.
-- Favour slots and scoped slots for flexible composition.
+### Serial stack: OSI model (#5889, #5959)
 
-## State management
-- Pinia for shared state (`defineStore`); `ref` / `reactive` for component-local state.
-- `computed` for derived state — avoid duplicating shape across stores.
-- Side effects (MSP, persistence, polling) live inside store actions, not components.
+Each layer has one owner and uses only the layers below it.
 
-## Composition API patterns
-- `watch` / `watchEffect` with explicit dependencies; clean up in the returned stop handle or `onUnmounted`.
-- `provide` / `inject` sparingly — prefer Pinia for cross-tree state.
-- Plain `fetch` with reactive state for HTTP, or a project-internal composable. `useAsyncData` is Nuxt-only and not available.
+| Layer | Owner (`src/js/`) |
+|---|---|
+| 7 Application | tabs, stores, `msp/MSPHelper.ts`, `serial_backend.ts` (handshake) |
+| 6 Presentation | `msp.ts` (framing, checksum, queue) |
+| 5 Session | `connection_manager.ts` (leases), `connection_session.ts` (connect, reboot), `connection_state.ts` (phase) |
+| 4 Transport | `serial.ts` (facade), `platform.ts` (registry), `protocols/` (`SerialTransport` subclasses) |
 
-## Styling
-- Prefer Tailwind v4 utilities + `@nuxt/ui` v4 components over custom CSS.
-- No `<style scoped>` (#4995). A component's own rules go in `<style lang="less">`, nested under its root class (a tab's is `.tab-<name>`); teleported content (modals, popovers) gets its own class.
-- Theme via CSS custom properties in `src/css/theme.css`. No hex literals in new code; lint rejects one in a component's styles.
-- Mobile-first responsive layouts. Respect `.dark` and `data-theme` switching.
+Beside the stack: `discovery.ts` (devices, selection, permissions), DFU, and MAVLink with its own link.
 
-## Performance
-- Lazy-load heavy components with `defineAsyncComponent`; wrap with `<Suspense>` where appropriate.
-- `v-once` and `v-memo` for static or rarely-changing subtrees.
-- Avoid unnecessary watchers — prefer `computed`.
-- Profile with Vue DevTools before micro-optimising.
+- Open and close the link only through a lease of the connection manager, and release it on every path.
+- Above the facade, do not test the transport, platform or path. Read `serial.capabilitiesOf()`, and pass typed addresses (`device_address.ts`).
+- Each piece of state has one owner. Do not keep a second copy.
 
-## Data fetching
-- Handle loading, error, and success states explicitly.
-- Cancel stale requests on component unmount or param change.
-- Cache where it pays off; revalidate in the background.
+### MAVLink
 
-## Error handling
-- Use `app.config.errorHandler` for uncaught errors.
-- `errorCaptured` for component-local boundaries.
-- Wrap risky logic in `try` / `catch` with user-friendly messages.
+Follow the [specification](https://mavlink.io/en/) and `common.xml` exactly, and stay compatible with PX4, ArduPilot and QGroundControl.
 
-## Forms and validation
-- Controlled `v-model` bindings; validate on blur or debounced input.
-- Use a validation composable or library when forms grow non-trivial.
-- Accessible labelling, error announcements, and focus management.
-
-## Testing
-- Vitest + Vue Test Utils. Test behaviour, not implementation.
-- Mock global plugins (router, Pinia) as needed.
-- Add tests next to non-trivial behaviour changes.
-
-## Security
-- Avoid `v-html`; sanitise any HTML input rigorously.
-- Validate and escape data in templates.
-- HTTPS for all network requests; never store sensitive tokens in `localStorage`.
-
-## Accessibility
-- Semantic HTML + ARIA attributes where semantics aren't sufficient.
-- Manage focus for modals and dynamic content.
-- Keyboard navigation for all interactive components.
-- Meaningful `alt` text; color contrast meeting WCAG AA.
-
-## Common patterns
-- Renderless components and scoped slots for flexible UI.
-- Compound components via `provide` / `inject`.
-- Custom directives for cross-cutting concerns.
-- `Teleport` for modals and overlays.
+- No custom messages, no private meaning for a field, nothing marked `deprecated`.
+- Do not assume that the vehicle is Betaflight. Read `AUTOPILOT_VERSION.capabilities`, `AVAILABLE_MODES` and `MAV_RESULT`.
+- Show the user what the vehicle refuses or does not support; do not drop it silently.
+- Use only behaviour that firmware `master` has, or link its pull request. Link the part of the specification that you implement.

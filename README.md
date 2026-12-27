@@ -194,7 +194,7 @@ The App is written in TypeScript ([#5542](https://github.com/betaflight/betaflig
 - Components never import MSP at runtime. Talking to the flight controller belongs in a Pinia store action or a composable, and lint enforces this. Type-only imports (`import type`) are allowed.
 - Colours come from the theme tokens in `src/css/theme.css`; lint rejects a hex colour in a component's styles.
 
-[AGENTS.md](./AGENTS.md) has the full coding conventions and architecture rules.
+[AGENTS.md](./AGENTS.md) has the main code and architecture rules.
 
 ## Support and Developers Channel
 

@@ -20,6 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import { useDialog } from "../../src/composables/useDialog";
 import { useDialogStore } from "../../src/stores/dialog";
@@ -220,6 +221,30 @@ describe("useDialog", () => {
             const no = dialog.showYesNo("Title", "Body");
             emit("no");
             await expect(no).resolves.toBe(false);
+        });
+
+        it("showYesNo resolves false when another dialog replaces it, and leaves that dialog open", async () => {
+            const answer = dialog.showYesNo("Title", "Body");
+            dialog.openInfo("Update", "Body");
+
+            expect(await answer).toBe(false);
+            expect(store.activeDialog?.type).toBe("InformationDialog");
+        });
+
+        it("showYesNo resolves false when it is closed without an answer", async () => {
+            const answer = dialog.showYesNo("Title", "Body");
+            dialog.close();
+
+            expect(await answer).toBe(false);
+        });
+
+        it("showYesNo still settles after the scope that asked is gone", async () => {
+            const scope = effectScope();
+            const answer = scope.run(() => dialog.showYesNo("Title", "Body"));
+            scope.stop();
+            dialog.close();
+
+            expect(await answer).toBe(false);
         });
 
         it("showInfo resolves once confirmed", async () => {

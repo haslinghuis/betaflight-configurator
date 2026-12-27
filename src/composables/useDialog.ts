@@ -19,6 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { effectScope, watch } from "vue";
 import type { RadioGroupItem, RadioGroupValue } from "@nuxt/ui";
 import { useDialogStore, type DialogListeners, type DialogProps, type DialogType } from "@/stores/dialog";
 import { i18n } from "@/js/localization";
@@ -211,7 +212,8 @@ export function useDialog() {
     };
 
     /**
-     * Promise-based yes/no dialog — resolves true (yes) or false (no).
+     * Promise-based yes/no dialog — resolves true (yes) or false (no). A dialog that is closed or
+     * replaced before the user answers resolves false.
      */
     const showYesNo = (title: string, text: string, options: YesNoOptions = {}): Promise<boolean> => {
         return new Promise((resolve) => {
@@ -221,6 +223,15 @@ export function useDialog() {
                 () => resolve(true),
                 () => resolve(false),
                 options,
+            );
+            // Detached: the answer must still arrive after the caller's component unmounts. The
+            // watcher runs after the button handlers, so an answer always wins.
+            effectScope(true).run(() =>
+                watch(
+                    () => store.activeDialog,
+                    () => resolve(false),
+                    { once: true },
+                ),
             );
         });
     };

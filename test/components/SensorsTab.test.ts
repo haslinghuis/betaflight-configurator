@@ -1,3 +1,24 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -57,13 +78,14 @@ vi.mock("../../src/js/model", () => ({
 vi.mock("../../libraries/flightIndicators", () => ({
     flightIndicator: () => ({ setRoll() {}, setPitch() {}, setHeading() {}, setAltitude() {} }),
 }));
+const portConflict = vi.hoisted(() => ({ current: null as { port: string; heldBy: string[] } | null }));
 vi.mock("../../src/composables/ports/useFeaturePort", () => ({
     useFeaturePort: () => ({
         available: ref(false),
         writable: ref(false),
         options: ref([]),
         selectedIdentifier: ref(null),
-        conflict: ref(null),
+        conflict: ref(portConflict.current),
         selection: ref(null),
         load: async () => {},
         write: writeFeaturePort,
@@ -102,6 +124,7 @@ vi.mock("../../src/js/localization", () => ({
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
 const dialogOpen = vi.hoisted(() => vi.fn());
 const dialogClose = vi.hoisted(() => vi.fn());
+const showYesNo = vi.hoisted(() => vi.fn());
 vi.mock("../../src/js/utils/magCharacterizationCompute", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../src/js/utils/magCharacterizationCompute")>();
     return { ...original, characterizeTumble: vi.fn(original.characterizeTumble) };
@@ -110,7 +133,9 @@ vi.mock("../../src/composables/useMspCliSession", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../src/composables/useMspCliSession")>();
     return { ...original, isMspCliSupported: vi.fn(original.isMspCliSupported), send: vi.fn(original.send) };
 });
-vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({ open: dialogOpen, close: dialogClose }) }));
+vi.mock("../../src/composables/useDialog", () => ({
+    useDialog: () => ({ open: dialogOpen, close: dialogClose, showYesNo }),
+}));
 
 function mountTab() {
     return shallowMount(SensorsTab, { global: { renderStubDefaultSlot: true, mocks: { $t: (key: string) => key } } });
@@ -517,6 +542,47 @@ describe("SensorsTab board alignment wizard", () => {
 
         expect(gui_log).toHaveBeenCalledWith("magCalibrationSaveError");
         expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullApplied");
+    });
+
+    describe("full Apply with a port conflict", () => {
+        beforeEach(() => {
+            data.sendSensorsConfig.mockResolvedValue(undefined);
+            saveToEeprom.mockResolvedValue(undefined);
+            writeFeaturePort.mockResolvedValue(undefined);
+            showYesNo.mockReset();
+            portConflict.current = { port: "UART1", heldBy: ["GPS"] };
+        });
+
+        afterEach(() => {
+            portConflict.current = null;
+        });
+
+        it("writes nothing when the user cancels the prompt", async () => {
+            const { vm } = await mountWithFullCalResult();
+            const alignMag = vm.sensorAlignment.align_mag;
+            vm.cal.writeCalValues = vi.fn().mockResolvedValue({ ok: true });
+            showYesNo.mockResolvedValue(false);
+
+            await vm.applyFullCal();
+
+            expect(showYesNo).toHaveBeenCalledOnce();
+            expect(vm.cal.writeCalValues).not.toHaveBeenCalled();
+            expect(data.sendSensorsConfig).not.toHaveBeenCalled();
+            expect(vm.sensorAlignment.align_mag).toBe(alignMag);
+        });
+
+        it("asks once, before the offset write, and then saves", async () => {
+            const { vm } = await mountWithFullCalResult();
+            vm.cal.writeCalValues = vi.fn().mockResolvedValue({ ok: true });
+            showYesNo.mockResolvedValue(true);
+
+            await vm.applyFullCal();
+
+            expect(showYesNo).toHaveBeenCalledOnce();
+            expect(showYesNo).toHaveBeenCalledBefore(vi.mocked(vm.cal.writeCalValues as () => void));
+            expect(data.sendSensorsConfig).toHaveBeenCalledOnce();
+            expect(gui_log).toHaveBeenCalledWith("magCalibrationFullApplied");
+        });
     });
 
     it("saves the solved alignments when the form changes during the offset write", async () => {

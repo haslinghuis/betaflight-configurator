@@ -23,6 +23,8 @@ import com.getcapacitor.annotation.Permission;
 
 import org.json.JSONException;
 
+import betaflight.app.HexEncoder;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -414,9 +416,7 @@ public class BetaflightDfuPlugin extends Plugin {
             if (result >= 0) {
                 response.put("status", "ok");
                 // Return only the bytes actually received
-                byte[] received = new byte[result];
-                System.arraycopy(buffer, 0, received, 0, result);
-                response.put("data", byteArrayToHexString(received));
+                response.put("data", HexEncoder.encode(buffer, result));
                 response.put("length", result);
             } else {
                 response.put("status", "error");
@@ -972,17 +972,5 @@ public class BetaflightDfuPlugin extends Plugin {
             data[i / 2] = (byte) ((high << 4) + low);
         }
         return data;
-    }
-
-    private String byteArrayToHexString(byte[] bytes) {
-        StringBuilder hexString = new StringBuilder();
-        for (byte b : bytes) {
-            String hex = Integer.toHexString(0xFF & b);
-            if (hex.length() == 1) {
-                hexString.append('0');
-            }
-            hexString.append(hex);
-        }
-        return hexString.toString();
     }
 }

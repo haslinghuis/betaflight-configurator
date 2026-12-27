@@ -25,6 +25,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
+import betaflight.app.HexEncoder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
@@ -33,12 +34,12 @@ import org.junit.Test;
 public class BetaflightFilePluginTest {
 
     @Test
-    public void byteArrayToHexString_emptyArray_returnsEmptyString() {
-        assertEquals("", BetaflightFilePlugin.byteArrayToHexString(new byte[0]));
+    public void hexEncoder_emptyArray_returnsEmptyString() {
+        assertEquals("", HexEncoder.encode(new byte[0]));
     }
 
     @Test
-    public void byteArrayToHexString_allByteValues_encodesTwoDigitLowercaseHex() {
+    public void hexEncoder_allByteValues_encodesTwoDigitLowercaseHex() {
         byte[] allBytes = new byte[256];
         StringBuilder expected = new StringBuilder(512);
         for (int i = 0; i < 256; i++) {
@@ -46,16 +47,16 @@ public class BetaflightFilePluginTest {
             expected.append(String.format(Locale.ROOT, "%02x", i));
         }
 
-        String actual = BetaflightFilePlugin.byteArrayToHexString(allBytes);
+        String actual = HexEncoder.encode(allBytes);
 
         assertEquals(expected.toString(), actual);
     }
 
     @Test
-    public void byteArrayToHexString_roundTripsWithHexStringToByteArray() {
+    public void hexEncoder_roundTripsWithHexStringToByteArray() {
         byte[] sample = patternBytes(512);
 
-        String hex = BetaflightFilePlugin.byteArrayToHexString(sample);
+        String hex = HexEncoder.encode(sample);
         byte[] decoded = BetaflightFilePlugin.hexStringToByteArray(hex);
 
         assertArrayEquals(sample, decoded);

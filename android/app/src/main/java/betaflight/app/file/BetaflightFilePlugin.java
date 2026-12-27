@@ -19,6 +19,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import betaflight.app.HexEncoder;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,8 +40,6 @@ public class BetaflightFilePlugin extends Plugin {
     static final int READ_CHUNK_BYTES = 65536;
     /** Do not trust a provider-reported size above this limit for a single up-front allocation. */
     static final int MAX_DIRECT_ALLOC_BYTES = 64 * 1024 * 1024;
-    private static final byte[] HEX_ASCII_BYTES =
-            "0123456789abcdef".getBytes(StandardCharsets.US_ASCII);
 
     /**
      * Tracks an open file: its content:// URI, display name, and optional
@@ -336,7 +336,7 @@ public class BetaflightFilePlugin extends Plugin {
         if (file == null) return;
 
         try {
-            String hex = byteArrayToHexString(readAllBytes(file.uri));
+            String hex = HexEncoder.encode(readAllBytes(file.uri));
 
             JSObject ret = new JSObject();
             ret.put("data", hex);
@@ -646,22 +646,5 @@ public class BetaflightFilePlugin extends Plugin {
             data[i / 2] = (byte) ((hi << 4) + lo);
         }
         return data;
-    }
-
-    /**
-     * Convert byte array to lowercase hex string using a single pre-sized ASCII byte buffer.
-     * Example: [0x24, 0x58, 0x00, 0x00, 0xfb] -> "24580000fb"
-     */
-    static String byteArrayToHexString(byte[] bytes) {
-        if (bytes.length == 0) {
-            return "";
-        }
-        byte[] hexBytes = new byte[bytes.length * 2];
-        for (int i = 0; i < bytes.length; i++) {
-            int unsignedByte = bytes[i] & 0xFF;
-            hexBytes[i * 2] = HEX_ASCII_BYTES[unsignedByte >>> 4];
-            hexBytes[i * 2 + 1] = HEX_ASCII_BYTES[unsignedByte & 0x0F];
-        }
-        return new String(hexBytes, StandardCharsets.US_ASCII);
     }
 }

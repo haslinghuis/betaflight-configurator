@@ -25,6 +25,8 @@ import com.hoho.android.usbserial.util.SerialInputOutputManager;
 
 import org.json.JSONException;
 
+import betaflight.app.HexEncoder;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -393,9 +395,7 @@ public class BetaflightSerialPlugin extends Plugin {
 
             String hexData = "";
             if (numBytes > 0) {
-                byte[] data = new byte[numBytes];
-                System.arraycopy(buffer, 0, data, 0, numBytes);
-                hexData = byteArrayToHexString(data);
+                hexData = HexEncoder.encode(buffer, numBytes);
             }
 
             JSObject result = new JSObject();
@@ -418,7 +418,7 @@ public class BetaflightSerialPlugin extends Plugin {
             @Override
             public void onNewData(byte[] data) {
                 // Convert received data to hex string and notify listeners
-                String hexData = byteArrayToHexString(data);
+                String hexData = HexEncoder.encode(data);
 
                 JSObject eventData = new JSObject();
                 eventData.put("link", conn.link);
@@ -615,21 +615,5 @@ public class BetaflightSerialPlugin extends Plugin {
                     + Character.digit(hexString.charAt(i + 1), 16));
         }
         return data;
-    }
-
-    /**
-     * Convert byte array to hex string
-     * Example: [0x24, 0x58, 0x00, 0x00, 0xfb] -> "24580000fb"
-     */
-    private String byteArrayToHexString(byte[] bytes) {
-        StringBuilder hexString = new StringBuilder();
-        for (byte b : bytes) {
-            String hex = Integer.toHexString(0xFF & b);
-            if (hex.length() == 1) {
-                hexString.append('0');
-            }
-            hexString.append(hex);
-        }
-        return hexString.toString();
     }
 }

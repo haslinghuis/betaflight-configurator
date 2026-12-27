@@ -1925,7 +1925,7 @@ function copyFullCalCli() {
 
 async function applyFullCal() {
     const r = fullCalResult.value;
-    // A save in flight, or the wizard's pending alignment read, would refuse saveConfig() below.
+    // A save in flight, or the wizard's pending alignment read, would refuse the save below.
     if (!r || isSaving.value || launchingWizard.value) {
         return;
     }
@@ -1938,7 +1938,7 @@ async function applyFullCal() {
         );
         return;
     }
-    // saveConfig() below also persists the board-alignment form. Any other value than the one
+    // The save below also persists the board-alignment form. Any other value than the one
     // the solve used would pair this result with a different B.
     const solvedBoard = r.capturedUnder.boardAlignment;
     if (
@@ -1951,6 +1951,11 @@ async function applyFullCal() {
     }
     isSavingCal.value = true;
     try {
+        // Ask before the offset write: a cancel then leaves the FC with the old offsets and the
+        // old alignment, which belong together.
+        if (!(await confirmPortConflicts()) || isSaving.value) {
+            return;
+        }
         // Write the new hard-iron offsets via the same path the offset editor uses.
         const offsetResult = await cal.writeCalValues(r.offsets.x, r.offsets.y, r.offsets.z);
         if (!offsetResult?.ok) {
@@ -1976,7 +1981,7 @@ async function applyFullCal() {
             magDeclination.value = roundOneDp(geoRef.declination);
         }
         // Persist alignment + declination to EEPROM and reboot (standard save flow).
-        if (!(await saveConfig())) {
+        if (!(await persistConfig())) {
             gui_log(i18n.getMessage("magCalibrationSaveError"));
             return;
         }
@@ -2510,7 +2515,17 @@ const saveConfig = async () => {
 
     // Warn before a pick that would take a port from another feature; a cancel here leaves the
     // save untouched, before anything has been written to the FC, and counts as not saved.
-    if (!(await confirmPortConflicts()) || launchingWizard.value) {
+    if (!(await confirmPortConflicts())) {
+        return false;
+    }
+
+    return persistConfig();
+};
+
+/** Writes the form to the FC and reboots it. The caller has already confirmed the port conflicts. */
+const persistConfig = async () => {
+    // Again, for a wizard launch during the caller's prompt or offset write.
+    if (launchingWizard.value) {
         return false;
     }
 

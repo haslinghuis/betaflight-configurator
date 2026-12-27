@@ -9311,6 +9311,10 @@
     "preflightGeolocationFailed": {
         "message": "Could not detect location. Please enter coordinates manually."
     },
+    "preflightIpConsentTitle": {
+        "message": "Use Approximate Location?",
+        "description": "Title of the dialog that asks for consent to look up the location from the IP address"
+    },
     "preflightIpConsentPrompt": {
         "message": "Browser location failed. Your approximate location can be detected from your IP address by Betaflight's preflight service (preflight.betaflight.com). If you are signed in, the request also identifies your Betaflight account. Requests are logged with your IP address for 90 days to monitor for abuse."
     },

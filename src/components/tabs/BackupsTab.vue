@@ -549,7 +549,11 @@ async function handleRestoreErrorsClose() {
 }
 
 async function deleteBackup(backupId: Backup["id"]) {
-    const confirmed = globalThis.confirm(t("confirmDelete", { item: t("itemBackup") }));
+    const confirmed = await dialog.showYesNo(t("actionDelete"), t("confirmDelete", { item: t("itemBackup") }), {
+        yesText: t("actionDelete"),
+        noText: t("cancel"),
+        destructive: true,
+    });
     if (!confirmed) {
         return;
     }

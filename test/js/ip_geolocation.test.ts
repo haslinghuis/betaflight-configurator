@@ -27,6 +27,10 @@ vi.mock("../../src/js/utils/connection", () => ({
     ispConnected: () => connection.online,
 }));
 
+const showYesNo = vi.hoisted(() => vi.fn<(title: string, text: string, options?: unknown) => Promise<boolean>>());
+
+vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({ showYesNo }) }));
+
 vi.mock("../../src/js/localization", () => ({
     i18n: { getMessage: (key: string) => key, getCurrentLocale: () => "en" },
 }));
@@ -38,7 +42,6 @@ const okResponse = (body: unknown) => ({ ok: true, json: async () => body });
 
 describe("ipCoordinates", () => {
     let fetchMock: ReturnType<typeof vi.fn>;
-    let confirmMock: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         localStorage.clear();
@@ -48,9 +51,10 @@ describe("ipCoordinates", () => {
             .mockResolvedValue(
                 okResponse({ lat: -27.47, lon: 153.02, attribution: "IP Geolocation by DB-IP (CC BY 4.0)" }),
             );
-        confirmMock = vi.fn();
+        showYesNo.mockReset();
         vi.stubGlobal("fetch", fetchMock);
-        vi.stubGlobal("confirm", confirmMock);
+        // The Tauri dialog plugin makes confirm() async, so its result is always truthy.
+        vi.stubGlobal("confirm", async () => false);
     });
 
     afterEach(() => {
@@ -62,21 +66,38 @@ describe("ipCoordinates", () => {
 
     it("sends nothing without consent when not allowed to ask", async () => {
         expect(await ipCoordinates(false)).toBeNull();
-        expect(confirmMock).not.toHaveBeenCalled();
+        expect(showYesNo).not.toHaveBeenCalled();
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("sends nothing when the user declines", async () => {
-        confirmMock.mockReturnValue(false);
+        showYesNo.mockResolvedValue(false);
 
         expect(await ipCoordinates(true)).toBeNull();
-        expect(confirmMock).toHaveBeenCalledWith("preflightIpConsentPrompt");
+        expect(showYesNo).toHaveBeenCalledWith("preflightIpConsentTitle", "preflightIpConsentPrompt", {
+            yesText: "preflightIpConsentAllow",
+            noText: "preflightIpConsentDeny",
+        });
         expect(fetchMock).not.toHaveBeenCalled();
         expect(storedConsent()).toBeFalsy();
     });
 
+    it("stores and sends nothing until the user answers", async () => {
+        let answer: (allowed: boolean) => void = () => {};
+        showYesNo.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+        const result = ipCoordinates(true);
+        await vi.waitFor(() => expect(showYesNo).toHaveBeenCalledOnce());
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(storedConsent()).toBeFalsy();
+
+        answer(false);
+        expect(await result).toBeNull();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("remembers a yes and returns the coordinates", async () => {
-        confirmMock.mockReturnValue(true);
+        showYesNo.mockResolvedValue(true);
 
         expect(await ipCoordinates(true)).toEqual({ lat: -27.47, lon: 153.02 });
         expect(String(fetchMock.mock.calls[0][0])).toBe("https://preflight.betaflight.com/v1/ip-location");
@@ -87,15 +108,18 @@ describe("ipCoordinates", () => {
         grantConsent();
 
         expect(await ipCoordinates(false)).toEqual({ lat: -27.47, lon: 153.02 });
-        expect(confirmMock).not.toHaveBeenCalled();
+        expect(showYesNo).not.toHaveBeenCalled();
     });
 
     it("asks again when consent was only given to the earlier provider", async () => {
         setConfig({ preflight_ip_geolocation_consent: true });
-        confirmMock.mockReturnValue(false);
+        showYesNo.mockResolvedValue(false);
 
         expect(await ipCoordinates(true)).toBeNull();
-        expect(confirmMock).toHaveBeenCalledWith("preflightIpConsentPrompt");
+        expect(showYesNo).toHaveBeenCalledWith("preflightIpConsentTitle", "preflightIpConsentPrompt", {
+            yesText: "preflightIpConsentAllow",
+            noText: "preflightIpConsentDeny",
+        });
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -111,7 +135,7 @@ describe("ipCoordinates", () => {
         connection.online = false;
 
         expect(await ipCoordinates(true)).toBeNull();
-        expect(confirmMock).not.toHaveBeenCalled();
+        expect(showYesNo).not.toHaveBeenCalled();
         expect(fetchMock).not.toHaveBeenCalled();
     });
 

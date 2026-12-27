@@ -171,6 +171,26 @@ export default [
         },
     },
     {
+        // The Tauri dialog plugin replaces window.confirm with an async function, so its result is
+        // always truthy and the action runs without the user's consent (#5995).
+        files: ["src/**/*.ts", "src/**/*.vue"],
+        rules: {
+            "no-restricted-globals": [
+                "error",
+                {
+                    globals: [
+                        {
+                            name: "confirm",
+                            message:
+                                "Await showYesNo() from useDialog(): native confirm() never asks on Tauri desktop.",
+                        },
+                    ],
+                    checkGlobalObject: true,
+                },
+            ],
+        },
+    },
+    {
         // A lease of the connection manager opens and closes the link, so that an owner whose
         // lease ended cannot close the link of a later owner.
         files: ["src/**/*.ts", "src/**/*.vue"],

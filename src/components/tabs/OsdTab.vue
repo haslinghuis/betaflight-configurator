@@ -629,6 +629,7 @@ import {
 } from "@/composables/useOsdPreview";
 import { useOsdRuler } from "@/composables/useOsdRuler";
 import { useBuildOptions } from "@/composables/useBuildOptions";
+import { useDialog } from "@/composables/useDialog";
 import { useSaving } from "@/composables/useSaving";
 import { useReboot } from "@/composables/useReboot";
 import { useOsdFontUpload } from "@/composables/osd/useOsdFontUpload";
@@ -711,6 +712,7 @@ registerUnsavedChangesForComponent(() => portsOrConfigDirty.value);
 const fcStore = useFlightControllerStore();
 const connectionStore = useConnectionStore();
 const { hasBuildOption } = useBuildOptions();
+const dialog = useDialog();
 
 /** Anything with the name / text a field list sorts and labels by. */
 type LabelledItem = { name: string; text: string; textParams?: OsdTextParams };
@@ -1683,7 +1685,10 @@ function confirmFontUpload() {
     const warningKey = isFbOsdSmallFont.value
         ? "osdSetupUploadFontWarningNeedSmallFont"
         : "osdSetupUploadFontWarningNeedStandardFont";
-    return globalThis.confirm(i18n.getMessage(warningKey));
+    return dialog.showYesNo(i18n.getMessage("warningTitle"), i18n.getMessage(warningKey), {
+        yesText: i18n.getMessage("osdSetupUploadFont"),
+        noText: i18n.getMessage("cancel"),
+    });
 }
 
 async function flashFont() {
@@ -1727,8 +1732,12 @@ async function uploadFont(leaseHeld: () => boolean): Promise<boolean> {
     }
 
     // Warn before uploading a font (built-in or user supplied) that does not match the OSD's font mode.
-    if (FONT.isSmallFont() !== isFbOsdSmallFont.value && !confirmFontUpload()) {
-        return false;
+    if (FONT.isSmallFont() !== isFbOsdSmallFont.value) {
+        const confirmed = await confirmFontUpload();
+        // The dialog can stay open across a link drop.
+        if (!confirmed || !leaseHeld()) {
+            return false;
+        }
     }
 
     uploadProgress.value = 0;

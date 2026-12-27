@@ -6,39 +6,43 @@
             <SponsorTile ref="sponsorTile" sponsor-type="flash" />
 
             <!-- Sub-tab navigation -->
-            <SubtabNav :items="subtabItems" v-model="activeFlasherStep" />
+            <SubtabNav :items="subtabItems" :panels="subtabPanels" v-model="activeFlasherStep" />
 
             <!-- Tab content -->
             <div class="flasher-tab-area">
-                <FlasherBoardBuildTab
-                    v-if="activeFlasherStep === 'board-build'"
-                    :on-build-type-change="onBuildTypeChange"
-                    :on-board-change="onBoardChange"
-                    :on-detect-board="handleDetectBoard"
-                    :on-firmware-version-change="onFirmwareVersionChange"
-                    :on-expert-mode-change="handleExpertModeChange"
-                    :on-show-development-releases-change="handleShowDevelopmentReleasesChange"
-                    :on-radio-protocol-change="onRadioProtocolChange"
-                    :on-telemetry-protocol-change="onTelemetryProtocolChange"
-                    :on-osd-protocol-change="onOsdProtocolChange"
-                    :on-motor-protocol-change="onMotorProtocolChange"
-                    :on-options-change="onOptionsChange"
-                    :remove-selected-build-option="removeSelectedBuildOption"
-                    :on-commit-change="onCommitChange"
-                    :on-commit-create="onCommitCreate"
-                />
-                <FlasherFlashTab
-                    v-if="activeFlasherStep === 'flash'"
-                    :cloud-build="cloudBuild"
-                    :on-save-firmware="saveFirmware"
-                    :flash-ring-color="flashRingColor"
-                    :on-no-reboot-change="handleNoRebootChange"
-                    :on-erase-chip-change="handleEraseChipChange"
-                    :on-flash-manual-baud-change="handleFlashManualBaudChange"
-                    :on-flash-manual-baud-rate-change="handleFlashManualBaudRateChange"
-                    :on-restore-backup="handleRestoreBackup"
-                    :firmware-accepts-config="firmwareAcceptsConfig"
-                />
+                <SubtabPanel v-show="activeFlasherStep === 'board-build'" :panels="subtabPanels" value="board-build">
+                    <FlasherBoardBuildTab
+                        v-if="activeFlasherStep === 'board-build'"
+                        :on-build-type-change="onBuildTypeChange"
+                        :on-board-change="onBoardChange"
+                        :on-detect-board="handleDetectBoard"
+                        :on-firmware-version-change="onFirmwareVersionChange"
+                        :on-expert-mode-change="handleExpertModeChange"
+                        :on-show-development-releases-change="handleShowDevelopmentReleasesChange"
+                        :on-radio-protocol-change="onRadioProtocolChange"
+                        :on-telemetry-protocol-change="onTelemetryProtocolChange"
+                        :on-osd-protocol-change="onOsdProtocolChange"
+                        :on-motor-protocol-change="onMotorProtocolChange"
+                        :on-options-change="onOptionsChange"
+                        :remove-selected-build-option="removeSelectedBuildOption"
+                        :on-commit-change="onCommitChange"
+                        :on-commit-create="onCommitCreate"
+                    />
+                </SubtabPanel>
+                <SubtabPanel v-show="activeFlasherStep === 'flash'" :panels="subtabPanels" value="flash">
+                    <FlasherFlashTab
+                        v-if="activeFlasherStep === 'flash'"
+                        :cloud-build="cloudBuild"
+                        :on-save-firmware="saveFirmware"
+                        :flash-ring-color="flashRingColor"
+                        :on-no-reboot-change="handleNoRebootChange"
+                        :on-erase-chip-change="handleEraseChipChange"
+                        :on-flash-manual-baud-change="handleFlashManualBaudChange"
+                        :on-flash-manual-baud-rate-change="handleFlashManualBaudRateChange"
+                        :on-restore-backup="handleRestoreBackup"
+                        :firmware-accepts-config="firmwareAcceptsConfig"
+                    />
+                </SubtabPanel>
             </div>
         </div>
 
@@ -157,6 +161,7 @@ import {
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "../elements/WikiButton.vue";
 import { i18n } from "../../js/localization";
+import { useSubtabPanels } from "@/composables/useSubtabPanels";
 import { useDialog } from "@/composables/useDialog";
 import { useCloudBuild } from "../../composables/useCloudBuild";
 import { useBoardSelection } from "../../composables/useBoardSelection";
@@ -196,6 +201,7 @@ import type { FirmwareRelease } from "../../composables/useBoardSelection";
 import type { FirmwareData, FlashMessageTypes, ShowDialogVerifyBoard } from "../../composables/useFirmwareFlashing";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import SubtabNav from "../elements/SubtabNav.vue";
+import SubtabPanel from "../elements/SubtabPanel.vue";
 import { applyExpertMode } from "../../js/utils/applyExpertMode";
 import { useConnectionStore } from "../../stores/connection";
 import type { Lease } from "../../js/connection_manager";
@@ -221,6 +227,7 @@ export default defineComponent({
         FlasherBoardBuildTab,
         FlasherFlashTab,
         SubtabNav,
+        SubtabPanel,
     },
     setup() {
         const connectionStore = useConnectionStore();
@@ -1789,6 +1796,7 @@ export default defineComponent({
             }
         });
 
+        const subtabPanels = useSubtabPanels();
         const subtabItems = computed(() => [
             { label: $t("firmwareFlasherSubTabBoardBuild"), value: "board-build", icon: "i-lucide-cpu" },
             { label: $t("firmwareFlasherSubTabFlash"), value: "flash", icon: "i-lucide-zap" },
@@ -1807,6 +1815,7 @@ export default defineComponent({
             firmwareAcceptsConfig,
             activeFlasherStep,
             subtabItems,
+            subtabPanels,
             selectSubtab,
             flashActionMenuItems,
             loadFirmwareMenuItems,

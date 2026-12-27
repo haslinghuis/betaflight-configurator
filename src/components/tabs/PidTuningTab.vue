@@ -79,7 +79,7 @@
             </div>
 
             <!-- Sub-tab Navigation -->
-            <SubtabNav :items="subtabItems" v-model="activeSubtab" />
+            <SubtabNav :items="subtabItems" :panels="subtabPanels" v-model="activeSubtab" />
 
             <!-- Tab Content -->
             <div class="tabarea">
@@ -87,18 +87,24 @@
                      the writes are in flight (e.g. a filter slider switched ON) would partly reach
                      the FC. Lock the sub-tabs until the save is done. -->
                 <form name="pid-tuning" id="pid-tuning" :inert="isSaving">
-                    <PidSubTab
-                        ref="pidSubTab"
-                        v-if="activeSubtab === 'pid'"
-                        :expert-mode="expertModeEnabled"
-                        :show-all-pids="showAllPids"
-                    />
-                    <RatesSubTab ref="ratesSubTab" v-if="activeSubtab === 'rates'" />
-                    <FilterSubTab
-                        ref="filterSubTab"
-                        v-if="activeSubtab === 'filter'"
-                        :expert-mode="expertModeEnabled"
-                    />
+                    <SubtabPanel v-show="activeSubtab === 'pid'" :panels="subtabPanels" value="pid">
+                        <PidSubTab
+                            ref="pidSubTab"
+                            v-if="activeSubtab === 'pid'"
+                            :expert-mode="expertModeEnabled"
+                            :show-all-pids="showAllPids"
+                        />
+                    </SubtabPanel>
+                    <SubtabPanel v-show="activeSubtab === 'rates'" :panels="subtabPanels" value="rates">
+                        <RatesSubTab ref="ratesSubTab" v-if="activeSubtab === 'rates'" />
+                    </SubtabPanel>
+                    <SubtabPanel v-show="activeSubtab === 'filter'" :panels="subtabPanels" value="filter">
+                        <FilterSubTab
+                            ref="filterSubTab"
+                            v-if="activeSubtab === 'filter'"
+                            :expert-mode="expertModeEnabled"
+                        />
+                    </SubtabPanel>
                 </form>
             </div>
 
@@ -122,6 +128,7 @@ import RatesSubTab from "./pid-tuning/RatesSubTab.vue";
 import FilterSubTab from "./pid-tuning/FilterSubTab.vue";
 import SettingRow from "../elements/SettingRow.vue";
 import SubtabNav from "@/components/elements/SubtabNav.vue";
+import SubtabPanel from "@/components/elements/SubtabPanel.vue";
 import { useFlightControllerStore } from "@/stores/fc";
 import { i18n } from "@/js/localization";
 import { validateTuningSliders } from "@/composables/useTuningSliders";
@@ -133,6 +140,7 @@ import { useDialog } from "@/composables/useDialog";
 import { useTranslation } from "i18next-vue";
 import { gui_log } from "@/js/gui_log";
 import { useSaving } from "@/composables/useSaving";
+import { useSubtabPanels } from "@/composables/useSubtabPanels";
 import { useReboot } from "@/composables/useReboot";
 import { runTabLoad } from "@/composables/useTabLoad";
 import { registerTabSave, registerUnsavedChangesForComponent } from "@/js/unsaved_changes";
@@ -161,6 +169,7 @@ const {
 // State - use navigation store for expert mode
 const expertModeEnabled = computed(() => navigationStore.expertMode);
 const activeSubtab = ref("pid");
+const subtabPanels = useSubtabPanels();
 const showAllPids = ref(false);
 const currentProfile = ref(fcStore.config.profile);
 const currentRateProfile = ref(0);

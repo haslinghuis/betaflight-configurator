@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MspResponse } from "../../src/js/msp";
 import { createPinia, setActivePinia } from "pinia";
 import type { ResolvedAddress } from "../../src/js/device_address";
 import type { LeaseLink } from "../../src/js/connection_manager";
@@ -34,7 +35,6 @@ const {
     unmountVueTab,
     switchTab,
     selectDefaultTabWhenConnected,
-    dialogStore,
     mspHelperInstance,
 } = vi.hoisted(() => {
     const serialHandlers: Record<string, (event: { detail: unknown }) => void> = {};
@@ -75,12 +75,6 @@ const {
         unmountVueTab: vi.fn(),
         switchTab: vi.fn(),
         selectDefaultTabWhenConnected: vi.fn(),
-        dialogStore: {
-            activeDialog: null as { type: string } | null,
-            open: vi.fn(),
-            close: vi.fn(),
-            updateProps: vi.fn(),
-        },
         mspHelperInstance: {
             enableArming: vi.fn(),
             disableArming: vi.fn(),
@@ -117,7 +111,8 @@ vi.mock("../../src/js/msp", () => ({
     __esModule: true,
     default: {
         send_message: vi.fn(),
-        promise: vi.fn(() => Promise.resolve()),
+        // A real link always resolves with a reply; "undefined" is for the virtual FC only.
+        promise: vi.fn(() => Promise.resolve({ unsupported: 0 })),
         listen: vi.fn(),
         clearListeners: vi.fn(),
         disconnect_cleanup: vi.fn(),
@@ -165,11 +160,6 @@ vi.mock("../../src/js/tab_switch", () => ({
     __esModule: true,
     switchTab,
     selectDefaultTabWhenConnected,
-}));
-
-vi.mock("../../src/stores/dialog", () => ({
-    __esModule: true,
-    useDialogStore: () => dialogStore,
 }));
 
 vi.mock("../../src/stores/connection", () => ({
@@ -255,6 +245,12 @@ import { useNavigationStore } from "../../src/stores/navigation";
 import { gui_log } from "../../src/js/gui_log";
 import { useConnectionStore } from "../../src/stores/connection";
 import { getConnectionManager, getConnectionState } from "../../src/stores/connectionInstances";
+import { useDialogStore } from "../../src/stores/dialog";
+
+/** The real store, with spies on open and close. */
+let dialogStore: ReturnType<typeof useDialogStore>;
+
+const openTypes = () => dialogStore.dialogs.map(({ type }) => type);
 
 // A fresh Pinia also makes a new connection state and manager, so no case inherits a reboot
 // phase or a lease.
@@ -272,7 +268,9 @@ function resetMocks() {
     navigationStore.activeTab = "landing";
     navigationStore.allowedTabs = [];
     serial.connected = false;
-    dialogStore.activeDialog = null;
+    dialogStore = useDialogStore();
+    vi.spyOn(dialogStore, "open");
+    vi.spyOn(dialogStore, "close");
     // The port picker the tests start from (the reboot tests mutate it).
     useDevicesStore().$patch({
         selected: { type: "serial", id: "/dev/ttyACM0" },
@@ -325,7 +323,7 @@ function useRebootTimers() {
 }
 
 function infoDialogCount() {
-    return dialogStore.open.mock.calls.filter((c) => c[0] === "InformationDialog").length;
+    return vi.mocked(dialogStore.open).mock.calls.filter((c) => c[0] === "InformationDialog").length;
 }
 
 // Answers the last request of the code that the mocked MSP chain sent.
@@ -544,17 +542,40 @@ describe("connection_session disconnect convergence", () => {
     });
 
     // The reboot flow owns its own modal.
-    it.each([
-        ["RebootDialog", false],
-        ["InformationDialog", true],
-    ])("on an unexpected disconnect, closes an open %s: %s", (type, closed) => {
+    it("on an unexpected disconnect, closes all dialogs but the reboot dialog", () => {
         establishConnection();
-        dialogStore.close.mockClear();
-        dialogStore.activeDialog = { type };
+        dialogStore.open("RebootDialog");
+        dialogStore.open("EscDshotDirectionDialog");
+        dialogStore.open("InformationDialog");
 
         serialHandlers.disconnect({ detail: true });
 
-        expect(dialogStore.close).toHaveBeenCalledTimes(closed ? 1 : 0);
+        expect(openTypes()).toEqual(["RebootDialog"]);
+    });
+
+    // A covered dialog of the session must not come back without the link.
+    it("on an intentional disconnect, closes all dialogs", () => {
+        establishConnection();
+        useConnectionStore().connectionValid = true;
+        dialogStore.open("UnsavedChangesDialog");
+        dialogStore.open("InteractiveDialog");
+        dialogStore.open("InformationDialog");
+
+        disconnect();
+        mspHelperInstance.enableArming.mock.calls.at(-1)![0]();
+
+        expect(openTypes()).toEqual([]);
+    });
+
+    it("after a failed handshake, keeps only the notice", () => {
+        establishConnection();
+        dialogStore.open("ReportProblemsDialog");
+        dialogStore.open("InformationDialog");
+
+        disconnect();
+        mspHelperInstance.enableArming.mock.calls.at(-1)![0]();
+
+        expect(openTypes()).toEqual(["InformationDialog"]);
     });
 
     it("INTENTIONAL disconnect does NOT double-fire teardown on the later disconnect event", () => {
@@ -677,7 +698,7 @@ describe("connection_session failed connect", () => {
 
         connectDisconnect({ automatic: true });
         serialHandlers.connect({ detail: true });
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         useFlightControllerStore().config.apiVersion = "0.0.0";
         (vi.mocked(MSP.send_message).mock.calls.at(-1)?.[3] as (() => void) | undefined)?.();
@@ -690,7 +711,7 @@ describe("connection_session failed connect", () => {
         useDevicesStore().autoConnect = true;
 
         connectDisconnect({ automatic: true });
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         vi.mocked(MSP.send_message).mockImplementationOnce((_code, _data, _sent, callback) => {
             useFlightControllerStore().config.apiVersion = "0.0.0";
@@ -716,7 +737,7 @@ describe("connection_session failed connect", () => {
         expect(serial.connect).not.toHaveBeenCalled();
 
         useDevicesStore().autoConnect = true;
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
         autoSelect!();
         expect(serial.connect).toHaveBeenCalled();
 
@@ -729,6 +750,8 @@ describe("connection_session BLE Save-and-Reboot reconnect", () => {
     useRebootTimers();
 
     it("keeps the BLE link open at the flush delay (soft reset) and re-handshakes on it (auto-connect on)", () => {
+        dialogStore.open("BoardAlignmentWizardDialog");
+        dialogStore.open("InteractiveDialog");
         useDevicesStore().selected = { type: "bluetooth", id: "bluetooth_1" };
         useDevicesStore().autoConnect = true;
         establishConnection();
@@ -747,6 +770,9 @@ describe("connection_session BLE Save-and-Reboot reconnect", () => {
 
         vi.advanceTimersByTime(1000);
         expect(serial.connect).toHaveBeenCalled();
+        // The wizard has the alignment from before the reboot. The CLI panel can be the cause of the reboot.
+        expect(openTypes()).not.toContain("BoardAlignmentWizardDialog");
+        expect(openTypes()).toContain("InteractiveDialog");
     });
 
     // A close and a fast open gives a deaf GATT session on Linux/BlueZ.
@@ -760,7 +786,7 @@ describe("connection_session BLE Save-and-Reboot reconnect", () => {
         vi.advanceTimersByTime(1500); // the flush: app-level reset, the link is kept
         serial.connect.mockClear();
         serial.disconnect.mockClear();
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         connectDisconnect();
 
@@ -1001,15 +1027,17 @@ describe("connection_session reboot target — recorded when the reboot starts",
             serial.connect.mockImplementation(() => {
                 setTimeout(() => serialHandlers.connect?.({ detail: opens }), 0);
             });
-            dialogStore.open.mockClear();
+            vi.mocked(dialogStore.open).mockClear();
         }
 
         function failureDialogs() {
-            return dialogStore.open.mock.calls.filter(
-                (c) =>
-                    c[0] === "InformationDialog" &&
-                    (c[1] as { text?: string })?.text === "rebootFlightControllerFailed",
-            ).length;
+            return vi
+                .mocked(dialogStore.open)
+                .mock.calls.filter(
+                    (c) =>
+                        c[0] === "InformationDialog" &&
+                        (c[1] as { text?: string })?.text === "rebootFlightControllerFailed",
+                ).length;
         }
 
         // Drive the MSP handshake of the open retry to the custom-defaults prompt (API 1.45, a
@@ -1034,25 +1062,13 @@ describe("connection_session reboot target — recorded when the reboot starts",
             reply("MSP_BUILD_INFO");
             fcStore.config.configurationState = fcStore.CONFIGURATION_STATES.DEFAULTS_BARE;
             reply("MSP_BOARD_INFO");
-            const prompt = dialogStore.open.mock.calls.find((c) => c[0] === "YesNoDialog");
+            const prompt = vi.mocked(dialogStore.open).mock.calls.find((c) => c[0] === "YesNoDialog");
             expect(prompt).toBeDefined();
             return prompt![2] as { yes: () => void; no: () => void };
         }
 
-        beforeEach(() => {
-            // The dialog store is a mock. Make open and close set the active dialog.
-            dialogStore.open.mockImplementation((type: string) => {
-                dialogStore.activeDialog = { type };
-            });
-            dialogStore.close.mockImplementation(() => {
-                dialogStore.activeDialog = null;
-            });
-        });
-
         afterEach(() => {
             serial.connect.mockReset();
-            dialogStore.open.mockReset();
-            dialogStore.close.mockReset();
         });
 
         it("reports the failure when no reboot dialog shows it (Presets tab)", () => {
@@ -1066,7 +1082,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
 
         it("leaves the report to the reboot dialog when it is open", () => {
             rebootWithoutReconnect("configuration");
-            dialogStore.activeDialog = { type: "RebootDialog" };
+            dialogStore.open("RebootDialog");
             vi.advanceTimersByTime(30000);
 
             expect(getConnectionState().isRebootWindowOpen).toBe(false);
@@ -1078,7 +1094,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
             useNavigationStore().activeTab = "presets";
             establishConnection();
             reinitializeConnection(); // the FC ignores the reboot: no disconnect event
-            dialogStore.open.mockClear();
+            vi.mocked(dialogStore.open).mockClear();
 
             vi.advanceTimersByTime(9000);
             expect(getConnectionState().isRebootWindowOpen).toBe(true);
@@ -1102,7 +1118,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
             expect(getConnectionManager().session).toBeNull();
             expect(failureDialogs()).toBe(1);
             expect(dialogStore.open).toHaveBeenCalledTimes(1);
-            expect(dialogStore.activeDialog).toEqual({ type: "InformationDialog" });
+            expect(openTypes()).toEqual(["InformationDialog"]);
 
             // A late handshake reply cannot connect the session again.
             serial.connect.mockClear();
@@ -1122,7 +1138,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
 
             expect(getConnectionState().isRebootWindowOpen).toBe(false);
             expect(getConnectionState().linkOpen).toBe(false);
-            expect(dialogStore.activeDialog).toEqual({ type: "InformationDialog" });
+            expect(openTypes()).toEqual(["InformationDialog"]);
             expect(failureDialogs()).toBe(1);
         });
 
@@ -1136,7 +1152,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
             serial.connect.mockImplementation(() => {});
             vi.advanceTimersByTime(9000);
             fireConnectAttemptWatchdog(); // the open of the last retry fails
-            dialogStore.open.mockClear();
+            vi.mocked(dialogStore.open).mockClear();
             vi.mocked(gui_log).mockClear();
 
             connectDisconnect(); // the user connects to the rebooting device
@@ -1166,7 +1182,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
             fireConnectAttemptWatchdog();
             connectDisconnect();
             serialHandlers.connect({ detail: true });
-            dialogStore.open.mockClear();
+            vi.mocked(dialogStore.open).mockClear();
             vi.mocked(gui_log).mockClear();
             vi.advanceTimersByTime(2000);
             expect(getConnectionState().isRebootWindowOpen).toBe(false);
@@ -1374,7 +1390,7 @@ describe("connection_session reboot target — recorded when the reboot starts",
         const reboot = prepareRebootReconnect();
         serialHandlers.disconnect({ detail: true });
         reboot.schedule();
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
         serial.disconnect.mockClear();
 
         establishConnection();
@@ -1559,7 +1575,7 @@ describe("connection_session rejected handshake inside the reboot loop", () => {
         serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
         serial.connect.mockClear();
         serial.disconnect.mockClear();
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         vi.advanceTimersByTime(1500 + 1000); // the flush, then the first retry tick
         expect(serial.connect).toHaveBeenCalledTimes(1);
@@ -1593,7 +1609,7 @@ describe("connection_session rejected handshake inside the reboot loop", () => {
         reinitializeConnection();
         serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
         serial.connect.mockClear();
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         vi.advanceTimersByTime(1500 + 1000); // the flush, then the first retry tick
         expect(serial.connect).toHaveBeenCalledTimes(1);
@@ -1612,7 +1628,7 @@ describe("connection_session rejected handshake inside the reboot loop", () => {
 
         reinitializeConnection();
         serialHandlers.disconnect({ detail: true }); // the FC re-enumerates
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         connectDisconnect(); // the user presses Connect inside the reboot window
         serialHandlers.connect({ detail: false });
@@ -1946,7 +1962,7 @@ describe("connection_session reboot into a mode with no MSP", () => {
         serial.disconnect.mockClear();
         serial.connect.mockClear();
         mspHelperInstance.enableArming.mockClear();
-        dialogStore.open.mockClear();
+        vi.mocked(dialogStore.open).mockClear();
 
         endSessionForModeReboot();
 
@@ -2043,8 +2059,10 @@ describe("connection_session MSP unresponsive-FC teardown", () => {
     it("drops the link and shows a dialog when the FC has gone fully silent", () => {
         establishConnection();
         getConnectionState().setLinkOpen(true);
+        useConnectionStore().connectionValid = true;
         serial.disconnect.mockClear();
-        dialogStore.open.mockClear();
+        dialogStore.open("MotorOutputReorderingDialog");
+        vi.mocked(dialogStore.open).mockClear();
 
         // No inbound bytes for longer than DEAD_LINK_TIMEOUT (5 s).
         MSP.last_received_timestamp = performance.now() - 10_000;
@@ -2056,7 +2074,7 @@ describe("connection_session MSP unresponsive-FC teardown", () => {
 
         // The intentional close does not close the notice.
         serialHandlers.disconnect({ detail: true });
-        expect(dialogStore.close).not.toHaveBeenCalled();
+        expect(openTypes()).toEqual(["InformationDialog"]);
         expect(dialogStore.open).toHaveBeenCalledWith(
             "InformationDialog",
             expect.objectContaining({ title: "connectionLostTitle", text: "connectionLostUnresponsive" }),
@@ -2164,7 +2182,7 @@ describe("connection_session aborted handshake", () => {
     });
 
     afterEach(() => {
-        vi.mocked(MSP.promise).mockImplementation(() => Promise.resolve(undefined));
+        vi.mocked(MSP.promise).mockImplementation(() => Promise.resolve({ unsupported: 0 } as MspResponse));
         vi.mocked(MSP.disconnect_cleanup).mockImplementation(() => {});
         vi.mocked(BuildApi).mockReset();
         vi.mocked(ispConnected).mockReturnValue(false);

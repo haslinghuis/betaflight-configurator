@@ -1680,12 +1680,12 @@ export default defineComponent({
                     state.restoreInProgress = true;
 
                     // Open wait dialog
-                    dialog.openWait($t("firmwareFlasherRestoreBackupTitle"), null);
+                    const waitDialog = dialog.showWait($t("firmwareFlasherRestoreBackupTitle"), null);
 
                     // Execute restore
                     // The restore reports every result through the callback.
                     void AutoRestore.execute(lease, cliLines, (result) => {
-                        dialog.close();
+                        waitDialog.close();
                         lease.release();
                         if (restoreLease === lease) {
                             restoreLease = null;

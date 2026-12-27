@@ -1177,7 +1177,7 @@ async function openBoardAlignmentWizard() {
                 boardAlignment.roll = roll;
                 boardAlignment.pitch = pitch;
                 boardAlignment.yaw = yaw;
-                dialog.close();
+                // The wizard emits "close" next.
                 await nextTick();
                 await saveConfig();
             },

@@ -69,6 +69,8 @@ export interface MspFrame {
     code: number;
     dataView: MspDataView;
     crcError: boolean;
+    /** Set by the decoder: the reply ends before a field that each firmware sends. */
+    truncated?: boolean;
     unsupported: number;
     callbacks: MspRequest[];
     _release_parked?: (code: number) => void;

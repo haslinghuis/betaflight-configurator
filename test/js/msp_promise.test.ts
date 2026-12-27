@@ -20,6 +20,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { useFlightControllerStore } from "../../src/stores/fc";
 import MSP from "../../src/js/msp";
 import { serial } from "../../src/js/serial";
 import MspHelper from "../../src/js/msp/MSPHelper";
@@ -310,6 +311,33 @@ describe("MSP promise semantics", () => {
             await secondRejection;
 
             expect(MSP.callbacks).toHaveLength(0);
+        });
+    });
+
+    describe("truncated reply", () => {
+        // Cycle time, I2C errors and sensors, but no flight mode.
+        const TRUNCATED_STATUS = [125, 0, 0, 0, 0, 0];
+
+        it("rejects a status without the flight mode and keeps the last known mode", async () => {
+            const { config } = useFlightControllerStore();
+            config.mode = 1;
+            const rejection = expect(MSP.promise(MSPCodes.MSP_STATUS)).rejects.toThrow("Truncated reply");
+
+            readFrame(v1ResponseFrame(MSPCodes.MSP_STATUS, TRUNCATED_STATUS));
+
+            await rejection;
+            expect(config.mode).toBe(1);
+        });
+
+        it("does not reject the next reply", async () => {
+            const rejection = expect(MSP.promise(MSPCodes.MSP_STATUS)).rejects.toThrow("Truncated reply");
+            readFrame(v1ResponseFrame(MSPCodes.MSP_STATUS, TRUNCATED_STATUS));
+            await rejection;
+
+            const next = MSP.promise(EEPROM_WRITE_CODE);
+            readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, []));
+
+            await expect(next).resolves.toMatchObject({ command: EEPROM_WRITE_CODE });
         });
     });
 

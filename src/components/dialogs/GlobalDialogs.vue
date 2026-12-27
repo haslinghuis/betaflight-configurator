@@ -1,6 +1,7 @@
 <template>
     <div v-if="dialogStore.activeDialog">
         <component
+            :key="dialogStore.activeDialog.id"
             ref="currentDialogRef"
             :is="dialogComponents[dialogStore.activeDialog.type]"
             v-bind="dialogStore.activeDialog.props"

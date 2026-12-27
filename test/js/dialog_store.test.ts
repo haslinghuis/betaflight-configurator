@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useDialogStore } from "../../src/stores/dialog";
 
@@ -29,10 +29,6 @@ describe("dialog store", () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         store = useDialogStore();
-    });
-
-    afterEach(() => {
-        vi.useRealTimers();
     });
 
     it("starts with no dialog open", () => {
@@ -54,13 +50,12 @@ describe("dialog store", () => {
             expect(store.activeDialog?.listeners.no).toBe(no);
         });
 
-        it("stamps the dialog with the time it opened", () => {
-            vi.useFakeTimers();
-            vi.setSystemTime(new Date("2026-01-02T03:04:05Z"));
+        it("returns a different id for each dialog", () => {
+            const first = store.open("WaitDialog");
+            const second = store.open("RebootDialog");
 
-            store.open("WaitDialog");
-
-            expect(store.activeDialog?.id).toBe(Date.parse("2026-01-02T03:04:05Z"));
+            expect(second).not.toBe(first);
+            expect(store.activeDialog?.id).toBe(second);
         });
 
         it("defaults to empty props and listeners", () => {
@@ -78,7 +73,7 @@ describe("dialog store", () => {
             expect(store.activeDialog?.props).not.toBe(first);
         });
 
-        it("replaces the open dialog outright rather than merging into it", () => {
+        it("shows a new dialog on top, with its own props and listeners", () => {
             store.open("YesNoDialog", { title: "First", yesText: "Go" }, { yes: vi.fn() });
 
             store.open("InformationDialog", { title: "Second" });
@@ -87,9 +82,46 @@ describe("dialog store", () => {
             expect(store.activeDialog?.props).toEqual({ title: "Second" });
             expect(store.activeDialog?.listeners).toEqual({});
         });
+
+        it("shows a repeated message once", () => {
+            store.open("InformationDialog", { title: "Failed" });
+            store.open("InformationDialog", { title: "Failed" });
+
+            expect(store.dialogs).toHaveLength(1);
+        });
     });
 
     describe("close", () => {
+        it("shows the dialog below again, with its listeners", () => {
+            const yes = vi.fn();
+            store.open("YesNoDialog", { title: "First" }, { yes });
+            store.open("InformationDialog", { title: "Second" });
+
+            store.close();
+
+            expect(store.activeDialog?.props).toEqual({ title: "First" });
+            expect(store.activeDialog?.listeners.yes).toBe(yes);
+        });
+
+        it("closes a dialog below another one by its id", () => {
+            const first = store.open("WaitDialog", { title: "First" });
+            store.open("InformationDialog", { title: "Second" });
+
+            store.close(first);
+
+            expect(store.dialogs.map((dialog) => dialog.props.title)).toEqual(["Second"]);
+        });
+
+        it("leaves the other dialogs open when the id is closed already", () => {
+            const first = store.open("WaitDialog", { title: "First" });
+            store.close(first);
+            store.open("InformationDialog", { title: "Second" });
+
+            store.close(first);
+
+            expect(store.activeDialog?.props.title).toBe("Second");
+        });
+
         it("clears the open dialog", () => {
             store.open("InformationDialog", { title: "Title" });
 
@@ -107,9 +139,9 @@ describe("dialog store", () => {
 
     describe("updateProps", () => {
         it("merges into the open dialog's props, new values winning", () => {
-            store.open("WaitDialog", { title: "Waiting", cancelText: "Cancel" });
+            const id = store.open("WaitDialog", { title: "Waiting", cancelText: "Cancel" });
 
-            store.updateProps({ title: "Still waiting", showCancel: true });
+            store.updateProps(id, { title: "Still waiting", showCancel: true });
 
             expect(store.activeDialog?.props).toEqual({
                 title: "Still waiting",
@@ -120,27 +152,35 @@ describe("dialog store", () => {
 
         it("leaves the caller's original props object untouched", () => {
             const props = { title: "Waiting" };
-            store.open("WaitDialog", props);
+            const id = store.open("WaitDialog", props);
 
-            store.updateProps({ title: "Done" });
+            store.updateProps(id, { title: "Done" });
 
             expect(props).toEqual({ title: "Waiting" });
         });
 
         it("keeps the type, id and listeners", () => {
             const cancel = vi.fn();
-            store.open("WaitDialog", { title: "Waiting" }, { cancel });
-            const { id } = store.activeDialog ?? {};
+            const id = store.open("WaitDialog", { title: "Waiting" }, { cancel });
 
-            store.updateProps({ title: "Done" });
+            store.updateProps(id, { title: "Done" });
 
             expect(store.activeDialog?.type).toBe("WaitDialog");
             expect(store.activeDialog?.id).toBe(id);
             expect(store.activeDialog?.listeners.cancel).toBe(cancel);
         });
 
+        it("changes a dialog below another one", () => {
+            const id = store.open("WaitDialog", { title: "Waiting" });
+            store.open("InformationDialog", { title: "Second" });
+
+            store.updateProps(id, { title: "Done" });
+
+            expect(store.dialogs.map((dialog) => dialog.props.title)).toEqual(["Done", "Second"]);
+        });
+
         it("does not open a dialog when none is open", () => {
-            store.updateProps({ title: "Orphan" });
+            store.updateProps(1, { title: "Orphan" });
 
             expect(store.activeDialog).toBeNull();
         });

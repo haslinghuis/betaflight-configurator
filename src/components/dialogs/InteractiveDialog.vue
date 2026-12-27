@@ -6,23 +6,25 @@
         :close="false"
         :dismissible="false"
         :ui="{ content: 'max-w-3xl w-[calc(100vw-2rem)] h-[80vh]' }"
+        @after:enter="commandInput?.focus()"
     >
         <template #body>
             <div class="flex flex-col h-full gap-3">
-                <!-- cli-response / cli-command are driven imperatively by gui.js via their ids;
-                     kept as raw elements so the CLI panel's DOM hooks (textContent/value/onchange/focus) work. -->
                 <textarea
                     id="cli-response"
                     class="cli-response flex-1 w-full"
                     readonly
+                    :value="response"
                     :aria-label="$t('cliPanelTitle')"
                 ></textarea>
                 <input
                     id="cli-command"
+                    ref="commandInput"
                     class="cli-command w-full"
                     type="text"
                     :placeholder="commandPlaceholder"
                     :aria-label="$t('cliCommand')"
+                    @keydown.enter="sendCommand"
                 />
             </div>
         </template>
@@ -50,11 +52,25 @@ defineProps({
         type: String,
         default: "Enter command here",
     },
+    response: {
+        type: String,
+        default: "",
+    },
 });
 
-defineEmits(["close"]);
+const emit = defineEmits<{ close: []; command: [command: string] }>();
 
 const open = ref(false);
+const commandInput = ref<HTMLInputElement | null>(null);
+
+const sendCommand = () => {
+    const command = commandInput.value?.value;
+    if (!commandInput.value || !command) {
+        return;
+    }
+    commandInput.value.value = "";
+    emit("command", command);
+};
 
 const show = () => {
     open.value = true;

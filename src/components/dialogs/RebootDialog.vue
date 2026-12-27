@@ -45,9 +45,8 @@ const status = computed(() => {
 
 let lingerTimer: ReturnType<typeof setTimeout> | null = null;
 
-// The dialog store holds one activeDialog. A user disconnect closes this dialog through
-// the session, unmounting the component — a linger timer left running would then close
-// whatever dialog took the slot in the meantime.
+// A user disconnect closes this dialog through the session, and another dialog can cover it. Both
+// unmount the component — a linger timer left running would then close the dialog on top.
 function stopTimers() {
     clearInterval(ticker);
     if (lingerTimer !== null) {

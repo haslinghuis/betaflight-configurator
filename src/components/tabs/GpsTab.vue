@@ -321,7 +321,6 @@ import { i18n } from "../../js/localization";
 import { useFlightControllerStore } from "@/stores/fc";
 import { useConnectionStore } from "@/stores/connection";
 import { tabSwitchCleanup } from "@/js/tab_adapters";
-import { useDialogStore } from "@/stores/dialog";
 import { useDisplayUnits } from "@/composables/useDisplayUnits";
 import { useGpsData } from "../../composables/gps/useGpsData";
 import { useGpsSave } from "../../composables/gps/useGpsSave";
@@ -367,7 +366,6 @@ export default defineComponent({
         const { formatShortDistance, formatGroundSpeed } = useDisplayUnits();
         const { hasBuildOption } = useBuildOptions();
         const connectionStore = useConnectionStore();
-        const dialogStore = useDialogStore();
 
         const { isSaving, runSave } = useSaving();
         const { saveAndReboot } = useReboot();
@@ -961,7 +959,6 @@ export default defineComponent({
             if (mapInstance.value?.destroy) {
                 mapInstance.value.destroy();
             }
-            dialogStore.close();
         };
 
         onUnmounted(() => {

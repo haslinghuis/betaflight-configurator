@@ -20,7 +20,7 @@
  */
 
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 /** Component names GlobalDialogs.vue can render. */
 export type DialogType =
@@ -54,31 +54,51 @@ export interface ActiveDialog {
 }
 
 export const useDialogStore = defineStore("dialog", () => {
-    const activeDialog = ref<ActiveDialog | null>(null);
+    /** The open dialogs. The app shows the last one; a dialog below it shows again when it closes. */
+    const dialogs = ref<ActiveDialog[]>([]);
+    const activeDialog = computed<ActiveDialog | null>(() => dialogs.value.at(-1) ?? null);
+    let lastId = 0;
 
-    function open(type: DialogType, props: DialogProps = {}, listeners: DialogListeners = {}): void {
-        activeDialog.value = {
-            id: Date.now(), // specific ID if we want to track stack later
-            type,
-            props,
-            listeners,
-        };
+    /**
+     * Shows a dialog on top of the open ones. A dialog with the same type and props replaces the
+     * open one, so that a repeated message shows once.
+     * @returns the id for close()
+     */
+    function open(type: DialogType, props: DialogProps = {}, listeners: DialogListeners = {}): number {
+        const id = ++lastId;
+        const content = JSON.stringify(props);
+        closeAll((dialog) => dialog.type === type && JSON.stringify(dialog.props) === content);
+        dialogs.value.push({ id, type, props, listeners });
+        return id;
     }
 
-    function close(): void {
-        activeDialog.value = null;
+    /**
+     * Closes one dialog. A listener of the dialog can omit the id, because its dialog is on top. Code
+     * that closes a dialog later needs the id: another dialog can be on top by then.
+     */
+    function close(id = activeDialog.value?.id): void {
+        closeAll((dialog) => dialog.id === id);
     }
 
-    function updateProps(newProps: DialogProps): void {
-        if (activeDialog.value) {
-            activeDialog.value.props = { ...activeDialog.value.props, ...newProps };
+    /** Closes each dialog that matches, also one below another dialog. */
+    function closeAll(matches: (dialog: ActiveDialog) => boolean): void {
+        dialogs.value = dialogs.value.filter((dialog) => !matches(dialog));
+    }
+
+    /** Changes the props of one dialog, also one below another dialog. */
+    function updateProps(id: number, newProps: DialogProps): void {
+        const dialog = dialogs.value.find((open) => open.id === id);
+        if (dialog) {
+            dialog.props = { ...dialog.props, ...newProps };
         }
     }
 
     return {
+        dialogs,
         activeDialog,
         open,
         close,
+        closeAll,
         updateProps,
     };
 });

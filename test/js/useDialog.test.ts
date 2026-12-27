@@ -244,6 +244,15 @@ describe("useDialog", () => {
 
             expect(store.activeDialog).toBeNull();
         });
+
+        it("showWait closes only its own dialog", () => {
+            const handle = dialog.showWait("Loading", null);
+            dialog.openInfo("Update", "Text");
+
+            handle.close();
+
+            expect(store.dialogs.map(({ type }) => type)).toEqual(["InformationDialog"]);
+        });
     });
 
     describe("open / close", () => {

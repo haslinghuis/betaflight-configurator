@@ -27,7 +27,7 @@ import semver from "semver";
 import vtxDeviceStatusFactory from "../utils/VtxDeviceStatus/VtxDeviceStatusFactory";
 import MSP from "../msp";
 import MSPCodes, { MSP2TextType } from "./MSPCodes";
-import { MspCrcError } from "./mspErrors";
+import { MspCrcError, MspError } from "./mspErrors";
 import { MspBuffer, MspDataView } from "./mspBytes";
 import {
     API_VERSION_1_45,
@@ -204,13 +204,15 @@ function deliverResponse(callback: MspCallback, errorAware: boolean, frame: MspF
         unsupported: frame.unsupported,
     };
     // Legacy callbacks receive the original DataView with the crcError flag so they can choose
-    // how to handle CRC errors; errorAware callbacks reject on crcError and otherwise receive the
-    // response as the first argument.
+    // how to handle CRC errors; errorAware callbacks reject on crcError or a truncated reply, and
+    // otherwise receive the response as the first argument.
     try {
         if (!errorAware) {
             callback(response);
         } else if (crcError) {
             callback(null, new MspCrcError(`CRC error for MSP code ${code}`, code));
+        } else if (frame.truncated) {
+            callback(null, new MspError(`Truncated reply for MSP code ${code}`, code));
         } else {
             callback(response, undefined);
         }
@@ -405,6 +407,8 @@ class MspHelper {
     // Returns false when the frame's requests must stay pending (see KEEP_PENDING).
     private decodeFrame(dataHandler: MspFrame): boolean {
         const code = dataHandler.code;
+        // The transport uses one frame object for all replies.
+        dataHandler.truncated = false;
 
         if (dataHandler.crcError) {
             console.warn(`code: ${code} (${getMSPCodeName(code)}) - crc failed`);
@@ -421,6 +425,12 @@ class MspHelper {
             if (code === MSPCodes.MSP_REBOOT) {
                 (TABS.onboard_logging as { mscRebootFailedCallback: () => void }).mscRebootFailedCallback();
             }
+            return true;
+        }
+
+        if (dataHandler.dataView.byteLength < (MIN_REPLY_LENGTH[code] ?? 0)) {
+            console.warn(`code: ${code} (${getMSPCodeName(code)}) - truncated reply`);
+            dataHandler.truncated = true;
             return true;
         }
 
@@ -835,6 +845,15 @@ type Encoder = (this: MspHelper, buffer: MspBuffer, modifierCode: number | undef
 // For codes whose reply or request carries nothing to decode or encode.
 const NOTHING_TO_DO = () => {
     // intentionally empty: the code is known, there is just no payload to handle
+};
+
+// The bytes that each firmware sends. A read past the end gives null, which is correct for a field
+// that older firmware does not send. In the flight mode it reads as disarmed, so a shorter reply is
+// an error and is not decoded.
+const STATUS_BASE_LENGTH = 11; // cycle time, I2C errors, sensors, mode, profile
+const MIN_REPLY_LENGTH: Partial<Record<number, number>> = {
+    [MSPCodes.MSP_STATUS]: STATUS_BASE_LENGTH,
+    [MSPCodes.MSP_STATUS_EX]: STATUS_BASE_LENGTH,
 };
 
 // One decoder per MSP reply code; process_data dispatches here and logs codes with no entry.

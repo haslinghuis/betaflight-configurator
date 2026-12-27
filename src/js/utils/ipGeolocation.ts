@@ -25,8 +25,11 @@ import { ispConnected } from "./connection";
 import { preflightApi } from "../PreflightApi";
 import { useDialog } from "../../composables/useDialog";
 
-/** Versioned by recipient: consent given to an earlier service must not carry over. */
-export const IP_GEOLOCATION_CONSENT_KEY = "preflight_ip_geolocation_consent_v2";
+/**
+ * A new version asks again: v1 is consent for an earlier service, and Tauri desktop stored v2
+ * without an answer from the user (#5995).
+ */
+export const IP_GEOLOCATION_CONSENT_KEY = "preflight_ip_geolocation_consent_v3";
 
 /** Consent is opt-in, so only a stored literal `true` counts; anything else reads as no. */
 export function hasIpGeolocationConsent(): boolean {

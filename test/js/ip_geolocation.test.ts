@@ -111,8 +111,11 @@ describe("ipCoordinates", () => {
         expect(showYesNo).not.toHaveBeenCalled();
     });
 
-    it("asks again when consent was only given to the earlier provider", async () => {
-        setConfig({ preflight_ip_geolocation_consent: true });
+    it.each([
+        ["for the earlier provider", "preflight_ip_geolocation_consent"],
+        ["without an answer on Tauri desktop", "preflight_ip_geolocation_consent_v2"],
+    ])("asks again when consent was only stored %s", async (_reason, key) => {
+        setConfig({ [key]: true });
         showYesNo.mockResolvedValue(false);
 
         expect(await ipCoordinates(true)).toBeNull();

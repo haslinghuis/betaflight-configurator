@@ -27,7 +27,14 @@ import MSPCodes from "../msp/MSPCodes";
 import { serial } from "../serial";
 import type { Lease } from "../connection_manager";
 import { isConnectable } from "../device_address";
-import { MIN_FC_VERSION_FOR_MSP_CLI, isMspCliSupported, parseErrors, send } from "../../composables/useMspCliSession";
+import {
+    MIN_FC_VERSION_FOR_MSP_CLI,
+    findCliError,
+    isConnectionClosedError,
+    isMspCliSupported,
+    parseErrors,
+    send,
+} from "../../composables/useMspCliSession";
 import semver from "semver";
 import { useFlightControllerStore } from "../../stores/fc";
 import { addTimeout, removeTimeout } from "../timers";
@@ -36,8 +43,7 @@ import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
 
 const CONNECT_TIMEOUT_MS = 10000;
 const TIMEOUT_NAME = "msp_restore_timeout";
-// Time to let the `save` command flush to the FC before we tear down the connection.
-const SAVE_FLUSH_MS = 500;
+const SAVE_TIMEOUT_MS = 5000;
 
 interface CliError {
     command: string;
@@ -63,7 +69,7 @@ class AutoRestore {
     // Count of CLI lines that returned an error (rejected/###ERROR) during restore.
     private _skipped = 0;
     // True while the `save` command is in flight. A `save` reboots the FC, so the
-    // resulting disconnect/timeout is expected success, not a failure.
+    // resulting disconnect is expected success, not a failure.
     private _saving = false;
 
     canAttemptConnection(): boolean {
@@ -190,10 +196,7 @@ class AutoRestore {
                 }
 
                 // `save` reboots the FC and persists the config. A `diff`/`dump` backup
-                // ends with `save`, so it arrives here as a normal batch line. It never
-                // returns a CLI prompt (the board reboots), so don't wait for one — flag
-                // the save, fire it, and finish. The reboot's disconnect is then treated
-                // as success by handleDisconnect (and this path) instead of a failure.
+                // ends with `save`, so it arrives here as a normal batch line.
                 if (trimmed.toLowerCase() === "save") {
                     await this._finishWithSave(errors);
                     return;
@@ -224,9 +227,9 @@ class AutoRestore {
     }
 
     /**
-     * Issue `save` (which reboots the FC) and report success. Per-line CLI errors are
-     * logged but never fail the restore; only a connection loss BEFORE save (reported via
-     * handleDisconnect with _saving=false) is a failure.
+     * Issue `save` and report whether the FC accepted it. A closed port is the reboot of an accepted
+     * save. A refusal, a command that was not sent and a missing reply are failures. The FC refuses
+     * the save when a line failed after the `batch start` of the backup.
      */
     async _finishWithSave(errors: CliError[]) {
         // Record skipped lines before save so this path and the save-reboot disconnect
@@ -238,10 +241,16 @@ class AutoRestore {
 
         gui_log(i18n.getMessage("buttonSaving"));
         this._saving = true;
-        MSP.send_cli_command("save");
-        await new Promise((resolve) => setTimeout(resolve, SAVE_FLUSH_MS));
+        let failure: string | null = null;
+        try {
+            failure = findCliError(await send("save", { timeoutMs: SAVE_TIMEOUT_MS }));
+        } catch (error) {
+            if (!isConnectionClosedError(error)) {
+                failure = String((error as Error)?.message ?? error);
+            }
+        }
 
-        this._cleanup(true, null);
+        this._cleanup(failure === null, failure);
     }
 
     _cleanup(success: boolean, errorMsg: string | null) {

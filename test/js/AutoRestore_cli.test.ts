@@ -39,7 +39,8 @@ vi.mock("../../src/js/msp/MSPHelper", () => ({ mspHelper: { process_data: vi.fn(
 vi.mock("../../src/js/timers", () => ({ addTimeout: vi.fn(), removeTimeout: vi.fn() }));
 
 import { createPinia, setActivePinia } from "pinia";
-import AutoRestore from "../../src/js/utils/AutoRestore";
+import MSP from "../../src/js/msp";
+import AutoRestore, { type AutoRestoreResult } from "../../src/js/utils/AutoRestore";
 
 describe("AutoRestore — CLI lines", () => {
     beforeEach(() => {
@@ -77,5 +78,89 @@ describe("AutoRestore — CLI lines", () => {
             { command: "set bad = 1", error: "###ERROR IN set: INVALID NAME###" },
             { command: "set slow = 1", error: "Timed out" },
         ]);
+    });
+});
+
+describe("AutoRestore — save", () => {
+    type Restore = { _callback: ((result: AutoRestoreResult) => void) | null; _cliLines: string[] };
+    const restore = AutoRestore as unknown as Restore;
+    const callback = vi.fn();
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.restoreAllMocks();
+        setActivePinia(createPinia());
+        vi.clearAllMocks();
+        restore._callback = callback;
+        restore._cliLines = ["save"];
+    });
+
+    function replyToSave(lines: string[], error: Error | null = null) {
+        sendCliCommand.mockImplementation((_cmd: string, cb?: CliCallback) => cb?.(lines, error));
+    }
+
+    async function runSave() {
+        const run = AutoRestore._sendCliCommands();
+        await vi.runAllTimersAsync();
+        await run;
+    }
+
+    it("reports a failure with the reply of the FC when the FC refuses the save", async () => {
+        const refusal = "###ERROR IN save: PLEASE FIX ERRORS THEN 'SAVE'###";
+        replyToSave([refusal]);
+
+        await runSave();
+
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith({ success: false, errors: refusal, skipped: 0 });
+    });
+
+    it.each([
+        ["does not answer the save", new Error("Timed out")],
+        ["did not get the save", Object.assign(new Error("Not sent"), { notSent: true })],
+    ])("reports a failure when the FC %s", async (_case, error) => {
+        replyToSave([], error);
+
+        await runSave();
+
+        expect(sendCliCommand).toHaveBeenCalledWith("save", expect.any(Function), { timeoutMs: 5000 });
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith({ success: false, errors: error.message, skipped: 0 });
+    });
+
+    it("reports success when the FC says that it reboots", async () => {
+        replyToSave(["# saving", "Rebooting"]);
+
+        await runSave();
+
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith({ success: true, errors: null, skipped: 0 });
+    });
+
+    it("reports success when the port closes before the reply", async () => {
+        replyToSave([], Object.assign(new Error("Serial connection closed"), { connectionClosed: true }));
+
+        await runSave();
+
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith({ success: true, errors: null, skipped: 0 });
+    });
+
+    it("reports success once when the disconnect event ends the save", async () => {
+        let pending: CliCallback | undefined;
+        sendCliCommand.mockImplementation((_cmd: string, cb?: CliCallback) => {
+            pending = cb;
+        });
+        // The cleanup rejects the pending command, as the real queue does.
+        vi.mocked(MSP.disconnect_cleanup).mockImplementation(() => {
+            pending?.([], Object.assign(new Error("Serial connection closed"), { connectionClosed: true }));
+        });
+
+        const run = AutoRestore._sendCliCommands();
+        AutoRestore.handleDisconnect();
+        await run;
+
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith({ success: true, errors: null, skipped: 0 });
     });
 });

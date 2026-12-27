@@ -20,7 +20,7 @@
  */
 
 import semver from "semver";
-import MSP from "./msp";
+import { send } from "../composables/useMspCliSession";
 import { API_VERSION_1_47, API_VERSION_1_48, API_VERSION_1_49 } from "./data_storage";
 import { removeArrayElement, addArrayElement, addArrayElementsAfter } from "./utils/array";
 import { useFlightControllerStore } from "../stores/fc";
@@ -62,11 +62,7 @@ export async function fetchSensorNames() {
     };
 
     try {
-        const output = await new Promise<string[]>((resolve) => {
-            MSP.send_cli_command("sensor_hardware", (response) => {
-                resolve([...response]);
-            });
-        });
+        const output = await send("sensor_hardware");
 
         const text = output.join("\n");
         for (const line of text.split("\n")) {

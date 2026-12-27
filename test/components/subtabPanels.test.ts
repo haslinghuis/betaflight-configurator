@@ -18,12 +18,6 @@
  *
  * If not, see <http://www.gnu.org/licenses/>.
  */
-/**
- * Connects one SubtabNav with its SubtabPanels: pass the result to the `panels` prop of each.
- *
- * The ids are the ones that Reka makes. Reka sets the first on the control, and points the
- * control's aria-controls at the second while that panel is registered.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";

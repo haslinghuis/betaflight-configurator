@@ -22,12 +22,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { ref } from "vue";
+import { ref, type DefineComponent } from "vue";
 import UButton from "@nuxt/ui/components/Button.vue";
+import USelect from "@nuxt/ui/components/Select.vue";
 import SensorsTab from "../../src/components/tabs/SensorsTab.vue";
 import AlignmentAngles from "../../src/components/elements/AlignmentAngles.vue";
+import SettingRow from "../../src/components/elements/SettingRow.vue";
 import * as timers from "../../src/js/timers";
 import { useFlightControllerStore } from "../../src/stores/fc";
+import { sensorTypes } from "../../src/js/sensor_types";
 import { ipCoordinates } from "../../src/js/utils/ipGeolocation";
 import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
@@ -79,10 +82,11 @@ vi.mock("../../libraries/flightIndicators", () => ({
     flightIndicator: () => ({ setRoll() {}, setPitch() {}, setHeading() {}, setAltitude() {} }),
 }));
 const portConflict = vi.hoisted(() => ({ current: null as { port: string; heldBy: string[] } | null }));
+const portsUsable = vi.hoisted(() => ({ current: false }));
 vi.mock("../../src/composables/ports/useFeaturePort", () => ({
     useFeaturePort: () => ({
-        available: ref(false),
-        writable: ref(false),
+        available: ref(portsUsable.current),
+        writable: ref(portsUsable.current),
         options: ref([]),
         selectedIdentifier: ref(null),
         conflict: ref(portConflict.current),
@@ -623,6 +627,47 @@ describe("SensorsTab board alignment wizard", () => {
 
         release();
         await apply;
+    });
+
+    it("disables the port selectors while the full Apply runs", async () => {
+        vi.mocked(sensorTypes).mockResolvedValueOnce({
+            sonar: { elements: ["NONE", "TFMINI"] },
+            opticalflow: { elements: ["NONE", "MT"] },
+        } as unknown as Awaited<ReturnType<typeof sensorTypes>>);
+        const { sensorConfig } = useFlightControllerStore();
+        sensorConfig.sonar_hardware = 1;
+        sensorConfig.opticalflow_hardware = 1;
+        portsUsable.current = true;
+        try {
+            const { wrapper, vm } = await mountWithFullCalResult();
+            const selectorsDisabled = () =>
+                ["rangefinderSerialPort", "opticalflowSerialPort"].map((label) =>
+                    wrapper
+                        .findAllComponents(SettingRow)
+                        .find((row) => row.props("label") === label)!
+                        .findComponent(USelect as unknown as DefineComponent<{ disabled: boolean }>)
+                        .props("disabled"),
+                );
+            let release!: () => void;
+            vm.cal.writeCalValues = vi.fn(
+                () =>
+                    new Promise((resolve) => {
+                        release = () => resolve({ ok: false });
+                    }),
+            );
+            expect(selectorsDisabled()).toEqual([false, false]);
+
+            const apply = vm.applyFullCal();
+            await flushPromises();
+            expect(selectorsDisabled()).toEqual([true, true]);
+
+            release();
+            await apply;
+            await flushPromises();
+            expect(selectorsDisabled()).toEqual([false, false]);
+        } finally {
+            portsUsable.current = false;
+        }
     });
 
     it("ignores a second click while the alignment is being read", async () => {

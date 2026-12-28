@@ -106,7 +106,7 @@
                             <USelect
                                 v-model="rangefinderPortIdentifier"
                                 :items="rangefinderPortOptions"
-                                :disabled="!rangefinderPortWritable"
+                                :disabled="!rangefinderPortWritable || isSavingCal"
                                 class="min-w-40"
                                 size="xs"
                             />
@@ -133,7 +133,7 @@
                             <USelect
                                 v-model="opticalFlowPortIdentifier"
                                 :items="opticalFlowPortOptions"
-                                :disabled="!opticalFlowPortWritable"
+                                :disabled="!opticalFlowPortWritable || isSavingCal"
                                 class="min-w-40"
                                 size="xs"
                             />
@@ -2523,7 +2523,7 @@ const saveConfig = async () => {
 
 /** Writes the form to the FC and reboots it. The caller has already confirmed the port conflicts. */
 const persistConfig = async () => {
-    // Again, for a wizard launch during the caller's prompt or offset write.
+    // Again, for a wizard launch during the caller's prompt.
     if (launchingWizard.value) {
         return false;
     }

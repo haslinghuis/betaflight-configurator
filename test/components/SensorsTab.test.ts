@@ -629,6 +629,27 @@ describe("SensorsTab board alignment wizard", () => {
         await apply;
     });
 
+    it("refuses another save while the full Apply writes the offsets, and then saves once", async () => {
+        data.sendSensorsConfig.mockResolvedValue(undefined);
+        saveToEeprom.mockResolvedValue(undefined);
+        writeFeaturePort.mockResolvedValue(undefined);
+        const { vm } = await mountWithFullCalResult();
+        // The tab-change dialog calls the same function as the Save button, which is disabled here.
+        const { saveConfig } = vm as unknown as { saveConfig: () => Promise<boolean> };
+        let otherSave: boolean | undefined;
+        vm.cal.writeCalValues = vi.fn(async () => {
+            otherSave = await saveConfig();
+            return { ok: true };
+        });
+
+        await vm.applyFullCal();
+
+        expect(otherSave).toBe(false);
+        expect(data.sendSensorsConfig).toHaveBeenCalledOnce();
+        expect(useFlightControllerStore().sensorAlignment.align_mag).toBe(1);
+        expect(gui_log).toHaveBeenCalledWith("magCalibrationFullApplied");
+    });
+
     it("disables the port selectors while the full Apply runs", async () => {
         vi.mocked(sensorTypes).mockResolvedValueOnce({
             sonar: { elements: ["NONE", "TFMINI"] },

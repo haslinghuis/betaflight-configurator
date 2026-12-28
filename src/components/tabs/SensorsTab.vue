@@ -2508,7 +2508,9 @@ const loadConfig = async () => {
 
 const saveConfig = async () => {
     // The wizard's alignment read would overwrite the store copy this save is about to encode.
-    if (launchingWizard.value) {
+    // During a calibration write, a save from the tab-change dialog would store the new offsets
+    // with the old alignment.
+    if (launchingWizard.value || isSavingCal.value) {
         return false;
     }
 

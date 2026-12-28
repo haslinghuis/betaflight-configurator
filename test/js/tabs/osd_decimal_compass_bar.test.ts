@@ -44,8 +44,9 @@ const WAYPOINT_FIELDS = [
 ];
 
 // The tail of the firmware's osd_items_e after OSD_BATTERY_PROFILE_NAME, per set of compile flags
-// (betaflight/betaflight#15123). OSD_DECIMAL_COMPASS_BAR is unconditional and always last.
-const FIRMWARE_LAYOUTS = [
+// (betaflight/betaflight#15123). OSD_DECIMAL_COMPASS_BAR is unconditional, and only the radar elements
+// (betaflight/betaflight#15780) come after it.
+const FIRMWARE_LAYOUTS: { buildOptions: string[]; gatedFields: string[]; laterFields?: string[] }[] = [
     { buildOptions: ["USE_GPS"], gatedFields: [] },
     { buildOptions: ["USE_PITOT"], gatedFields: ["PITOT_AIRSPEED"] },
     { buildOptions: ["USE_POSITION_HOLD"], gatedFields: ["POS_HOLD_READY"] },
@@ -53,6 +54,12 @@ const FIRMWARE_LAYOUTS = [
     {
         buildOptions: ["USE_GPS", "USE_FLIGHT_PLAN", "USE_OSD_HD", "USE_POSITION_HOLD", "USE_PITOT"],
         gatedFields: [...WAYPOINT_FIELDS, "NAV_MAP", "POS_HOLD_READY", "PITOT_AIRSPEED"],
+    },
+    { buildOptions: ["USE_RADAR"], gatedFields: [], laterFields: ["RADAR_PEER", "RADAR_HUD"] },
+    {
+        buildOptions: ["USE_PITOT", "USE_RADAR"],
+        gatedFields: ["PITOT_AIRSPEED"],
+        laterFields: ["RADAR_PEER", "RADAR_HUD"],
     },
 ];
 
@@ -86,11 +93,18 @@ describe("OSD decimal compass bar", () => {
         expect(selectFields(API_VERSION_1_49)).not.toContain(ELEMENT);
     });
 
-    it.each(FIRMWARE_LAYOUTS)("follows the firmware enum order with $buildOptions", ({ buildOptions, gatedFields }) => {
-        const names = selectFields(API_VERSION_1_50, buildOptions);
+    it.each(FIRMWARE_LAYOUTS)(
+        "follows the firmware enum order with $buildOptions",
+        ({ buildOptions, gatedFields, laterFields = [] }) => {
+            const names = selectFields(API_VERSION_1_50, buildOptions);
 
-        expect(names.slice(names.indexOf("BATTERY_PROFILE_NAME") + 1)).toEqual([...gatedFields, ELEMENT]);
-    });
+            expect(names.slice(names.indexOf("BATTERY_PROFILE_NAME") + 1)).toEqual([
+                ...gatedFields,
+                ELEMENT,
+                ...laterFields,
+            ]);
+        },
+    );
 
     it("is listed once when the fields are chosen again on reconnect", () => {
         selectFields(API_VERSION_1_50);

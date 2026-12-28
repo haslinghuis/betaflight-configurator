@@ -112,6 +112,7 @@ jobs:
         run: |
           pushd android >/dev/null
           ./gradlew clean
+          ./gradlew :app:testDebugUnitTest
           ./gradlew assembleDebug
           popd >/dev/null
 

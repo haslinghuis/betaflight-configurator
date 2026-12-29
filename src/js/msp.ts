@@ -492,14 +492,15 @@ const MSP = {
         const bufferOut = code <= 254 ? this.encode_message_v1(code, data) : this.encode_message_v2(code, data);
         const view = new Uint8Array(bufferOut);
 
-        // Per-code serialisation: an errorAware request whose code matches an in-flight
-        // errorAware entry with a DIFFERENT buffer parks behind it (identical buffers
-        // dedup and attach instead). Same-code legacy entries never cause parking.
+        // Per-code serialisation: an errorAware request parks behind an in-flight errorAware
+        // entry of its code with a DIFFERENT buffer (identical buffers dedup and attach
+        // instead), and behind parked requests of its code, so that it does not overtake them.
+        // Same-code legacy entries never cause parking.
         if (errorAware) {
             const differentInFlight = this.callbacks.some(
                 (i) => i.errorAware && i.code === code && !this._buffer_matches(i, view),
             );
-            if (differentInFlight) {
+            if (differentInFlight || this.parked.has(code)) {
                 this._park(code, {
                     code,
                     requestBuffer: bufferOut,

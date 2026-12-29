@@ -312,6 +312,89 @@ describe("MSP promise semantics", () => {
 
             expect(MSP.callbacks).toHaveLength(0);
         });
+
+        // The first payload byte of each request on the wire, in send order.
+        function wireValues() {
+            return serialSendSpy.mock.calls.map((call) => new Uint8Array(call[0] as ArrayBuffer)[5]);
+        }
+
+        it.each([{ values: [1, 2, 1] }, { values: [1, 2, 1, 2, 1] }, { values: [1, 2, 2, 1, 3, 1] }])(
+            "sends $values in call order, one per reply, and settles each with its own reply",
+            async ({ values }) => {
+                const settled: number[] = [];
+                const promises = values.map((value, index) =>
+                    MSP.promise(EEPROM_WRITE_CODE, [value]).then((response) => {
+                        settled.push(index);
+                        return response!.data.getUint8(0);
+                    }),
+                );
+
+                for (let i = 0; i < values.length; i++) {
+                    expect(wireValues()).toEqual(values.slice(0, i + 1));
+                    readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, [values[i]]));
+                    await vi.advanceTimersByTimeAsync(0);
+                    expect(settled).toHaveLength(i + 1);
+                }
+
+                await expect(Promise.all(promises)).resolves.toEqual(values);
+                expect(settled).toEqual(values.map((_, index) => index));
+                expect(MSP.callbacks).toHaveLength(0);
+                expect(MSP.parked.size).toBe(0);
+                expect(vi.getTimerCount()).toBe(0);
+            },
+        );
+
+        it("keeps the order and rejects each request when all replies are lost", async () => {
+            const values = [1, 2, 1];
+            const results = Promise.allSettled(values.map((value) => MSP.promise(EEPROM_WRITE_CODE, [value])));
+
+            await vi.advanceTimersByTimeAsync(MSP.TIMEOUT * MSP.MAX_RETRIES * values.length);
+
+            for (const result of await results) {
+                expect(result).toMatchObject({ status: "rejected", reason: expect.any(MspTimeoutError) });
+            }
+            expect(wireValues()).toEqual(values.flatMap((value) => new Array(MSP.MAX_RETRIES).fill(value)));
+            expect(MSP.callbacks).toHaveLength(0);
+            expect(MSP.parked.size).toBe(0);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it("rejects each queued request on cleanup, and the next request sends at once", async () => {
+            const results = Promise.allSettled([1, 2, 1].map((value) => MSP.promise(EEPROM_WRITE_CODE, [value])));
+            expect(MSP.parked.get(EEPROM_WRITE_CODE)).toHaveLength(2);
+
+            MSP.callbacks_cleanup();
+
+            for (const result of await results) {
+                expect(result).toMatchObject({ status: "rejected", reason: expect.any(MspCancelledError) });
+            }
+
+            const next = MSP.promise(EEPROM_WRITE_CODE, [3]);
+            expect(wireValues()).toEqual([1, 3]);
+            readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, [3]));
+            await expect(next).resolves.toMatchObject({ command: EEPROM_WRITE_CODE });
+        });
+
+        it("parks a request made in a legacy callback behind the requests that are already parked", async () => {
+            let late: Promise<unknown> | undefined;
+            MSP.send_message(EEPROM_WRITE_CODE, [1], false, () => {
+                late = MSP.promise(EEPROM_WRITE_CODE, [3]);
+            });
+            const first = MSP.promise(EEPROM_WRITE_CODE, [1]);
+            const second = MSP.promise(EEPROM_WRITE_CODE, [2]);
+            expect(wireValues()).toEqual([1, 1]);
+
+            readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, [1]));
+            await first;
+            expect(wireValues()).toEqual([1, 1, 2]);
+
+            readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, [2]));
+            await second;
+            expect(wireValues()).toEqual([1, 1, 2, 3]);
+
+            readFrame(v1ResponseFrame(EEPROM_WRITE_CODE, [3]));
+            await expect(late).resolves.toMatchObject({ command: EEPROM_WRITE_CODE });
+        });
     });
 
     describe("truncated reply", () => {

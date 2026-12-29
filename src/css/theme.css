@@ -114,8 +114,9 @@ html {
     --warning-500: #ff6600;
     --warning-600: #e65c00;
     /* Dark rust used as foreground on light surfaces and on warning-tinted backgrounds — */
-    /* meets WCAG 1.4.11 3:1 against --surface-400 (#d6d6d6) where -500/-600 do not. */
-    --warning-700: #b34700;
+    /* meets WCAG 1.4.11 3:1 against --surface-400 (#d6d6d6) where -500/-600 do not, */
+    /* and 4.5:1 for text on a 15% --warning-500 fill over --surface-100. */
+    --warning-700: #a84300;
     /* Same for success text: 5:1 against white, where -500/-600 are under 2:1. */
     --success-700: #4d7c0f;
     /* Initialising and other in-progress states. */

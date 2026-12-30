@@ -1,6 +1,29 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import Features from "../../src/js/Features";
+import { MIXER_IDS } from "../../src/js/utils/servoMixerModel";
 import { nextTick } from "vue";
 import FailsafeTab from "../../src/components/tabs/FailsafeTab.vue";
 import MSP from "../../src/js/msp";
@@ -107,6 +130,44 @@ describe("Failsafe channel badges", () => {
         return vm.activeChannels.map((channel) => channel.assignments.map((badge) => badge.label));
     }
 
+    it("uses the same output numbers as Servos for a flying wing and its forwarded channels", async () => {
+        const fcStore = useFlightControllerStore();
+        fcStore.mixerConfig.mixer = MIXER_IDS.FLYING_WING;
+        fcStore.servoConfig.push({ ...fcStore.servoConfig[1], indexOfChannelToForward: 3 });
+        wrapper = mountTab();
+        await flushPromises();
+
+        expect(labels()[3]).toEqual(["failsafeChannelServoBadge 1 1100 1900"]);
+        expect(labels()[6]).toContain("failsafeChannelServoBadge 3 1000 2000");
+        expect(labels()[2]).toEqual(["failsafeChannelServoBadge 4 1000 2000"]);
+    });
+
+    it("shows both physical outputs when the heli mixer and servo tilt share a forwarded target", async () => {
+        const fcStore = useFlightControllerStore();
+        fcStore.mixerConfig.mixer = MIXER_IDS.HELI_120_CCPM;
+        const features = new Features({ apiVersion: fcStore.config.apiVersion });
+        fcStore.features.features = features;
+        wrapper = mountTab();
+        await flushPromises();
+
+        expect(labels()[6]).toEqual(["failsafeChannelServoBadge 1 1000 2000"]);
+        fcStore.features.features.enable("SERVO_TILT");
+        expect(labels()[6]).toEqual(["failsafeChannelServoBadge 1 1000 2000", "failsafeChannelServoBadge 5 1000 2000"]);
+        expect(labels()[2]).toEqual(["failsafeChannelServoBadge 3 1000 2000"]);
+    });
+
+    it("places forwarded outputs after the servo tilt pair", async () => {
+        const fcStore = useFlightControllerStore();
+        const features = new Features({ apiVersion: fcStore.config.apiVersion });
+        features.enable("SERVO_TILT");
+        fcStore.features.features = features;
+        wrapper = mountTab();
+        await flushPromises();
+
+        expect(labels()[6]).toContain("failsafeChannelServoBadge 1 1000 2000");
+        expect(labels()[2]).toEqual(["failsafeChannelServoBadge 3 1000 2000"]);
+    });
+
     it("labels aux channels with their mode ranges and forwarding servos", async () => {
         wrapper = mountTab();
         await flushPromises();
@@ -114,7 +175,7 @@ describe("Failsafe channel badges", () => {
         expect(labels()).toEqual([
             [],
             [],
-            ["failsafeChannelServoBadge 3 1000 2000"], // servo 3 forwards yaw
+            ["failsafeChannelServoBadge 2 1000 2000"], // second forwarded output
             [],
             ["ARM 1700–2100"],
             ["ANGLE 1300–1700"],

@@ -53,6 +53,7 @@ export function useFailsafeData() {
         // Servos that forward an RC channel are labelled on that channel. Builds without
         // servos have no Servos tab and answer this request with an error, so skip it there.
         if (navigationStore.allowedTabs.includes("servos")) {
+            await MSP.promise(MSPCodes.MSP_MIXER_CONFIG);
             await MSP.promise(MSPCodes.MSP_SERVO_CONFIGURATIONS);
         }
         await MSP.promise(MSPCodes.MSP_MODE_RANGES);

@@ -22,6 +22,7 @@
 import MSP from "@/js/msp";
 import MSPCodes from "@/js/msp/MSPCodes";
 import { useInterval } from "@/composables/useInterval";
+import { useFlightControllerStore } from "@/stores/fc";
 
 /**
  * MSP traffic for the Servos tab: the initial load and the live servo / status polling.
@@ -32,8 +33,18 @@ export function useServosData() {
 
     /** Fetch everything the tab renders from; the replies land in FC. */
     const loadServoConfigs = async () => {
+        // Mixer mode and SERVO_TILT decide which firmware servo each physical
+        // output carries; don't rely on another tab having loaded them.
+        await MSP.promise(MSPCodes.MSP_MIXER_CONFIG);
+        await MSP.promise(MSPCodes.MSP_FEATURE_CONFIG);
         await MSP.promise(MSPCodes.MSP_SERVO_CONFIGURATIONS);
-        await MSP.promise(MSPCodes.MSP_SERVO_MIX_RULES);
+        const rulesReply = await MSP.promise(MSPCodes.MSP_SERVO_MIX_RULES);
+        // An error reply resolves without reaching the decoder, so the store still has the old list.
+        if (rulesReply?.unsupported) {
+            const fcStore = useFlightControllerStore();
+            fcStore.servoRules = [];
+            fcStore.servoRulesParseOk = false;
+        }
         await MSP.promise(MSPCodes.MSP_RC);
         await MSP.promise(MSPCodes.MSP_BOXNAMES);
     };

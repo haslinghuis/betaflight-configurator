@@ -395,6 +395,7 @@ import BaseTab from "./BaseTab.vue";
 import UiBox from "@/components/elements/UiBox.vue";
 import SettingRow from "@/components/elements/SettingRow.vue";
 import WikiButton from "@/components/elements/WikiButton.vue";
+import { servoLayoutOptions, servoSlotLayout } from "@/js/utils/servoMixerModel";
 import { i18n } from "@/js/localization";
 import adjustBoxNameIfPeripheralWithModeID from "@/js/peripherals";
 import semver from "semver";
@@ -441,7 +442,6 @@ const auxConfig = computed(() => fcStore.auxConfig);
 const auxConfigIds = computed(() => fcStore.auxConfigIds);
 const modeRanges = computed(() => fcStore.modeRanges);
 const rssiConfig = computed(() => fcStore.rssiConfig);
-const servoConfig = computed(() => fcStore.servoConfig);
 
 // --- Dirty state tracking ---
 
@@ -537,8 +537,6 @@ const sanityCheckItems = computed(() => [
 // the fallback value can be chosen with the consequence in view.
 type ChannelAssignments = { label: string }[][];
 
-const CHANNEL_FORWARDING_DISABLED = 255;
-
 function collectChannelAssignments(channelCount: number): ChannelAssignments {
     const assignments: ChannelAssignments = Array.from({ length: channelCount }, () => []);
 
@@ -576,18 +574,23 @@ function addModeAssignments(assignments: ChannelAssignments, modeIndex: number) 
 
 // A servo with channel forwarding follows that channel, scaled onto the servo's min..max.
 function addServoAssignments(assignments: ChannelAssignments) {
-    servoConfig.value.forEach((servo, servoIndex) => {
+    const options = servoLayoutOptions(fcStore);
+    const layout = servoSlotLayout(fcStore.mixerConfig.mixer, options);
+    for (const [slot, target] of layout.entries()) {
+        if (!options.forwardedServos.includes(target)) continue;
+
+        const servo = fcStore.servoConfig[target];
         const channel = servo.indexOfChannelToForward;
-        if (channel === CHANNEL_FORWARDING_DISABLED || channel >= assignments.length) return;
+        if (channel >= assignments.length) continue;
 
         assignments[channel].push({
             label: i18n.getMessage("failsafeChannelServoBadge", {
-                servo: servoIndex + 1,
+                servo: slot + 1,
                 min: servo.min,
                 max: servo.max,
             }),
         });
-    });
+    }
 }
 
 const activeChannels = computed(() => {

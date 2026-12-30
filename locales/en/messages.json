@@ -3243,6 +3243,80 @@
     "servosLiveMode": {
         "message": "Enable Live mode"
     },
+    "servosMixerRulesTitle": {
+        "message": "Servo Mixer"
+    },
+    "servosMixerRulesDesc": {
+        "message": "Each rule feeds an input onto a servo output. Rules on the same output add together."
+    },
+    "servosMixerBuiltinHint": {
+        "message": "The firmware supplies these read-only rules. To edit your own rules, select Custom Airplane or Custom Tricopter on the Motors tab. Both also require a custom motor mix (mmix in the CLI)."
+    },
+    "servosMixerOutput": {
+        "message": "Output"
+    },
+    "servosMixerInput": {
+        "message": "Input"
+    },
+    "servosMixerRate": {
+        "message": "Rate (%)"
+    },
+    "servosMixerSpeed": {
+        "message": "Speed"
+    },
+    "servosMixerSpeedHelp": {
+        "message": "Limits how fast the input can change. Set 0 for no limit. Smaller positive values are slower."
+    },
+    "servosMixerMin": {
+        "message": "Min (%)"
+    },
+    "servosMixerMax": {
+        "message": "Max (%)"
+    },
+    "servosMixerBox": {
+        "message": "Box"
+    },
+    "servosMixerBoxAlways": {
+        "message": "Always"
+    },
+    "servosMixerBoxHelp": {
+        "message": "Select Always to keep the rule active. Select SERVO1, SERVO2 or SERVO3 to apply it only when that mode is active. These modes are available only on Custom Airplane. Set them on the Modes tab."
+    },
+    "servosMixerAddRule": {
+        "message": "Add rule"
+    },
+    "servosMixerDeleteRule": {
+        "message": "Delete rule"
+    },
+    "servosMixerRuleFieldLabel": {
+        "message": "Rule {{index}}: {{field}}",
+        "description": "Accessible name for one control in the servo mixer rule editor, e.g. 'Rule 1: Rate'"
+    },
+    "servosMixerNoRules": {
+        "message": "No custom servo mixer rules."
+    },
+    "servosMixerLoadFailed": {
+        "message": "Couldn't read the servo mixer rules from the flight controller. Saving is disabled so your rules aren't overwritten. Reconnect to retry."
+    },
+    "servosMixerRulesInvalid": {
+        "message": "Check servo mixer rule {{rules}} before saving. Rate must be between -100 and 100 and cannot be 0 because 0 ends the rule list. Min and Max must be between 0 and 100 with Min below Max."
+    },
+    "servosMixerCliHint": {
+        "message": "In the CLI, the smix command uses firmware servo numbers instead: {{map}}."
+    },
+    "servosMixerOutputServo": {
+        "message": "Servo {{index}}"
+    },
+    "servosMixerOutputNotDriven": {
+        "message": "{{name}} (unused)"
+    },
+    "servosOutputUnusedCliServo": {
+        "message": "Unused (CLI servo {{index}})",
+        "description": "Visible label for an unused servo row, also used inside 'Forward channel X to servo ...'"
+    },
+    "servosCliServoHint": {
+        "message": "In the CLI, the servo command uses firmware servo numbers instead: {{map}}."
+    },
     "gpsHead": {
         "message": "General"
     },

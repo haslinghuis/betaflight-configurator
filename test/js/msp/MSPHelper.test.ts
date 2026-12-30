@@ -40,6 +40,51 @@ describe("MspHelper", () => {
         fcStore = useFlightControllerStore();
     });
     describe("process_data", () => {
+        const servoMixFrame = (bytes: number[]) => ({
+            code: MSPCodes.MSP_SERVO_MIX_RULES,
+            dataView: new MspDataView(new Uint8Array(bytes.map((v) => v & 0xff)).buffer),
+            crcError: false,
+            unsupported: 0,
+            callbacks: [],
+        });
+        it("handles MSP_SERVO_MIX_RULES with a valid payload", () => {
+            // Rate is signed (-50 round-trips); min/max are unsigned 0..100.
+            mspHelper.process_data(servoMixFrame([3, 0, 100, 5, 0, 100, 0, 4, 0, -50, 0, 20, 80, 1]));
+
+            expect(fcStore.servoRulesParseOk).toBe(true);
+            expect(fcStore.servoRules).toEqual([
+                { target: 3, input: 0, rate: 100, speed: 5, min: 0, max: 100, box: 0 },
+                { target: 4, input: 0, rate: -50, speed: 0, min: 20, max: 80, box: 1 },
+            ]);
+        });
+        it("reads MSP_SERVO_MIX_RULES min/max as unsigned bytes", () => {
+            // A stored 156 (a -100 written without validation) must read as
+            // 156, so it shows up as out of range instead of a valid -100.
+            mspHelper.process_data(servoMixFrame([3, 0, 100, 0, 156, 100, 0]));
+
+            expect(fcStore.servoRules[0].min).toBe(156);
+        });
+        it("handles an empty MSP_SERVO_MIX_RULES payload as zero rules", () => {
+            mspHelper.process_data(servoMixFrame([]));
+
+            expect(fcStore.servoRules).toEqual([]);
+            expect(fcStore.servoRulesParseOk).toBe(true);
+        });
+        it("flags a malformed MSP_SERVO_MIX_RULES payload so Save can't wipe the FC rules", () => {
+            mspHelper.process_data(servoMixFrame([1, 2, 3, 4, 5, 6, 7, 8, 9]));
+
+            expect(fcStore.servoRules).toEqual([]);
+            expect(fcStore.servoRulesParseOk).toBe(false);
+        });
+        it("flags an MSP_SERVO_MIX_RULES payload with more rules than a save can send", () => {
+            mspHelper.process_data(servoMixFrame(new Array(16 * 7).fill(0)));
+            expect(fcStore.servoRules).toHaveLength(16);
+            expect(fcStore.servoRulesParseOk).toBe(true);
+
+            mspHelper.process_data(servoMixFrame(new Array(17 * 7).fill(0)));
+            expect(fcStore.servoRules).toEqual([]);
+            expect(fcStore.servoRulesParseOk).toBe(false);
+        });
         it("refuses to process data with crc-error", () => {
             let callbackCalled = false;
 
@@ -268,6 +313,46 @@ describe("MspHelper", () => {
             expect(q.x).toBeCloseTo(-1, 3);
             expect(q.y).toBeCloseTo(0, 3);
             expect(q.z).toBeCloseTo(16384 / 32767, 3);
+        });
+    });
+
+    describe("sendServoMixRules", () => {
+        const reply = (unsupported: number) => ({
+            command: MSPCodes.MSP_SET_SERVO_MIX_RULE,
+            data: new MspDataView(new ArrayBuffer(0)),
+            length: 0,
+            crcError: false,
+            unsupported,
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("stops at the first rule the flight controller rejects", async () => {
+            const promise = vi
+                .spyOn(MSP, "promise")
+                .mockResolvedValueOnce(reply(0))
+                .mockResolvedValueOnce(reply(1))
+                .mockResolvedValue(reply(0));
+
+            await expect(mspHelper.sendServoMixRules()).rejects.toThrow("rule 2");
+            expect(promise).toHaveBeenCalledTimes(2);
+        });
+
+        it("sends all 16 slots in firmware order and clears every trailing rule", async () => {
+            const promise = vi.spyOn(MSP, "promise").mockResolvedValue(reply(0));
+            fcStore.servoRules = [{ target: 4, input: 1, rate: -50, speed: 5, min: 20, max: 80, box: 2 }];
+
+            await mspHelper.sendServoMixRules();
+
+            expect(promise).toHaveBeenCalledTimes(16);
+            promise.mock.calls.forEach(([code, data], slot) => {
+                expect(code).toBe(MSPCodes.MSP_SET_SERVO_MIX_RULE);
+                // slot, target, input, rate (int8), speed, min, max, box
+                const expected = slot === 0 ? [0, 4, 1, 206, 5, 20, 80, 2] : [slot, 0, 0, 0, 0, 0, 0, 0];
+                expect([...(data as MspBuffer)]).toEqual(expected);
+            });
         });
     });
 

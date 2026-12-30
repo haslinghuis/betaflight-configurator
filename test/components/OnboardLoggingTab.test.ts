@@ -30,17 +30,15 @@ import OnboardLoggingTab from "../../src/components/tabs/OnboardLoggingTab.vue";
 import MSP from "../../src/js/msp";
 import MSPCodes from "../../src/js/msp/MSPCodes";
 import { mspHelper } from "../../src/js/msp/MSPHelper";
+import { reinitializeConnection } from "../../src/js/connection_session";
 import FileSystem from "../../src/js/FileSystem";
 import { useConnectionStore } from "../../src/stores/connection";
 import { useFlightControllerStore } from "../../src/stores/fc";
 
-vi.mock("../../src/js/msp", () => ({ default: { promise: vi.fn(), send_message: vi.fn() } }));
+vi.mock("../../src/js/msp", () => ({ default: { promise: vi.fn(), send_message: vi.fn(), stopRetries: vi.fn() } }));
 vi.mock("../../src/js/sensor_types", () => ({ sensorTypes: vi.fn(async () => ({ gyro: { elements: [] } })) }));
 vi.mock("../../src/js/Analytics", () => ({ getTracking: () => null }));
-const saveToEeprom = vi.hoisted(() => vi.fn());
-const reboot = vi.hoisted(() => vi.fn());
-
-vi.mock("../../src/composables/useReboot", () => ({ useReboot: () => ({ saveToEeprom, reboot }) }));
+vi.mock("../../src/js/connection_session", () => ({ reinitializeConnection: vi.fn() }));
 vi.mock("../../src/js/tab_adapters", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../src/js/tab_adapters")>()),
     tabSwitchCleanup: (callback: () => void) => callback(),
@@ -138,6 +136,10 @@ function flashTools(wrapper: Wrapper) {
         .filter((label) => FLASH_TOOL_LABELS.includes(label as string));
 }
 
+function requestsFor(code: number) {
+    return vi.mocked(MSP.promise).mock.calls.filter(([request]) => request === code);
+}
+
 function eraseRequested() {
     return vi.mocked(MSP.send_message).mock.calls.some(([code]) => code === MSPCodes.MSP_DATAFLASH_ERASE);
 }
@@ -147,7 +149,7 @@ async function saveAndErase(wrapper: Wrapper) {
     const fcStore = useFlightControllerStore();
     fcStore.dataflash.usedSize = 16;
     const connectionStore = useConnectionStore();
-    connectionStore.connectedTo = "serial";
+    connectionStore.connectedTo = { type: "serial", id: "/dev/ttyACM0" };
     connectionStore.connectionValid = true;
 
     vi.mocked(MSP.send_message).mockImplementation((code, _data, _callbackAfterSend, callback) => {
@@ -222,7 +224,8 @@ describe("Onboard logging dataflash section", () => {
         await selectDevice(wrapper, FLASH);
         await click(wrapper, "saveAndReboot");
 
-        expect(saveToEeprom).toHaveBeenCalledOnce();
+        expect(requestsFor(MSPCodes.MSP_EEPROM_WRITE)).toHaveLength(1);
+        expect(reinitializeConnection).toHaveBeenCalledOnce();
         expect(flashTools(wrapper)).toEqual(FLASH_TOOL_LABELS);
         expect(wrapper.text()).not.toContain("dataflashLoggingDeviceNotFlashNote");
     });
@@ -238,6 +241,9 @@ describe("Onboard logging dataflash section", () => {
         await selectDevice(wrapper, FLASH);
         await click(wrapper, "saveAndReboot");
 
+        expect(requestsFor(MSPCodes.MSP_SET_BLACKBOX_CONFIG)).toHaveLength(1);
+        expect(requestsFor(MSPCodes.MSP_EEPROM_WRITE)).toHaveLength(0);
+        expect(reinitializeConnection).not.toHaveBeenCalled();
         expect(flashTools(wrapper)).toEqual([]);
         expect(wrapper.text()).toContain("dataflashLoggingDeviceNotFlashNote");
     });
@@ -245,11 +251,16 @@ describe("Onboard logging dataflash section", () => {
     it("keeps the flash tools hidden when the EEPROM write of onboard flash as the device fails", async () => {
         wrapper = await mountWithSavedDevice(NO_LOGGING);
         vi.spyOn(console, "error").mockImplementation(() => {});
-        saveToEeprom.mockRejectedValue(new Error("EEPROM write timed out"));
+        vi.mocked(MSP.promise).mockImplementation(async (code) => {
+            if (code === MSPCodes.MSP_EEPROM_WRITE) {
+                throw new Error("EEPROM write timed out");
+            }
+        });
         await selectDevice(wrapper, FLASH);
         await click(wrapper, "saveAndReboot");
 
-        expect(reboot).not.toHaveBeenCalled();
+        expect(requestsFor(MSPCodes.MSP_EEPROM_WRITE)).toHaveLength(1);
+        expect(reinitializeConnection).not.toHaveBeenCalled();
         expect(flashTools(wrapper)).toEqual([]);
     });
 
@@ -264,9 +275,10 @@ describe("Onboard logging dataflash section", () => {
         await selectDevice(wrapper, NO_LOGGING);
         await click(wrapper, "saveAndReboot");
 
-        expect(vi.mocked(MSP.promise).mock.calls.some(([code]) => code === MSPCodes.MSP_SET_BLACKBOX_CONFIG)).toBe(
-            true,
-        );
+        expect(requestsFor(MSPCodes.MSP_SET_BLACKBOX_CONFIG)).toHaveLength(1);
+        expect(requestsFor(MSPCodes.MSP_SET_ADVANCED_CONFIG)).toHaveLength(1);
+        expect(requestsFor(MSPCodes.MSP_EEPROM_WRITE)).toHaveLength(0);
+        expect(reinitializeConnection).not.toHaveBeenCalled();
         expect(flashTools(wrapper)).toEqual([]);
     });
 

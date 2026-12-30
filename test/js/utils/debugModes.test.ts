@@ -14,7 +14,9 @@ import {
     API_VERSION_1_47,
     API_VERSION_1_48,
     API_VERSION_1_49,
+    API_VERSION_1_50,
 } from "../../../src/js/data_storage";
+import { FIRMWARE_DEBUG_MODES } from "../../../src/js/debug_modes_table";
 
 describe("debugModes helper", () => {
     describe("getDebugModes", () => {
@@ -70,11 +72,18 @@ describe("debugModes helper", () => {
             expect(modes.indexOf("PITOT")).toBe(modes.length - 1);
         });
 
+        it("appends MSP_DISPLAYPORT at API 1.50", () => {
+            expect(getDebugModes(API_VERSION_1_49)).not.toContain("MSP_DISPLAYPORT");
+            expect(getDebugModeIndex("MSP_DISPLAYPORT", API_VERSION_1_50)).toBe(116);
+            expect(getDebugFieldNames(API_VERSION_1_50).MSP_DISPLAYPORT["debug[0]"]).toContain("Bytes Sent");
+        });
+
         it("resolves an API version newer than the generated table to the newest entry", () => {
             // A firmware reporting an API version this build has no table for still
             // decodes through the closest known enum rather than falling back to the
             // oldest one.
-            expect(getDebugModes("1.50.0")).toEqual(getDebugModes(API_VERSION_1_49));
+            const newest = Object.keys(FIRMWARE_DEBUG_MODES).at(-1);
+            expect(getDebugModes("1.999.0")).toEqual(getDebugModes(newest));
             expect(getDebugModes("1.47.3")).toEqual(getDebugModes(API_VERSION_1_47));
         });
 

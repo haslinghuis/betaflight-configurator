@@ -19,13 +19,8 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import {
-    Float32Bits,
-    type AnyMavlinkFrame,
-    type MavlinkFrame,
-    type MavlinkMessageInput,
-    type MavlinkMessageName,
-} from "./codec";
+import { Float32Bits, type AnyMavlinkFrame, type MavlinkFrame, type MavlinkMessageInput } from "./codec";
+import { addressedTo, type MavlinkSender, type MavlinkTarget } from "./addressing";
 import {
     MAV_CMD,
     MAV_PARAM_ERROR,
@@ -44,19 +39,11 @@ export interface MavlinkParam {
     value: number;
 }
 
-export interface ParamTarget {
-    sysid: number;
-    compid: number;
-}
-
-/** What the client needs from a link: a way to send. Frames are fed in through handleFrame(). */
-export interface ParamSender {
-    send<N extends MavlinkMessageName>(name: N, input: MavlinkMessageInput<N>): Promise<boolean>;
-}
-
 export interface ParamClientOptions {
     /** How long a list may go quiet, or a reply take, before asking again. */
     timeoutMs?: number;
+    /** Our own ids: a reply addressed to another ground station is not ours. */
+    self?: MavlinkTarget;
     /** How many times a request is sent before giving up. */
     attempts?: number;
 }
@@ -169,6 +156,7 @@ export class MavlinkParamClient {
     readonly params = new Map<string, MavlinkParam>();
     private readonly timeoutMs: number;
     private readonly attempts: number;
+    private readonly self: MavlinkTarget | null;
     private readonly waiters = new Set<Waiter>();
     /** Ends each pending operation as unanswered; run by dispose(). */
     private readonly cancellers = new Set<() => void>();
@@ -177,17 +165,22 @@ export class MavlinkParamClient {
     private disposed = false;
 
     constructor(
-        private readonly sender: ParamSender,
-        private readonly target: ParamTarget,
+        private readonly sender: MavlinkSender,
+        private readonly target: MavlinkTarget,
         options: ParamClientOptions = {},
     ) {
         this.timeoutMs = options.timeoutMs ?? 1000;
         this.attempts = options.attempts ?? 3;
+        this.self = options.self ?? null;
     }
 
-    /** Feed every frame from the link. Frames from other systems are ignored. */
+    /** Feed every frame from the link. Frames from other systems, or for another ground station, are ignored. */
     handleFrame(frame: AnyMavlinkFrame): void {
-        if (frame.sysid !== this.target.sysid || frame.compid !== this.target.compid) {
+        if (
+            frame.sysid !== this.target.sysid ||
+            frame.compid !== this.target.compid ||
+            !addressedTo(frame, this.self)
+        ) {
             return;
         }
         if (frame.name === "PARAM_VALUE") {
@@ -258,12 +251,6 @@ export class MavlinkParamClient {
             this.cancellers.add(finish);
             ask();
         });
-    }
-
-    /** Reads one parameter by id. Resolves null when the vehicle does not have it or never answers. */
-    async read(id: string): Promise<MavlinkParam | null> {
-        const found = await this.lookup(id);
-        return found === "missing" ? null : found;
     }
 
     /** Reads one parameter by id: "missing" when the vehicle says it has none, null when it never answers. */
@@ -343,11 +330,14 @@ export class MavlinkParamClient {
 
     /** Writes the parameters to flash. The firmware refuses while armed (MAV_RESULT_TEMPORARILY_REJECTED). */
     save(): Promise<SaveResult> {
+        // Sent with this client's own retries and wait, like its other requests. As in the command
+        // client, a resend raises the confirmation counter, which tells the vehicle it is a repeat.
+        let sent = 0;
         return this.request<SaveResult>(
             () =>
                 this.send("COMMAND_LONG", {
                     command: MAV_CMD.PREFLIGHT_STORAGE,
-                    confirmation: 0,
+                    confirmation: Math.min(sent++, 255),
                     param1: PREFLIGHT_STORAGE_PARAMETER_ACTION.PARAM_WRITE_PERSISTENT,
                     param2: 0,
                     param3: 0,

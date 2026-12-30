@@ -251,13 +251,28 @@ describe("useMavlinkParamsStore", () => {
             expect(store.params[1]).toMatchObject({ id: "AP_LAND_RATE", min: null, max: null });
         });
 
+        it("keeps the list read over MAVLink when the CLI description fails", async () => {
+            vi.spyOn(console, "warn").mockImplementation(() => {});
+            useConnectionStore().connectionValid = true;
+            msp.duringSettingInfo = () => {
+                throw new Error("MSP link closed");
+            };
+            await store.load();
+            expect(store.loadedFrom).toBe("mavlink");
+            expect(store.loading).toBe(false);
+            expect(store.params.map((p) => [p.id, p.value, p.options])).toEqual([
+                ["AP_MAX_VEL", 500, null],
+                ["AP_LAND_RATE", -300, null],
+                ["SR_EXT_STAT", 1, null],
+            ]);
+        });
+
         it("reports the GCS failsafe as on, off or unknown, and asks before disconnecting armed", async () => {
             const failsafe = useMavlinkGcsFailsafe();
             expect(failsafe.failsafeState.value).toBe("unknown");
 
             // Armed, failsafe state not yet known: confirm.
             transport.receive(vehicleHeartbeat({ seq: 2 }, MAV_AUTOPILOT.BETAFLIGHT, MAV_MODE_FLAG.SAFETY_ARMED));
-            expect(failsafe.vehicleArmed.value).toBe(true);
             expect(failsafe.disconnectNeedsConfirm.value).toBe(true);
 
             // This build has no GCS_FS_ACTION: off.
@@ -380,6 +395,25 @@ describe("useMavlinkParamsStore", () => {
                 min: null,
                 max: null,
             });
+        });
+
+        it("keeps a read that failed for the Settings box, and the list as it was, until the next read", async () => {
+            await store.load();
+            expect(store.loadFailed).toBe(false);
+            const before = store.params;
+            const { getSettingInfo } = await import("../../src/composables/useMspSetting");
+            const quiet = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+            vi.mocked(getSettingInfo).mockRejectedValueOnce(new Error("Serial connection closed"));
+            // Not thrown: the Read button and the automatic read have no one to catch it.
+            await expect(store.load()).resolves.toBeUndefined();
+            expect(store.loadFailed).toBe(true);
+            expect(store.loading).toBe(false);
+            expect(store.params).toBe(before);
+
+            await store.load();
+            expect(store.loadFailed).toBe(false);
+            quiet.mockRestore();
         });
 
         it("lists only the settings this build has, lookups as indices", async () => {

@@ -31,7 +31,6 @@ export const DEFAULT_ALLOWED_TABS_WHEN_DISCONNECTED: readonly string[] = [
     "user_profile",
     "backups",
     "flight_plan",
-    "mavlink",
     "autotune",
     "blackbox_viewer",
 ];
@@ -66,8 +65,31 @@ export const DEFAULT_CLOUD_BUILD_TAB_OPTIONS: readonly string[] = [
     "servos",
     "vtx",
     "flight_plan",
-    "mavlink",
 ];
+
+/** The tabs a flight controller gets from the `USE_*` build options it reported (not empty). */
+export function allowedTabsForBuildOptions(buildOptions: readonly string[]): string[] {
+    const allowedTabs = [...DEFAULT_ALLOWED_TABS];
+
+    for (const tab of DEFAULT_CLOUD_BUILD_TAB_OPTIONS) {
+        if (buildOptions.some((opt) => opt.toLowerCase().includes(tab))) {
+            allowedTabs.push(tab);
+        }
+    }
+
+    // Special case: USE_WING includes servo functionality but doesn't expose USE_SERVOS in build options
+    if (buildOptions.some((opt) => opt.includes("USE_WING")) && !allowedTabs.includes("servos")) {
+        allowedTabs.push("servos");
+    }
+
+    // The Flight Plan tab also hosts MAVLink telemetry and settings. An exact match: USE_SERIALRX_MAVLINK
+    // is a receiver protocol, with nothing for this tab.
+    if (buildOptions.includes("USE_TELEMETRY_MAVLINK") && !allowedTabs.includes("flight_plan")) {
+        allowedTabs.push("flight_plan");
+    }
+
+    return allowedTabs;
+}
 
 /** Every flight controller tab, for firmware that does not report its build options. */
 export const DEFAULT_ALLOWED_FC_TABS_WHEN_CONNECTED: readonly string[] = [

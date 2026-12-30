@@ -1,21 +1,28 @@
 <template>
     <UiBox :title="$t('flightPlanMap')" type="neutral" collapsible class="flight-plan-map">
         <div ref="mapContainerRef" class="map-container">
-            <div ref="mapRef" class="map"></div>
-            <div v-if="isLoading" class="map-loading">
-                <div class="loading-message">
+            <!-- useLocatedMap makes it focusable: with the focus on it, the arrow keys move the map and + and - zoom it. -->
+            <section
+                ref="mapRef"
+                class="map"
+                :aria-label="$t('flightPlanMap')"
+                :aria-describedby="instructionsId"
+            ></section>
+            <output v-if="isLoading" class="map-loading">
+                <span class="loading-message">
                     {{ $t("flightPlanLoading") }}
-                </div>
-            </div>
+                </span>
+            </output>
         </div>
-        <div class="map-instructions">
-            <p v-html="$t('flightPlanMapInstructions')"></p>
+        <div :id="instructionsId" class="mt-2 text-sm text-muted">
+            <p>{{ $t("flightPlanMapInstructions") }}</p>
+            <p>{{ $t("flightPlanMapKeyboard") }}</p>
         </div>
     </UiBox>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, type Ref } from "vue";
+import { ref, useId, watch, type Ref } from "vue";
 import type { Coordinate } from "ol/coordinate";
 import MapBrowserEvent from "ol/MapBrowserEvent";
 import type { Layer } from "ol/layer";
@@ -31,8 +38,17 @@ import { useFlightPlan } from "@/composables/useFlightPlan";
 import { useLocatedMap } from "@/composables/useLocatedMap";
 import { getCssVar } from "@/js/utils/cssVar";
 
-const { waypoints, positionalWaypoints, selectedWaypointUid, selectWaypoint, addWaypointAtLocation, updateWaypoint } =
-    useFlightPlan();
+const instructionsId = useId();
+
+const {
+    waypoints,
+    positionalWaypoints,
+    selectedWaypointUid,
+    planLoads,
+    selectWaypoint,
+    addWaypointAtLocation,
+    updateWaypoint,
+} = useFlightPlan();
 
 // Map renders only positional waypoints (lat/lon meaningful); modifier types
 // have no horizontal position and would otherwise be plotted at (0, 0).
@@ -109,8 +125,6 @@ const setupMapLayers = () => {
                 if (dragPanInteraction.value) {
                     dragPanInteraction.value.setActive(false);
                 }
-
-                console.log("Started dragging waypoint:", waypointUid);
             }
         }
     });
@@ -158,8 +172,6 @@ const setupMapLayers = () => {
                 const latitude = coords[1];
                 const longitude = coords[0];
 
-                console.log("Waypoint dragged to:", latitude, longitude);
-
                 // Update waypoint in state
                 updateWaypoint(draggingWaypointUid.value, {
                     latitude,
@@ -167,7 +179,6 @@ const setupMapLayers = () => {
                 });
             } else {
                 // It was just a click - select the waypoint
-                console.log("Waypoint clicked (not dragged):", draggingWaypointUid.value);
                 selectWaypoint(draggingWaypointUid.value);
 
                 // Reset the feature position since we didn't actually drag
@@ -199,14 +210,48 @@ const setupMapLayers = () => {
             const latitude = coords[1];
             const longitude = coords[0];
 
-            console.log("Map clicked at:", latitude, longitude);
             addWaypointAtLocation(latitude, longitude);
+        }
+    });
+
+    // In a hidden view the map has no size; the first fit is made once it has one.
+    map.on("change:size", () => {
+        if (fitPending) {
+            fitToWaypoints();
         }
     });
 
     // Initial map update
     updateMapFeatures();
 };
+
+// Set while the first fit waits for the map to be visible.
+let fitPending = false;
+
+const fitToWaypoints = () => {
+    const waypointSource = waypointLayer.value?.getSource();
+    const extent = waypointSource?.getExtent();
+    if (!mapInstance.value || !waypointSource || waypointSource.isEmpty() || !extent) {
+        fitPending = false;
+        return;
+    }
+    const size = mapInstance.value.map.getSize();
+    if (!size || size[0] <= 0 || size[1] <= 0) {
+        fitPending = true;
+        return;
+    }
+    fitPending = false;
+    mapInstance.value.mapView.fit(extent, {
+        padding: [50, 50, 50, 50],
+        maxZoom: 15,
+        duration: moveDuration(),
+    });
+};
+
+/** How long the map takes to move to a place: at once for a user who asked for reduced motion. */
+function moveDuration(): number {
+    return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 500;
+}
 
 // Update path lines during drag in real-time
 const updatePathDuringDrag = (draggingUid: string, newCoordinates: Coordinate) => {
@@ -245,7 +290,6 @@ const updateMapFeatures = (autoFit = true) => {
     const waypointSource = waypointLayer.value?.getSource();
     const pathSource = pathLayer.value?.getSource();
     if (!waypointSource || !pathSource || !mapInstance.value) {
-        console.log("Layers not ready yet");
         return;
     }
 
@@ -256,11 +300,8 @@ const updateMapFeatures = (autoFit = true) => {
     const sorted = sortedWaypoints.value;
 
     if (!sorted.length) {
-        console.log("No waypoints to display");
         return;
     }
-
-    console.log(`Updating map with ${sorted.length} waypoints`);
 
     // Add markers for each waypoint with order numbers
     const coordinates: Coordinate[] = [];
@@ -329,21 +370,11 @@ const updateMapFeatures = (autoFit = true) => {
             geometry: new LineString(coordinates),
         });
         pathSource.addFeature(lineFeature);
-        console.log(`Drew path line connecting ${coordinates.length} waypoints`);
     }
 
     // Auto-fit map to show all waypoints (only if requested)
-    if (autoFit && coordinates.length > 0) {
-        const extent = waypointSource.getExtent();
-        if (!extent) {
-            return;
-        }
-        mapInstance.value.mapView.fit(extent, {
-            padding: [50, 50, 50, 50],
-            maxZoom: 15,
-            duration: 500,
-        });
-        console.log("Map fitted to waypoints");
+    if (autoFit) {
+        fitToWaypoints();
     }
 };
 
@@ -353,6 +384,9 @@ watch(
     () => updateMapFeatures(false),
     { deep: true },
 );
+
+// A plan loaded from the flight controller or a vehicle is another plan, possibly somewhere else: show it.
+watch(planLoads, () => updateMapFeatures(true));
 
 // Watch dragging state and update map to show green marker
 watch(
@@ -388,16 +422,16 @@ watch(
             // Smoothly animate to the selected waypoint
             mapInstance.value.mapView.animate({
                 center: coord,
-                duration: 500,
+                duration: moveDuration(),
             });
-
-            console.log("Map centered on selected waypoint:", selectedWaypoint.order + 1);
         }
     },
 );
 </script>
 
 <style lang="less">
+@import (reference) "@/css/located-map.less";
+
 .flight-plan-map {
     display: flex;
     flex-direction: column;
@@ -408,52 +442,20 @@ watch(
         min-height: 0;
     }
 
+    .located-map-frame();
+
+    .map .ol-viewport {
+        outline: none;
+    }
+
     .map-container {
         flex: 1;
         min-height: 480px;
-        border-radius: 4px;
-        overflow: hidden;
-        border: 1px solid var(--surface-500);
-        background: var(--surface-100);
-        position: relative;
-    }
-
-    .map {
-        width: 100%;
-        height: 100%;
-    }
-
-    .map-loading {
-        position: absolute;
-        top: 0;
-        inset-inline-start: 0;
-        inset-inline-end: 0;
-        bottom: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--surface-100);
-        z-index: 1000;
     }
 
     .loading-message {
         font-size: 1rem;
-        color: var(--text);
         font-weight: 500;
-    }
-
-    .map-instructions {
-        margin-top: 0.5rem;
-        padding: 0.5rem;
-        background: var(--surface-100);
-        border-radius: 4px;
-        font-size: 0.75rem;
-        color: var(--surface-700);
-        text-align: center;
-    }
-
-    .map-instructions p {
-        margin: 0;
     }
 
     @media (max-width: 1055px) {

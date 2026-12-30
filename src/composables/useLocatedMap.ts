@@ -57,6 +57,9 @@ export function useLocatedMap(options: LocatedMapOptions) {
         if (!mapRef.value) {
             return;
         }
+        // The map takes the keyboard: the arrow keys move it and + and - zoom it, which needs the focus on
+        // its element. Set here, with the map that handles the keys, and not before there is one.
+        mapRef.value.tabIndex = 0;
         mapInstance.value = initMap({
             target: mapRef.value,
             defaultZoom: options.zoom ?? 15,

@@ -45,13 +45,6 @@ export interface MavlinkLinkOptions {
     createTransport?: (path: string) => SerialProtocol;
 }
 
-/**
- * One MAVLink connection, separate from the MSP connection: its own transport, framing and
- * sequence numbers. Emits `message` (detail: the decoded frame) and `close` (the transport went away).
- *
- * While open it sends a GCS heartbeat (MAV_TYPE_GCS, MAV_AUTOPILOT_INVALID), which is how the firmware
- * tracks a ground station. With a GCS-loss failsafe configured, stopping it in flight triggers that failsafe.
- */
 /** How long closing a transport may take; a close that never settles must not hold up what follows. */
 export const CLOSE_TIMEOUT_MS = 5000;
 
@@ -84,6 +77,13 @@ async function release(transport: SerialProtocol): Promise<void> {
     }
 }
 
+/**
+ * One MAVLink connection, separate from the MSP connection: its own transport, framing and
+ * sequence numbers. Emits `message` (detail: the decoded frame) and `close` (the transport went away).
+ *
+ * While open it sends a GCS heartbeat (MAV_TYPE_GCS, MAV_AUTOPILOT_INVALID), which is how the firmware
+ * tracks a ground station. With a GCS-loss failsafe configured, stopping it in flight triggers that failsafe.
+ */
 export class MavlinkLink extends EventTarget {
     readonly sysid: number;
     readonly compid: number;

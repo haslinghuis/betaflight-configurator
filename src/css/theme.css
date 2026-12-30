@@ -180,9 +180,9 @@ html {
 
     /* Flight plan map. */
     --map-route: #ff00ff;
-    --map-waypoint: #0080ff;
-    --map-waypoint-dragging: #00ff00;
-    --map-waypoint-selected: #ff8c00;
+    --map-waypoint: #0066cc;
+    --map-waypoint-dragging: #008000;
+    --map-waypoint-selected: #b35900;
     --map-waypoint-text: #ffffff;
 
     /* The header's flash and sensor status widgets, dark in every theme. */

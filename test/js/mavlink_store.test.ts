@@ -169,6 +169,28 @@ describe("useMavlinkStore", () => {
         expect(versionRequests(transport)).toHaveLength(2);
     });
 
+    it("says when nothing more is expected about what the vehicle supports", async () => {
+        transport.receive(vehicleHeartbeat());
+        expect(store.versionSettled).toBe(false);
+        transport.receive(autopilotVersion(0n));
+        expect(store.versionSettled).toBe(true);
+    });
+
+    it("settles what the vehicle supports as unknown when it never sends AUTOPILOT_VERSION", async () => {
+        transport.receive(vehicleHeartbeat());
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(store.versionSettled).toBe(false);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(store.versionSettled).toBe(true);
+        expect(store.autopilotVersion).toBeNull();
+        expect(versionRequests(transport)).toHaveLength(3);
+
+        // Another vehicle starts unsettled.
+        await vi.advanceTimersByTimeAsync(3000);
+        transport.receive(vehicleHeartbeat({ sysid: 2 }));
+        expect(store.versionSettled).toBe(false);
+    });
+
     it("stops the old vehicle's version requests when another autopilot takes its ids", async () => {
         transport.receive(vehicleHeartbeat({}, MAV_AUTOPILOT.ARDUPILOTMEGA));
         transport.receive(vehicleHeartbeat({ seq: 1 }));

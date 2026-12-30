@@ -20,13 +20,16 @@
  */
 
 import { defineStore } from "pinia";
-import { ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import type { AnyMavlinkFrame, MavlinkFrame } from "../js/protocols/mavlink/codec";
+import { GPS_FIX_TYPE } from "../js/protocols/mavlink/definitions";
 import { useMavlinkStore } from "./mavlink";
 
 /** How often the per-message rates are recomputed. */
-export const RATE_WINDOW_MS = 1000;
+const RATE_WINDOW_MS = 1000;
 const STATUS_TEXT_LIMIT = 20;
+/** A craft position counts as current for this long after it arrived (the firmware sends several a second). */
+export const POSITION_TIMEOUT_MS = 3000;
 
 export interface MavlinkAttitude {
     /** Degrees. */
@@ -64,6 +67,12 @@ export interface MavlinkPosition {
     heading: number | null;
 }
 
+/** Where the craft was when it last reported a position with a GPS fix. */
+export interface MavlinkCraftFix extends MavlinkPosition {
+    /** When it arrived (ms since the epoch). */
+    at: number;
+}
+
 /** HOME_POSITION, which the firmware sends once it has a home fix. */
 export interface MavlinkHome {
     lat: number;
@@ -98,8 +107,14 @@ export const useMavlinkTelemetryStore = defineStore("mavlinkTelemetry", () => {
     const battery = shallowRef<MavlinkBattery | null>(null);
     const gps = shallowRef<MavlinkGps | null>(null);
     const hud = shallowRef<MavlinkHud | null>(null);
-    const position = shallowRef<MavlinkPosition | null>(null);
     const home = shallowRef<MavlinkHome | null>(null);
+    /**
+     * The last position reported with a GPS fix; null for a vehicle that never had one. The firmware sends
+     * positions without a fix too, so the arrival of a position alone proves nothing.
+     */
+    const lastFix = shallowRef<MavlinkCraftFix | null>(null);
+    /** EXTENDED_SYS_STATE.landed_state (MAV_LANDED_STATE); null until the vehicle reports one. */
+    const landedState = ref<number | null>(null);
     const statusTexts = ref<MavlinkStatusText[]>([]);
     /** Messages per second from the vehicle, by message name, over the last window. */
     const rates = ref<Record<string, number>>({});
@@ -156,13 +171,19 @@ export const useMavlinkTelemetryStore = defineStore("mavlinkTelemetry", () => {
                 };
                 break;
             case "GLOBAL_POSITION_INT":
-                position.value = {
-                    lat: frame.fields.lat / 1e7,
-                    lon: frame.fields.lon / 1e7,
-                    altAmsl: frame.fields.alt / 1000,
-                    altRelative: frame.fields.relative_alt / 1000,
-                    heading: frame.fields.hdg === 0xffff ? null : frame.fields.hdg / 100,
-                };
+                if (hasFix.value) {
+                    lastFix.value = {
+                        lat: frame.fields.lat / 1e7,
+                        lon: frame.fields.lon / 1e7,
+                        altAmsl: frame.fields.alt / 1000,
+                        altRelative: frame.fields.relative_alt / 1000,
+                        heading: frame.fields.hdg === 0xffff ? null : frame.fields.hdg / 100,
+                        at: Date.now(),
+                    };
+                }
+                break;
+            case "EXTENDED_SYS_STATE":
+                landedState.value = frame.fields.landed_state;
                 break;
             case "HOME_POSITION":
                 home.value = {
@@ -181,6 +202,20 @@ export const useMavlinkTelemetryStore = defineStore("mavlinkTelemetry", () => {
         }
     }
 
+    /** The GPS reports a position: a 2D fix or better. */
+    const hasFix = computed(() => (gps.value?.fixType ?? 0) >= GPS_FIX_TYPE.GPS_FIX_TYPE_2D_FIX);
+    /**
+     * `lastFix` is where the craft is now: the vehicle answers, has a fix and keeps reporting positions.
+     * Otherwise it is only the last known position.
+     */
+    const fixCurrent = computed(
+        () =>
+            lastFix.value !== null &&
+            mavlink.vehicleAlive &&
+            hasFix.value &&
+            mavlink.now - lastFix.value.at < POSITION_TIMEOUT_MS,
+    );
+
     function updateRates(): void {
         const now = Date.now();
         const seconds = (now - windowStart) / 1000;
@@ -198,8 +233,9 @@ export const useMavlinkTelemetryStore = defineStore("mavlinkTelemetry", () => {
         battery.value = null;
         gps.value = null;
         hud.value = null;
-        position.value = null;
         home.value = null;
+        lastFix.value = null;
+        landedState.value = null;
         statusTexts.value = [];
         rates.value = {};
         counts = {};
@@ -210,9 +246,10 @@ export const useMavlinkTelemetryStore = defineStore("mavlinkTelemetry", () => {
     // Another vehicle's telemetry starts afresh; what the last one reported says nothing about it. Adopting
     // a vehicle passes through null, so compare with the last vehicle there was. vehicleId also changes when
     // another aircraft reuses the old one's ids.
-    let lastVehicle: number | null = null;
+    // The store can be made after a vehicle was adopted (the Fly view opens later): that vehicle counts.
+    let lastVehicle: number | null = mavlink.vehicleKey;
     watch(
-        () => (mavlink.vehicle ? mavlink.vehicleId : null),
+        () => mavlink.vehicleKey,
         (vehicle) => {
             if (vehicle === null) {
                 return;
@@ -244,5 +281,17 @@ export const useMavlinkTelemetryStore = defineStore("mavlinkTelemetry", () => {
         { immediate: true },
     );
 
-    return { attitude, battery, gps, hud, position, home, statusTexts, rates };
+    return {
+        attitude,
+        battery,
+        gps,
+        hud,
+        home,
+        lastFix,
+        hasFix,
+        fixCurrent,
+        landedState,
+        statusTexts,
+        rates,
+    };
 });

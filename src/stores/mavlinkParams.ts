@@ -31,7 +31,7 @@ import { useMavlinkStore } from "./mavlink";
 
 /**
  * Where the MAVLink settings are read and written: the parameter protocol on the MAVLink link, or,
- * on firmware without it, the same settings by their CLI names over the MSP connection.
+ * when no MAVLink vehicle serves them, the same settings by their CLI names over the MSP connection.
  */
 export type MavlinkParamsBackend = "mavlink" | "cli";
 
@@ -54,7 +54,6 @@ export type ParamWriteResult =
 
 const CLI_NAME_BY_ID: Record<string, string> = MAVLINK_PARAM_CLI_NAMES;
 
-/** The MAVLink settings as one list, whichever backend serves them. */
 /**
  * Runs a task on each item in turn. CLI settings are read one at a time: MSP matches a reply to its request
  * by code, and every setting read uses the same one.
@@ -63,6 +62,7 @@ function oneAtATime<T>(items: readonly T[], task: (item: T) => Promise<void>): P
     return items.reduce<Promise<void>>((previous, item) => previous.then(() => task(item)), Promise.resolve());
 }
 
+/** The MAVLink settings as one list, whichever backend serves them. */
 export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
     const mavlink = useMavlinkStore();
     const connection = useConnectionStore();
@@ -74,6 +74,8 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
     /** Changes made since the last load or save, which a reboot would lose. */
     const unsaved = ref(false);
     const loadedFrom = ref<MavlinkParamsBackend | null>(null);
+    /** The last read ended in an error, so the list is what it was before; false once a read is started. */
+    const loadFailed = ref(false);
 
     let client: MavlinkParamClient | null = null;
     let clientOptions: ParamClientOptions = {};
@@ -103,13 +105,14 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
         unsaved.value = false;
         loadedFrom.value = null;
         loading.value = false;
+        loadFailed.value = false;
     }
 
     // One client per vehicle; it caches values and answers by target. vehicleId also changes when another
     // aircraft reuses the old one's ids. Synchronous, so frames after the new vehicle's heartbeat, in the
     // same chunk, reach the new client and can't answer a request made of the old vehicle.
     watch(
-        () => (mavlink.vehicle ? mavlink.vehicleId : null),
+        () => mavlink.vehicleKey,
         () => {
             if (loadedFrom.value === "mavlink" || loadingFrom === "mavlink") {
                 endSession();
@@ -119,7 +122,11 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
             const vehicle = mavlink.vehicle;
             const link = mavlink.getLink();
             if (vehicle && link) {
-                client = new MavlinkParamClient(link, { sysid: vehicle.sysid, compid: vehicle.compid }, clientOptions);
+                client = new MavlinkParamClient(
+                    link,
+                    { sysid: vehicle.sysid, compid: vehicle.compid },
+                    { ...clientOptions, self: { sysid: link.sysid, compid: link.compid } },
+                );
             }
         },
         { immediate: true, flush: "sync" },
@@ -155,7 +162,10 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
         const result = await client.fetchAll();
         const loaded = result.params.map((p) => entry(p.id, p.value, p.type));
         if (connection.connectionValid) {
-            await describeFromCli(loaded);
+            // Names and limits only add to the list: when MSP fails here, the list read over MAVLink stands.
+            await describeFromCli(loaded).catch((error: unknown) => {
+                console.warn("MAVLink settings: the CLI description failed", error);
+            });
         }
         return { params: loaded, complete: result.complete };
     }
@@ -202,12 +212,14 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
         return { params: loaded, complete: true };
     }
 
+    /** Reads the list. A failure is kept in `loadFailed` for whoever shows the list, and not thrown. */
     async function load(): Promise<void> {
         const source = backend.value;
         const started = session;
         const token = ++loadToken;
         loadingFrom = source;
         loading.value = true;
+        loadFailed.value = false;
         try {
             await Promise.allSettled(writing);
             let result: { params: MavlinkParamEntry[]; complete: boolean } = { params: [], complete: true };
@@ -233,6 +245,12 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
             params.value = result.params;
             complete.value = result.complete;
             loadedFrom.value = source;
+        } catch (error) {
+            // Over USB/MSP a read fails when the connection closes or its wait is cancelled.
+            console.warn("MAVLink settings: the read failed", error);
+            if (token === loadToken && started === session) {
+                loadFailed.value = true;
+            }
         } finally {
             if (token === loadToken) {
                 loading.value = false;
@@ -345,5 +363,5 @@ export const useMavlinkParamsStore = defineStore("mavlinkParams", () => {
         clientOptions = options;
     }
 
-    return { params, loading, complete, unsaved, backend, loadedFrom, load, set, save, setClientOptions };
+    return { params, loading, complete, unsaved, backend, loadedFrom, loadFailed, load, set, save, setClientOptions };
 });

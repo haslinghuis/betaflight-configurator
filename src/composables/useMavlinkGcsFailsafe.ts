@@ -52,9 +52,8 @@ export function useMavlinkGcsFailsafe() {
         }
         return action.value === GCS_FS_ACTION_OFF ? "off" : "on";
     });
-    const vehicleArmed = computed(() => mavlink.armed);
     /** Disconnecting now could start the failsafe, or might: confirm first. */
-    const disconnectNeedsConfirm = computed(() => vehicleArmed.value && failsafeState.value !== "off");
+    const disconnectNeedsConfirm = computed(() => mavlink.armed && failsafeState.value !== "off");
 
-    return { failsafeState, vehicleArmed, disconnectNeedsConfirm };
+    return { failsafeState, disconnectNeedsConfirm };
 }

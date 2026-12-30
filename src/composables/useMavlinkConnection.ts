@@ -83,6 +83,7 @@ export function useMavlinkConnection() {
 
     return {
         target,
+        defaultTarget: DEFAULT_TARGET,
         baudRate,
         ports,
         error,

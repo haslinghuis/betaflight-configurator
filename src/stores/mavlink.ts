@@ -33,7 +33,7 @@ import {
 import { MavlinkLink, type MavlinkLinkOptions } from "../js/protocols/mavlink/link";
 
 /** A vehicle counts as lost after this long without a heartbeat (the firmware sends 1 Hz). */
-export const HEARTBEAT_TIMEOUT_MS = 3000;
+const HEARTBEAT_TIMEOUT_MS = 3000;
 const AUTOPILOT_VERSION_RETRY_MS = 1000;
 const AUTOPILOT_VERSION_ATTEMPTS = 3;
 
@@ -70,8 +70,12 @@ export const useMavlinkStore = defineStore("mavlink", () => {
      * even one reusing the same ids, so state read from the old one can be dropped.
      */
     const vehicleId = ref(0);
+    /** Which vehicle is on the link: null with none, and another number for every vehicle adopted. */
+    const vehicleKey = computed(() => (vehicle.value ? vehicleId.value : null));
     const lastHeartbeatAt = ref(0);
     const autopilotVersion = shallowRef<MavlinkAutopilotVersion | null>(null);
+    /** The requests for AUTOPILOT_VERSION ended without an answer; what the vehicle supports stays unknown. */
+    const versionGaveUp = ref(false);
     // Ticks while connected so heartbeat freshness is reactive.
     const now = ref(Date.now());
 
@@ -84,13 +88,23 @@ export const useMavlinkStore = defineStore("mavlink", () => {
     const openings = new Map<string, Promise<void>>();
     let clock: ReturnType<typeof setInterval> | null = null;
     let versionTimer: ReturnType<typeof setTimeout> | null = null;
-    // Lets tests and later slices swap the link's transport factory or timing.
+    // Lets tests swap the link's transport factory or timing.
     let linkOptions: MavlinkLinkOptions = {};
     const listeners = new Set<(frame: AnyMavlinkFrame) => void>();
 
     const vehicleAlive = computed(
         () => vehicle.value !== null && now.value - lastHeartbeatAt.value < HEARTBEAT_TIMEOUT_MS,
     );
+    /**
+     * Why there is no vehicle to show or command, as the key of its text, or null when there is one. An
+     * open link that has not heard a heartbeat yet is not "not connected".
+     */
+    const noVehicleNote = computed(() => {
+        if (status.value !== "connected") {
+            return "mavlinkNoLinkNote";
+        }
+        return vehicle.value === null ? "mavlinkNoVehicleNote" : null;
+    });
     const isBetaflight = computed(() => vehicle.value?.autopilot === MAV_AUTOPILOT.BETAFLIGHT);
     /** The vehicle's heartbeat says it is armed. */
     const armed = computed(() => vehicle.value !== null && (vehicle.value.baseMode & MAV_MODE_FLAG.SAFETY_ARMED) !== 0);
@@ -100,6 +114,19 @@ export const useMavlinkStore = defineStore("mavlink", () => {
             autopilotVersion.value !== null &&
             (autopilotVersion.value.capabilities & BigInt(MAV_PROTOCOL_CAPABILITY.PARAM_ENCODE_BYTEWISE)) !== 0n,
     );
+
+    /**
+     * The vehicle said what it supports, and the mission protocol is not part of it. False while that is
+     * unknown: a lossy radio can lose AUTOPILOT_VERSION, and that must not disable a mission.
+     */
+    const missionUnsupported = computed(
+        () =>
+            autopilotVersion.value !== null &&
+            (autopilotVersion.value.capabilities & BigInt(MAV_PROTOCOL_CAPABILITY.MISSION_INT)) === 0n,
+    );
+
+    /** What the vehicle supports is known, or will not be: nothing waits for AUTOPILOT_VERSION any more. */
+    const versionSettled = computed(() => autopilotVersion.value !== null || versionGaveUp.value);
 
     function clearTimers(): void {
         if (clock) {
@@ -121,6 +148,7 @@ export const useMavlinkStore = defineStore("mavlink", () => {
         vehicle.value = null;
         lastHeartbeatAt.value = 0;
         autopilotVersion.value = null;
+        versionGaveUp.value = false;
     }
 
     function requestAutopilotVersion(attempt = 1): void {
@@ -141,9 +169,14 @@ export const useMavlinkStore = defineStore("mavlink", () => {
             param6: 0,
             param7: 0,
         });
-        if (attempt < AUTOPILOT_VERSION_ATTEMPTS) {
-            versionTimer = setTimeout(() => requestAutopilotVersion(attempt + 1), AUTOPILOT_VERSION_RETRY_MS);
-        }
+        versionTimer = setTimeout(() => {
+            if (attempt < AUTOPILOT_VERSION_ATTEMPTS) {
+                requestAutopilotVersion(attempt + 1);
+            } else {
+                versionTimer = null;
+                versionGaveUp.value = true;
+            }
+        }, AUTOPILOT_VERSION_RETRY_MS);
     }
 
     function onHeartbeat(frame: MavlinkFrame<"HEARTBEAT">): void {
@@ -318,7 +351,10 @@ export const useMavlinkStore = defineStore("mavlink", () => {
         return () => listeners.delete(listener);
     }
 
-    /** The open link, for slices that send their own messages; null while disconnected. */
+    /**
+     * The open link, for the stores of the mission, command and parameter clients, which send their own
+     * messages; null while disconnected.
+     */
     function getLink(): MavlinkLink | null {
         return link;
     }
@@ -331,13 +367,19 @@ export const useMavlinkStore = defineStore("mavlink", () => {
         status,
         path,
         vehicle,
+        noVehicleNote,
         vehicleId,
+        vehicleKey,
         lastHeartbeatAt,
         autopilotVersion,
+        versionSettled,
+        /** The time, ticking while connected, for ages shown to the user. */
+        now,
         vehicleAlive,
         isBetaflight,
         armed,
         supportsParams,
+        missionUnsupported,
         connect,
         disconnect,
         subscribe,

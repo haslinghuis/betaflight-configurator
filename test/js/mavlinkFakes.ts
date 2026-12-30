@@ -120,6 +120,63 @@ export function vehicleHeartbeat(
     );
 }
 
+type FrameHeader = { sysid?: number; compid?: number; seq?: number };
+
+/** GPS_RAW_INT with a fix type (GPS_FIX_TYPE: 3 is a 3D fix, 1 is no fix). */
+export function gpsFixFrame(fixType = 3, header: FrameHeader = {}): Uint8Array {
+    return vehicleFrame(
+        "GPS_RAW_INT",
+        {
+            time_usec: 0n,
+            fix_type: fixType,
+            lat: 0,
+            lon: 0,
+            alt: 0,
+            eph: 0,
+            epv: 0,
+            vel: 0,
+            cog: 0,
+            satellites_visible: 12,
+        },
+        header,
+    );
+}
+
+/** GLOBAL_POSITION_INT at a position in degrees. */
+export function positionFrame(lat: number, lon: number, header: FrameHeader = {}): Uint8Array {
+    return vehicleFrame(
+        "GLOBAL_POSITION_INT",
+        {
+            time_boot_ms: 0,
+            lat: Math.round(lat * 1e7),
+            lon: Math.round(lon * 1e7),
+            alt: 0,
+            relative_alt: 0,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            hdg: 0,
+        },
+        header,
+    );
+}
+
+/** EXTENDED_SYS_STATE with a MAV_LANDED_STATE. */
+export function landedFrame(landedState: number, header: FrameHeader = {}): Uint8Array {
+    return vehicleFrame("EXTENDED_SYS_STATE", { vtol_state: 0, landed_state: landedState }, header);
+}
+
+/** Several frames as one chunk off the wire. */
+export function chunk(...frames: Uint8Array[]): Uint8Array {
+    const out = new Uint8Array(frames.reduce((total, frame) => total + frame.length, 0));
+    let offset = 0;
+    for (const frame of frames) {
+        out.set(frame, offset);
+        offset += frame.length;
+    }
+    return out;
+}
+
 export interface VehicleParam {
     id: string;
     type: number;
@@ -178,6 +235,19 @@ export class FakeVehicle {
     flyingMission = false;
     /** MISSION_ITEM_INT seqs lost the first time they are sent. */
     dropMissionItems = new Set<number>();
+    /** How many of the acknowledgements that end an upload are lost on the way to the ground station. */
+    loseUploadAcks = 0;
+    /** Uploaded MISSION_ITEM_INT seqs lost on the way to the vehicle, the first time they are sent. */
+    dropUploadedItems = new Set<number>();
+    /** The vehicle's requests for these seqs of an upload are lost, the first time. */
+    dropUploadRequests = new Set<number>();
+    /**
+     * Asks again for the item of an upload it waits for, as the firmware does: every 1.5 s, five times, and
+     * then ends the upload. Off by default, since it leaves a timer running while an upload is open.
+     */
+    retryUploads = false;
+    private uploadRetry: ReturnType<typeof setTimeout> | undefined;
+    private uploadRetries = 0;
     private incoming: MissionItemFields[] = [];
     private incomingCount = 0;
 
@@ -202,8 +272,24 @@ export class FakeVehicle {
         });
     }
 
-    private requestItem(seq: number): void {
-        this.reply("MISSION_REQUEST_INT", { target_system: 255, target_component: 190, seq, mission_type: 0 });
+    private requestItem(seq: number, retry = false): void {
+        clearTimeout(this.uploadRetry);
+        if (!retry) {
+            this.uploadRetries = 0;
+        }
+        if (this.retryUploads) {
+            this.uploadRetry = setTimeout(() => {
+                if (this.uploadRetries++ >= 5) {
+                    this.incomingCount = 0;
+                    this.missionAck(MAV_MISSION_RESULT.MAV_MISSION_OPERATION_CANCELLED);
+                } else {
+                    this.requestItem(seq, true);
+                }
+            }, 1500);
+        }
+        if (!this.dropUploadRequests.delete(seq)) {
+            this.reply("MISSION_REQUEST_INT", { target_system: 255, target_component: 190, seq, mission_type: 0 });
+        }
     }
 
     // The mission protocol, as telemetry/mavlink_mission.c runs it.
@@ -252,7 +338,22 @@ export class FakeVehicle {
 
     private onMissionItemInt(frame: MavlinkFrame<"MISSION_ITEM_INT">): void {
         const { seq, command, frame: itemFrame, param1, param2, param3, param4, x, y, z } = frame.fields;
+        // The last item of the mission just stored, sent again: the firmware repeats its acknowledgement.
+        if (this.incomingCount > 0 && seq === this.incomingCount - 1 && this.incoming.length === this.incomingCount) {
+            this.uploadAck();
+            return;
+        }
+        if (this.incomingCount === 0 || this.incoming.length === this.incomingCount) {
+            return;
+        }
+        if (this.dropUploadedItems.delete(seq)) {
+            return;
+        }
+        // An item it already has, or one further on: the firmware ends the upload.
         if (seq !== this.incoming.length) {
+            clearTimeout(this.uploadRetry);
+            this.incomingCount = 0;
+            this.missionAck(MAV_MISSION_RESULT.MAV_MISSION_INVALID_SEQUENCE);
             return;
         }
         if (!this.missionRoundTrip && command === MAV_CMD.DO_CHANGE_SPEED) {
@@ -263,9 +364,18 @@ export class FakeVehicle {
         if (this.incoming.length < this.incomingCount) {
             this.requestItem(this.incoming.length);
         } else {
+            clearTimeout(this.uploadRetry);
             this.mission = this.incoming;
-            this.missionAck(MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED, this.missionId());
+            this.uploadAck();
         }
+    }
+
+    private uploadAck(): void {
+        if (this.loseUploadAcks > 0) {
+            this.loseUploadAcks--;
+            return;
+        }
+        this.missionAck(MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED, this.missionId());
     }
 
     private onMissionClearAll(): void {

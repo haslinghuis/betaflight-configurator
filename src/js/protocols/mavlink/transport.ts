@@ -29,7 +29,7 @@ import WebSerial from "../WebSerial";
 import Websocket from "../WebSocket";
 
 /** Prefix of the native connection ids MAVLink transports use, next to MSP's "main". */
-export const MAVLINK_LINK_ID = "mavlink";
+const MAVLINK_LINK_ID = "mavlink";
 
 let linksCreated = 0;
 

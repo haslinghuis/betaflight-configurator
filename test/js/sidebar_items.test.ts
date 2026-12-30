@@ -170,4 +170,29 @@ describe("isItemVisible", () => {
         };
         expect(isItemVisible(item, { expertMode: false })).toBe(true);
     });
+
+    // The Flight Plan tab hosts the MAVLink link, so there is no MAVLink entry of its own.
+    describe("flight plan entry of a connected flight controller", () => {
+        const item = sidebarItems.find((entry) => entry.key === "flight_plan_connected") as SidebarItem;
+        const visible = (buildOptions: string[]) =>
+            isItemVisible(item, { expertMode: false, config: { apiVersion: "1.48.0", buildOptions } });
+
+        it.each([
+            ["both options", ["USE_GPS", "USE_FLIGHT_PLAN", "USE_TELEMETRY_MAVLINK"], true],
+            ["the flight plan only", ["USE_GPS", "USE_FLIGHT_PLAN"], true],
+            ["MAVLink telemetry only", ["USE_GPS", "USE_TELEMETRY_MAVLINK"], true],
+            ["neither", ["USE_GPS"], false],
+            ["only the MAVLink receiver protocol", ["USE_GPS", "USE_SERIALRX_MAVLINK"], false],
+        ])("with %s", (_name, buildOptions, expected) => {
+            expect(visible(buildOptions)).toBe(expected);
+        });
+
+        it("opens the flight plan tab", () => {
+            expect(item.tab).toBe("flight_plan");
+        });
+
+        it("leaves no entry or tab for MAVLink alone", () => {
+            expect(sidebarItems.some((entry) => (entry.tab ?? entry.key).includes("mavlink"))).toBe(false);
+        });
+    });
 });

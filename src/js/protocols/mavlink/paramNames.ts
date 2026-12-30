@@ -22,8 +22,8 @@
 /**
  * The CLI setting behind each MAVLink parameter, in the firmware's list order. Mirrors `mavParams[]` in
  * the firmware's telemetry/mavlink_param.c (betaflight/betaflight#16127): MAVLink ids are limited to
- * 16 characters, so the firmware gives its settings short names. The CLI fallback uses this table to
- * reach the same settings over MSP on firmware without the parameter protocol.
+ * 16 characters, so the firmware gives its settings short names. The CLI backend uses this table to
+ * reach the same settings over MSP when no MAVLink vehicle serves them.
  */
 export const MAVLINK_PARAM_CLI_NAMES = {
     GCS_SYSID: "mavlink_gcs_sysid",

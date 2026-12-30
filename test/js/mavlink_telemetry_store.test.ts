@@ -23,10 +23,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
 import type { SerialProtocol } from "../../src/js/serial";
-import { MAV_SEVERITY } from "../../src/js/protocols/mavlink/definitions";
+import { MAV_LANDED_STATE, MAV_SEVERITY } from "../../src/js/protocols/mavlink/definitions";
 import { useMavlinkStore } from "../../src/stores/mavlink";
-import { useMavlinkTelemetryStore } from "../../src/stores/mavlinkTelemetry";
-import { FakeTransport, vehicleFrame, vehicleHeartbeat } from "./mavlinkFakes";
+import { POSITION_TIMEOUT_MS, useMavlinkTelemetryStore } from "../../src/stores/mavlinkTelemetry";
+import { FakeTransport, gpsFixFrame, landedFrame, positionFrame, vehicleFrame, vehicleHeartbeat } from "./mavlinkFakes";
 
 function sysStatus(voltage: number, current: number, remaining: number): Uint8Array {
     return vehicleFrame("SYS_STATUS", {
@@ -69,6 +69,12 @@ function statusText(text: string): Uint8Array {
     return vehicleFrame("STATUSTEXT", { severity: MAV_SEVERITY.WARNING, text });
 }
 
+/** A position reported with a 3D fix. */
+function receiveFix(transport: FakeTransport) {
+    transport.receive(gpsFixFrame(3));
+    transport.receive(positionFrame(-33.85, 151.21));
+}
+
 describe("useMavlinkTelemetryStore", () => {
     let transport: FakeTransport;
     let mavlink: ReturnType<typeof useMavlinkStore>;
@@ -91,6 +97,55 @@ describe("useMavlinkTelemetryStore", () => {
     afterEach(async () => {
         await mavlink.disconnect();
         vi.useRealTimers();
+    });
+
+    it("takes the craft's position only from a report made with a GPS fix, and keeps the last one when the fix is lost", () => {
+        // The firmware sends positions without a fix too: they say nothing about where the craft is.
+        transport.receive(positionFrame(-33.85, 151.21));
+        expect(telemetry.lastFix).toBeNull();
+        transport.receive(gpsFixFrame(1));
+        transport.receive(positionFrame(-33.85, 151.21));
+        expect(telemetry.lastFix).toBeNull();
+
+        receiveFix(transport);
+        expect(telemetry.lastFix).toMatchObject({ lat: -33.85, lon: 151.21, at: Date.now() });
+        expect(telemetry.fixCurrent).toBe(true);
+
+        transport.receive(gpsFixFrame(1));
+        transport.receive(positionFrame(0, 0));
+        expect(telemetry.lastFix).toMatchObject({ lat: -33.85, lon: 151.21 });
+        expect(telemetry.fixCurrent).toBe(false);
+    });
+
+    it("stops calling a position current when the vehicle answers but reports no more positions", async () => {
+        receiveFix(transport);
+        for (let elapsed = 0; elapsed < POSITION_TIMEOUT_MS; elapsed += 1000) {
+            expect(telemetry.fixCurrent).toBe(true);
+            await vi.advanceTimersByTimeAsync(1000);
+            transport.receive(vehicleHeartbeat());
+        }
+        expect(mavlink.vehicleAlive).toBe(true);
+        expect(telemetry.fixCurrent).toBe(false);
+        expect(telemetry.lastFix).not.toBeNull();
+    });
+
+    it("stops calling a position current when the vehicle goes silent", async () => {
+        receiveFix(transport);
+        await vi.advanceTimersByTimeAsync(3500);
+        expect(telemetry.fixCurrent).toBe(false);
+        expect(telemetry.lastFix).not.toBeNull();
+    });
+
+    it("reads the landed state, and forgets it and the position for another vehicle", async () => {
+        expect(telemetry.landedState).toBeNull();
+        receiveFix(transport);
+        transport.receive(landedFrame(MAV_LANDED_STATE.IN_AIR));
+        expect(telemetry.landedState).toBe(MAV_LANDED_STATE.IN_AIR);
+
+        await vi.advanceTimersByTimeAsync(3000);
+        transport.receive(vehicleHeartbeat({ sysid: 2 }));
+        expect(telemetry.landedState).toBeNull();
+        expect(telemetry.lastFix).toBeNull();
     });
 
     it("converts attitude to degrees", () => {
@@ -128,6 +183,7 @@ describe("useMavlinkTelemetryStore", () => {
     });
 
     it("reads the fused position and the home point", () => {
+        transport.receive(gpsFixFrame(3));
         transport.receive(
             vehicleFrame("GLOBAL_POSITION_INT", {
                 time_boot_ms: 0,
@@ -141,7 +197,13 @@ describe("useMavlinkTelemetryStore", () => {
                 hdg: 9000,
             }),
         );
-        expect(telemetry.position).toEqual({ lat: -33.7, lon: 151.2, altAmsl: 45.5, altRelative: 12.25, heading: 90 });
+        expect(telemetry.lastFix).toMatchObject({
+            lat: -33.7,
+            lon: 151.2,
+            altAmsl: 45.5,
+            altRelative: 12.25,
+            heading: 90,
+        });
 
         transport.receive(
             vehicleFrame("HOME_POSITION", {
@@ -161,6 +223,7 @@ describe("useMavlinkTelemetryStore", () => {
     });
 
     it("reads an unknown heading as no data", () => {
+        transport.receive(gpsFixFrame(3));
         transport.receive(
             vehicleFrame("GLOBAL_POSITION_INT", {
                 time_boot_ms: 0,
@@ -174,7 +237,7 @@ describe("useMavlinkTelemetryStore", () => {
                 hdg: 0xffff,
             }),
         );
-        expect(telemetry.position?.heading).toBeNull();
+        expect(telemetry.lastFix?.heading).toBeNull();
     });
 
     it("ignores another system's telemetry", () => {
@@ -211,6 +274,30 @@ describe("useMavlinkTelemetryStore", () => {
         expect(mavlink.vehicle?.sysid).toBe(2);
         expect(telemetry.battery).toBeNull();
         expect(telemetry.statusTexts).toEqual([]);
+    });
+
+    // The Fly view makes the store when it opens, which can be after the vehicle was adopted.
+    it("starts afresh on a takeover when the store was made after the first vehicle was adopted", async () => {
+        setActivePinia(createPinia());
+        const lateTransport = new FakeTransport();
+        const link = useMavlinkStore();
+        link.setLinkOptions({
+            heartbeatIntervalMs: 0,
+            createTransport: () => lateTransport as unknown as SerialProtocol,
+        });
+        await link.connect("tcp://127.0.0.1:5762");
+        lateTransport.receive(vehicleHeartbeat());
+        const late = useMavlinkTelemetryStore();
+        receiveFix(lateTransport);
+        expect(late.lastFix).not.toBeNull();
+
+        await vi.advanceTimersByTimeAsync(3000);
+        lateTransport.receive(vehicleHeartbeat({ sysid: 2 }));
+        expect(link.vehicle?.sysid).toBe(2);
+        expect(late.lastFix).toBeNull();
+        expect(late.gps).toBeNull();
+        expect(late.landedState).toBeNull();
+        await link.disconnect();
     });
 
     it("starts afresh when another aircraft returns on the same ids", async () => {

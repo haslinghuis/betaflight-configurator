@@ -19,39 +19,12 @@ License along with this software.
 If not, see <http://www.gnu.org/licenses/>.
 -->
 <template>
-    <UiBox type="neutral" :title="$t('mavlinkMissionTitle')" :help="$t('mavlinkMissionHelp')">
-        <p v-if="!mavlink.vehicle" class="text-sm text-muted">{{ $t("mavlinkNotConnected") }}</p>
-        <template v-else>
-            <UiBox v-if="mission.stale" role="alert" data-testid="mavlink-mission-stale" highlight>
-                <p class="text-sm">
-                    {{ $t("mavlinkMissionStale") }}
-                </p>
-            </UiBox>
+    <UiBox type="neutral" :title="$t('mavlinkMissionTitle')" :help="$t('mavlinkMissionPlanHelp')">
+        <MavlinkMissionNotice />
 
-            <p v-if="mission.items === null" class="text-sm text-muted">{{ $t("mavlinkMissionNotRead") }}</p>
-            <p v-else-if="mission.items.length === 0" class="text-sm text-muted">{{ $t("mavlinkMissionEmpty") }}</p>
-            <table v-else class="text-sm w-full" data-testid="mavlink-mission-items">
-                <thead>
-                    <tr class="text-left text-muted">
-                        <th class="pr-2">#</th>
-                        <th class="pr-2">{{ $t("mavlinkMissionItem") }}</th>
-                        <th class="text-right">{{ $t("mavlinkMissionValue") }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="(item, seq) in mission.items"
-                        :key="seq"
-                        :class="{ 'font-semibold': seq === mission.currentSeq }"
-                        :aria-current="seq === mission.currentSeq ? 'step' : undefined"
-                    >
-                        <td class="pr-2">{{ seq + 1 }}</td>
-                        <td class="pr-2">{{ itemLabel(item) }}</td>
-                        <td class="text-right">{{ itemValue(item) }}</td>
-                    </tr>
-                </tbody>
-            </table>
+        <MavlinkMissionList />
 
+        <template v-if="mavlink.vehicle">
             <div v-if="report" class="text-sm flex flex-col gap-1" data-testid="mavlink-mission-report">
                 <output :class="['block', report.result === ACCEPTED ? 'text-muted' : 'text-error']">
                     {{ report.empty ? $t("mavlinkMissionNothingToSend") : resultText(report.result) }}
@@ -63,131 +36,203 @@ If not, see <http://www.gnu.org/licenses/>.
                     </ul>
                 </UiBox>
             </div>
+            <output
+                v-if="mission.lastClear"
+                :class="['block text-sm', mission.lastClear.result === ACCEPTED ? 'text-muted' : 'text-error']"
+                data-testid="mavlink-mission-clear-report"
+            >
+                {{ clearText(mission.lastClear.result) }}
+            </output>
 
+            <p v-if="unavailableNote" class="text-sm text-muted" data-testid="mavlink-mission-unavailable">
+                {{ $t(unavailableNote) }}
+            </p>
+            <!-- Not during an exchange over USB/MSP: both work on the same stored plan. -->
+            <!-- In the order of the tab's toolbar below: clear, read, write. -->
             <div class="flex flex-wrap gap-2 justify-end">
                 <UButton
+                    color="error"
                     variant="soft"
-                    :loading="mission.busy"
-                    :disabled="mission.busy"
+                    :loading="mission.clearing"
+                    :disabled="unavailable"
+                    data-testid="mavlink-mission-clear"
+                    @click="ask('clear')"
+                >
+                    {{ $t("mavlinkMissionClear") }}
+                </UButton>
+                <UButton
+                    variant="soft"
+                    :loading="mission.reading"
+                    :disabled="unavailable"
                     data-testid="mavlink-mission-read"
-                    @click="mission.download()"
+                    @click="planRead.readIntoEditor()"
                 >
                     {{ $t("mavlinkMissionRead") }}
                 </UButton>
                 <UButton
-                    :disabled="mission.busy || plan.length === 0"
+                    :loading="mission.uploading"
+                    :disabled="unavailable || plan.length === 0"
                     data-testid="mavlink-mission-upload"
-                    @click="confirming = 'upload'"
+                    @click="ask('upload')"
                 >
                     {{ $t("mavlinkMissionUpload", { count: plan.length }) }}
-                </UButton>
-                <UButton
-                    color="error"
-                    variant="soft"
-                    :disabled="mission.busy"
-                    data-testid="mavlink-mission-clear"
-                    @click="confirming = 'clear'"
-                >
-                    {{ $t("mavlinkMissionClear") }}
                 </UButton>
             </div>
         </template>
 
-        <Dialog :model-value="confirming !== null" :title="confirmTitle" @update:model-value="confirming = null">
-            <p>{{ confirming === "upload" ? $t("mavlinkMissionUploadConfirm") : $t("mavlinkMissionClearConfirm") }}</p>
-            <template #footer>
-                <div class="flex gap-2 justify-end">
-                    <UButton variant="soft" color="neutral" @click="confirming = null">{{ $t("cancel") }}</UButton>
-                    <UButton color="warning" data-testid="mavlink-mission-confirm" @click="confirm">
-                        {{ confirmTitle }}
-                    </UButton>
+        <!-- With nothing to confirm, the one button closes. -->
+        <ConfirmDialog
+            :open="confirming !== null"
+            :title="confirmTitle"
+            :confirm-label="control.missionActive ? undefined : confirmLabel"
+            :cancel-label="control.missionActive ? $t('close') : undefined"
+            :color="shown === 'clear' ? 'error' : 'primary'"
+            cancel-testid="mavlink-mission-cancel"
+            confirm-testid="mavlink-mission-confirm"
+            @cancel="cancel()"
+            @confirm="confirm"
+        >
+            <!-- The firmware refuses a change to the mission it flies, and accepts it while paused. -->
+            <p v-if="control.missionActive" data-testid="mavlink-mission-pause-first">
+                {{ $t("mavlinkMissionPauseFirst") }}
+            </p>
+            <template v-else>
+                <p>
+                    {{ shown === "upload" ? $t("mavlinkMissionUploadPlanConfirm") : $t("mavlinkMissionClearConfirm") }}
+                </p>
+                <div
+                    v-if="shown === 'upload' && pendingLosses.length"
+                    class="mt-2"
+                    data-testid="mavlink-mission-losses"
+                >
+                    <p>{{ $t("mavlinkMissionUploadLosses") }}</p>
+                    <ul class="list-disc ps-5">
+                        <li v-for="loss in pendingLosses" :key="loss">{{ loss }}</li>
+                    </ul>
                 </div>
+                <p
+                    v-if="control.missionPaused"
+                    class="mt-2 text-[var(--warning-700)]"
+                    data-testid="mavlink-mission-paused-note"
+                >
+                    {{
+                        shown === "upload" ? $t("mavlinkMissionUploadPausedNote") : $t("mavlinkMissionClearPausedNote")
+                    }}
+                </p>
             </template>
-        </Dialog>
+        </ConfirmDialog>
+
+        <ConfirmDialog
+            :open="planRead.question !== null"
+            :title="$t('mavlinkPlanReplaceTitle')"
+            :confirm-label="$t('mavlinkPlanReplace')"
+            :cancel-label="$t('mavlinkPlanKeep')"
+            cancel-testid="mavlink-plan-keep"
+            confirm-testid="mavlink-plan-replace"
+            @cancel="planRead.cancel()"
+            @confirm="planRead.confirm()"
+        >
+            <template v-if="planRead.question">
+                <p>
+                    {{
+                        $t("mavlinkPlanReplaceConfirm", {
+                            current: plan.length,
+                            count: planRead.question.waypoints.length,
+                        })
+                    }}
+                </p>
+                <div class="mt-2 space-y-2"><MavlinkPlanUnreadable :entries="planRead.question.unreadable" /></div>
+            </template>
+        </ConfirmDialog>
     </UiBox>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed } from "vue";
+import { storeToRefs } from "pinia";
 import { useTranslation } from "i18next-vue";
 import UiBox from "@/components/elements/UiBox.vue";
-import Dialog from "@/components/elements/Dialog.vue";
+import ConfirmDialog from "@/components/elements/ConfirmDialog.vue";
+import MavlinkMissionList from "./MavlinkMissionList.vue";
+import MavlinkMissionNotice from "./MavlinkMissionNotice.vue";
+import MavlinkPlanUnreadable from "./MavlinkPlanUnreadable.vue";
+import { useMavlinkConfirmation } from "@/composables/useMavlinkConfirmation";
 import { useFlightPlan } from "@/composables/useFlightPlan";
-import { MAV_CMD, MAV_MISSION_RESULT } from "@/js/protocols/mavlink/definitions";
+import { MAV_MISSION_RESULT } from "@/js/protocols/mavlink/definitions";
 import { mavlinkEnumName } from "@/js/protocols/mavlink/enumName";
-import type { MissionItem } from "@/js/protocols/mavlink/missionItems";
 import { useMavlinkStore } from "@/stores/mavlink";
+import { useMavlinkControlStore } from "@/stores/mavlinkControl";
 import { useMavlinkMissionStore } from "@/stores/mavlinkMission";
+import { useMavlinkPlanReadStore } from "@/stores/mavlinkPlanRead";
 
 const { t } = useTranslation();
 const mavlink = useMavlinkStore();
 const mission = useMavlinkMissionStore();
-const { sortedWaypoints, loadPlan } = useFlightPlan();
+const control = useMavlinkControlStore();
+const planRead = useMavlinkPlanReadStore();
+const { sortedWaypoints: plan } = useFlightPlan();
+const { lastUpload: report } = storeToRefs(mission);
 
 const ACCEPTED = MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED;
-const confirming = ref<"upload" | "clear" | null>(null);
-const plan = computed(() => sortedWaypoints.value);
-const report = computed(() => mission.lastUpload);
+// A confirmation belongs to the vehicle it was asked about; another vehicle taking over withdraws it.
+const { confirming, shown, ask, cancel, take } = useMavlinkConfirmation<"upload" | "clear">();
 
+const props = defineProps<{
+    /** The plan is being loaded from, saved to or cleared on the flight controller over USB/MSP. */
+    mspBusy?: boolean;
+}>();
+
+/** No transfer can start: one runs, the vehicle is silent or has no mission protocol, or the plan is exchanged over MSP. */
+const unavailable = computed(
+    () => mission.busy || mavlink.missionUnsupported || !mavlink.vehicleAlive || props.mspBusy === true,
+);
+/** Why, where the buttons do not show it themselves (a running transfer shows its progress). */
+const unavailableNote = computed(() => {
+    if (mavlink.missionUnsupported) {
+        return null;
+    }
+    if (!mavlink.vehicleAlive) {
+        return "mavlinkVehicleSilentNote";
+    }
+    return props.mspBusy === true ? "mavlinkMissionMspBusy" : null;
+});
+
+// From the action last asked about, so the dialog keeps its text while it closes.
 const confirmTitle = computed(() =>
-    confirming.value === "upload" ? t("mavlinkMissionUpload", { count: plan.value.length }) : t("mavlinkMissionClear"),
+    shown.value === "upload" ? t("mavlinkMissionUploadTitle") : t("mavlinkMissionClearTitle"),
+);
+const confirmLabel = computed(() =>
+    shown.value === "upload" ? t("mavlinkMissionUpload", { count: plan.value.length }) : t("mavlinkMissionClear"),
 );
 
-const LABELS: Record<number, string> = {
-    [MAV_CMD.NAV_LOITER_TIME]: "flightPlanTypeHold",
-    [MAV_CMD.NAV_LOITER_TURNS]: "mavlinkMissionOrbit",
-    [MAV_CMD.NAV_LOITER_UNLIM]: "flightPlanTypeHold",
-    [MAV_CMD.NAV_LAND]: "flightPlanTypeLand",
-    [MAV_CMD.NAV_TAKEOFF]: "flightPlanTypeTakeoff",
-    [MAV_CMD.NAV_CONTINUE_AND_CHANGE_ALT]: "flightPlanTypeAltChange",
-    [MAV_CMD.NAV_DELAY]: "flightPlanTypeDelay",
-    [MAV_CMD.DO_CHANGE_SPEED]: "mavlinkMissionSpeed",
-};
-
-function itemLabel(item: MissionItem): string {
-    if (item.command === MAV_CMD.NAV_WAYPOINT) {
-        // Firmware without mission ids reads every waypoint back as flyover, so it can't be told apart.
-        if (mission.loadedMissionId === 0) {
-            return t("mavlinkMissionWaypoint");
-        }
-        return t(item.param3 > 0 ? "flightPlanTypeFlyby" : "flightPlanTypeFlyover");
-    }
-    const key = LABELS[item.command];
-    return key ? t(key) : mavlinkEnumName(MAV_CMD, item.command);
-}
-
-function itemValue(item: MissionItem): string {
-    switch (item.command) {
-        // NAV_SET_YAW_SPEED's param2 is a vehicle speed too.
-        case MAV_CMD.DO_CHANGE_SPEED:
-        case MAV_CMD.NAV_SET_YAW_SPEED:
-            return t("mavlinkMissionSpeedValue", { speed: item.param2.toFixed(1) });
-        case MAV_CMD.NAV_DELAY:
-            return t("mavlinkMissionSeconds", { seconds: item.param1.toFixed(0) });
-        default:
-            return t("mavlinkMissionAltitude", { altitude: item.z.toFixed(1) });
-    }
-}
-
-function resultText(result: number | null): string {
+function answerText(result: number | null, accepted: string, refused: string): string {
     switch (result) {
         case MAV_MISSION_RESULT.MAV_MISSION_ACCEPTED:
-            return t("mavlinkMissionUploaded");
+            return t(accepted);
         case MAV_MISSION_RESULT.MAV_MISSION_DENIED:
             return t("mavlinkMissionDenied");
-        case MAV_MISSION_RESULT.MAV_MISSION_NO_SPACE:
-            return t("mavlinkMissionNoSpace");
         case null:
             return t("mavlinkResultNoAnswer");
         default:
-            return t("mavlinkMissionRefused", { reason: mavlinkEnumName(MAV_MISSION_RESULT, result, "MAV_MISSION_") });
+            return t(refused, { reason: mavlinkEnumName(MAV_MISSION_RESULT, result, "MAV_MISSION_") });
     }
 }
+const clearText = (result: number | null) => answerText(result, "mavlinkMissionCleared", "mavlinkMissionClearRefused");
+// Only an upload can find the vehicle's mission store full.
+const resultText = (result: number | null) =>
+    result === MAV_MISSION_RESULT.MAV_MISSION_NO_SPACE
+        ? t("mavlinkMissionNoSpace")
+        : answerText(result, "mavlinkMissionUploaded", "mavlinkMissionRefused");
 
 const NOTE_KEYS: Record<string, string> = {
     figure8: "mavlinkMissionLossFigure8",
-    flyover: "mavlinkMissionLossFlyover",
+    wingOrbit: "mavlinkMissionLossWingOrbit",
+    orbitSettings: "mavlinkMissionLossOrbitSettings",
+    stationDuration: "mavlinkMissionLossStationDuration",
+    flyover: "mavlinkMissionDiffFlyover",
     yaw_rate: "mavlinkMissionLossYawRate",
+    vertRate: "mavlinkMissionLossVertRate",
+    yawBehaviour: "mavlinkMissionLossYawBehaviour",
     speed: "mavlinkMissionDiffSpeed",
     duration: "mavlinkMissionDiffDuration",
     missing: "mavlinkMissionDiffMissing",
@@ -196,7 +241,8 @@ const NOTE_KEYS: Record<string, string> = {
     extra: "mavlinkMissionDiffExtra",
 };
 
-/** What the vehicle didn't keep, one line per waypoint and kind, numbered as in the Flight Plan tab. */
+/** What the vehicle didn't keep, one line per waypoint and kind, numbered as in the waypoint list; an item that
+ * was not sent has no waypoint and carries its number in the mission list. */
 const notes = computed(() => {
     const value = report.value;
     if (!value) {
@@ -207,20 +253,17 @@ const notes = computed(() => {
     );
 });
 
+/** What MAVLink cannot carry of the plan as it is now, for the upload confirmation. */
+const pendingLosses = computed(() =>
+    mission.planAsItems(plan.value).losses.map((loss) => t(NOTE_KEYS[loss.kind], { waypoint: loss.waypoint + 1 })),
+);
+
 function confirm(): void {
-    const action = confirming.value;
-    confirming.value = null;
+    const action = take();
     if (action === "upload") {
         void mission.uploadPlan(plan.value);
     } else if (action === "clear") {
         void mission.clear();
     }
 }
-
-onMounted(() => {
-    // The Flight Plan tab keeps its plan in local storage; read it when that tab hasn't been opened.
-    if (plan.value.length === 0) {
-        loadPlan();
-    }
-});
 </script>

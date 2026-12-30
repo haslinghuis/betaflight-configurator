@@ -237,6 +237,15 @@ describe("MavlinkParamClient", () => {
         expect(command.fields).toMatchObject({ command: MAV_CMD.PREFLIGHT_STORAGE, param1: 1, param2: 0, param3: 0 });
     });
 
+    it("counts the repeats of a save that was not answered, as the command protocol asks", async () => {
+        vehicle.ignore.COMMAND_LONG = 2;
+        const saving = client.save();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(await saving).toEqual({ ok: true });
+        const sent = vehicle.received.filter((f) => f.name === "COMMAND_LONG");
+        expect(sent.map((f) => (f.fields as { confirmation: number }).confirmation)).toEqual([0, 1, 2]);
+    });
+
     it("reports a save refused while armed", async () => {
         vehicle.armed = true;
         expect(await client.save()).toEqual({ ok: false, result: MAV_RESULT.TEMPORARILY_REJECTED });
@@ -353,5 +362,40 @@ describe("MavlinkParamClient", () => {
         );
         client.handleFrame(frame);
         expect(client.params.size).toBe(0);
+    });
+
+    it("does not take a reply addressed to another ground station for its own", async () => {
+        const silent = { send: vi.fn(async () => true) };
+        const ours = new MavlinkParamClient(
+            silent,
+            { sysid: 1, compid: 1 },
+            { self: { sysid: 255, compid: 190 }, attempts: 1 },
+        );
+        const ack = (system: number) =>
+            new MavlinkParser()
+                .push(
+                    encodeFrame(
+                        "COMMAND_ACK",
+                        {
+                            command: MAV_CMD.PREFLIGHT_STORAGE,
+                            result: MAV_RESULT.ACCEPTED,
+                            progress: 0,
+                            result_param2: 0,
+                            target_system: system,
+                            target_component: 190,
+                        },
+                        { sysid: 1, compid: 1, seq: 0 },
+                    ),
+                )
+                .forEach((frame) => ours.handleFrame(frame));
+
+        const theirs = ours.save();
+        ack(200);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await theirs).toEqual({ ok: false, result: null });
+
+        const own = ours.save();
+        ack(255);
+        expect(await own).toEqual({ ok: true });
     });
 });

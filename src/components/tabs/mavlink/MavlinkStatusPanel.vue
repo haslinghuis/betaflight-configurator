@@ -20,12 +20,15 @@ If not, see <http://www.gnu.org/licenses/>.
 -->
 <template>
     <UiBox type="neutral" :title="$t('mavlinkStatusTitle')">
-        <p v-if="mavlink.status !== 'connected'" class="text-sm text-muted">{{ $t("mavlinkNotConnected") }}</p>
-        <p v-else-if="!vehicle" class="text-sm text-muted" data-testid="mavlink-waiting">
-            {{ $t("mavlinkNoVehicle") }}
-        </p>
-        <template v-else>
-            <UiBox v-if="!mavlink.vehicleAlive" role="alert" highlight>
+        <MavlinkWarningNote
+            v-if="mavlink.noVehicleNote"
+            :data-testid="mavlink.status === 'connected' ? 'mavlink-waiting' : undefined"
+        >
+            {{ $t(mavlink.noVehicleNote) }}
+        </MavlinkWarningNote>
+        <template v-else-if="vehicle">
+            <!-- Seen here, said once: the MAVLink box's state line announces the loss in both views. -->
+            <UiBox v-if="!mavlink.vehicleAlive" highlight data-testid="mavlink-status-lost">
                 <p class="text-sm">
                     {{ $t("mavlinkVehicleLost") }}
                 </p>
@@ -52,7 +55,7 @@ If not, see <http://www.gnu.org/licenses/>.
                     </UBadge>
                 </dd>
                 <dt>{{ $t("mavlinkParamsProtocol") }}</dt>
-                <dd>{{ mavlink.supportsParams ? $t("mavlinkYes") : $t("mavlinkNo") }}</dd>
+                <dd data-testid="mavlink-params-protocol">{{ $t(paramsProtocol) }}</dd>
             </dl>
         </template>
         <p v-if="stats" class="text-xs text-muted">
@@ -62,17 +65,28 @@ If not, see <http://www.gnu.org/licenses/>.
 </template>
 
 <script setup lang="ts">
+import MavlinkWarningNote from "./MavlinkWarningNote.vue";
 import { computed, onUnmounted, ref } from "vue";
 import UiBox from "@/components/elements/UiBox.vue";
 import { MAV_AUTOPILOT, MAV_STATE } from "@/js/protocols/mavlink/definitions";
 import { mavlinkEnumName } from "@/js/protocols/mavlink/enumName";
+import { useMavlinkEnumLabel } from "@/composables/useMavlinkEnumLabel";
 import { useMavlinkStore } from "@/stores/mavlink";
 
 const mavlink = useMavlinkStore();
 
 const vehicle = computed(() => mavlink.vehicle);
 const autopilotName = computed(() => mavlinkEnumName(MAV_AUTOPILOT, vehicle.value?.autopilot ?? -1));
-const systemStatus = computed(() => mavlinkEnumName(MAV_STATE, vehicle.value?.systemStatus ?? -1));
+const enumLabel = useMavlinkEnumLabel();
+const systemStatus = computed(() => enumLabel("mavlinkState", MAV_STATE, vehicle.value?.systemStatus ?? -1));
+
+/** Not known before the vehicle has said what it supports: "No" would be a statement about it. */
+const paramsProtocol = computed(() => {
+    if (mavlink.autopilotVersion === null) {
+        return "mavlinkNoData";
+    }
+    return mavlink.supportsParams ? "mavlinkYes" : "mavlinkNo";
+});
 
 /** flight_sw_version packs major, minor and patch in its top three bytes. */
 const firmwareVersion = computed(() => {

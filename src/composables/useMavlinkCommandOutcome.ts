@@ -19,7 +19,7 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import type { CommandResult } from "../js/protocols/mavlink/commands";
 import { MAV_RESULT } from "../js/protocols/mavlink/definitions";
@@ -30,11 +30,37 @@ export interface CommandOutcome {
     text: string;
 }
 
-/** Runs vehicle commands one at a time and words the flight controller's answer for the user. */
+/** The text key for how the vehicle answered a command. */
+function resultKey(result: CommandResult, unsupportedKey: string): string {
+    switch (result.result) {
+        case MAV_RESULT.ACCEPTED:
+            return "mavlinkResultAccepted";
+        case MAV_RESULT.TEMPORARILY_REJECTED:
+            return "mavlinkResultTemporarilyRejected";
+        case MAV_RESULT.UNSUPPORTED:
+            return unsupportedKey;
+        case null:
+            return result.superseded ? "mavlinkResultSuperseded" : "mavlinkResultNoAnswer";
+        default:
+            return "mavlinkResultRefused";
+    }
+}
+
+/**
+ * Runs vehicle commands and words the vehicle's answer for the user. The outcome shown is the
+ * newest command's: an urgent command can be sent while another one waits, and the older one's answer
+ * must not be read as the newer one's.
+ */
 export function useMavlinkCommandOutcome() {
     const { t } = useTranslation();
     const mavlink = useMavlinkStore();
-    const busy = ref(false);
+    /** The commands waiting for their answer: Pause or Land can be sent while another one waits. */
+    const pending = ref(0);
+    const busy = computed(() => pending.value > 0);
+    /** How many of each command wait, by the command's name: its button shows progress meanwhile. */
+    const waiting = reactive(new Map<string, number>());
+    const isRunning = (command: string) => (waiting.get(command) ?? 0) > 0;
+    let newest = 0;
     const outcome = ref<CommandOutcome | null>(null);
 
     // An outcome belongs to the vehicle the command went to; another vehicle taking over clears it.
@@ -43,38 +69,40 @@ export function useMavlinkCommandOutcome() {
         () => (outcome.value = null),
     );
 
-    function describe(result: CommandResult, unsupportedKey: string): CommandOutcome {
-        switch (result.result) {
-            case MAV_RESULT.ACCEPTED:
-                return { ok: true, text: t("mavlinkResultAccepted") };
-            case MAV_RESULT.TEMPORARILY_REJECTED:
-                return { ok: false, text: t("mavlinkResultTemporarilyRejected") };
-            case MAV_RESULT.UNSUPPORTED:
-                return { ok: false, text: t(unsupportedKey) };
-            case null:
-                return { ok: false, text: t("mavlinkResultNoAnswer") };
-            default:
-                return { ok: false, text: t("mavlinkResultRefused") };
-        }
-    }
-
     /**
+     * @param command - the message key of the command's name, as on its button: the outcome names it,
+     * since a command sent from the other panel, or an urgent one, can end this one
      * @param unsupportedKey - the message for MAV_RESULT_UNSUPPORTED, when a command has a known reason for it
      */
-    async function run(task: () => Promise<CommandResult>, unsupportedKey = "mavlinkResultUnsupported"): Promise<void> {
-        busy.value = true;
+    async function run(
+        command: string,
+        task: () => Promise<CommandResult>,
+        unsupportedKey = "mavlinkResultUnsupported",
+    ): Promise<void> {
+        pending.value++;
+        waiting.set(command, (waiting.get(command) ?? 0) + 1);
         outcome.value = null;
         const vehicleId = mavlink.vehicleId;
+        const call = ++newest;
         try {
             const result = await task();
             // A command cancelled by a vehicle change says nothing about the vehicle now shown.
-            if (mavlink.vehicleId === vehicleId) {
-                outcome.value = describe(result, unsupportedKey);
+            if (mavlink.vehicleId === vehicleId && call === newest) {
+                outcome.value = {
+                    ok: result.result === MAV_RESULT.ACCEPTED,
+                    // Both parts are the app's own texts: escaping would show "m&#x2F;s" for "m/s".
+                    text: t("mavlinkResultFor", {
+                        command: t(command),
+                        result: t(resultKey(result, unsupportedKey)),
+                        interpolation: { escapeValue: false },
+                    }),
+                };
             }
         } finally {
-            busy.value = false;
+            pending.value--;
+            waiting.set(command, (waiting.get(command) ?? 1) - 1);
         }
     }
 
-    return { busy, outcome, run };
+    return { busy, outcome, run, isRunning };
 }

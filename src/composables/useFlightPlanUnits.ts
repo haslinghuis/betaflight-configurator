@@ -20,13 +20,10 @@
  */
 
 import { computed } from "vue";
+import { FEET_PER_MILE, FEET_TO_METERS, KNOTS_TO_KMH, KNOTS_TO_MPH, METERS_PER_MILE } from "../js/flight_plan_limits";
 import { useDisplayUnits, type DisplayUnitSystem } from "./useDisplayUnits";
 
-export type FlightPlanUnitSystem = DisplayUnitSystem;
 const { unitSystem, usesMetricLength, isMetric } = useDisplayUnits();
-const FEET_TO_METERS = 0.3048;
-const KNOTS_TO_KMH = 1.852;
-const KNOTS_TO_MPH = 1.150779448;
 
 const altitudeUnit = computed(() => (usesMetricLength.value ? "m" : "ft"));
 const speedUnit = computed(() => (isMetric.value ? "km/h" : "mph"));
@@ -64,26 +61,33 @@ function speedFromDisplay(value: number): number {
 }
 
 function formatAltitude(feet: number): string {
-    return `${Math.round(altitudeToDisplay(feet))}${altitudeUnit.value}`;
+    return `${Math.round(altitudeToDisplay(feet))} ${altitudeUnit.value}`;
 }
 
 function formatSpeed(knots: number): string {
-    return `${Number(speedToDisplay(knots).toFixed(1))}${speedUnit.value}`;
+    return `${Number(speedToDisplay(knots).toFixed(1))} ${speedUnit.value}`;
 }
 
 function formatDistance(meters: number): string {
     if (!usesMetricLength.value) {
         const feet = meters / FEET_TO_METERS;
-        return feet < 5280 ? `${Math.round(feet)}ft` : `${(meters / 1609.344).toFixed(2)}mi`;
+        return feet < FEET_PER_MILE ? `${Math.round(feet)} ft` : `${(meters / METERS_PER_MILE).toFixed(2)} mi`;
     }
-    if (meters < 1000) return `${Math.round(meters)}m`;
-    return `${(meters / 1000).toFixed(2)}km`;
+    if (meters < 1000) return `${Math.round(meters)} m`;
+    return `${(meters / 1000).toFixed(2)} km`;
+}
+
+/**
+ * A duration in minutes as it is shown. One read from a vehicle keeps its resolution of 0.1 s in storage;
+ * at most two decimals of a minute are shown.
+ */
+export function roundMinutes(minutes: number): number {
+    return Number(minutes.toFixed(2));
 }
 
 export function useFlightPlanUnits() {
     return {
         unitSystem,
-        isMetric,
         altitudeUnit,
         speedUnit,
         altitudeToDisplay,

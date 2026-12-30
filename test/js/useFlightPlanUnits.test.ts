@@ -44,9 +44,9 @@ describe("useFlightPlanUnits", () => {
         const units = await loadUnits();
 
         expect(units.unitSystem.value).toBe("imperial");
-        expect(units.formatAltitude(400)).toBe("400ft");
-        expect(units.formatSpeed(10)).toBe("11.5mph");
-        expect(units.formatDistance(1852)).toBe("1.15mi");
+        expect(units.formatAltitude(400)).toBe("400 ft");
+        expect(units.formatSpeed(10)).toBe("11.5 mph");
+        expect(units.formatDistance(1852)).toBe("1.15 mi");
         expect(units.altitudeToDisplay(400)).toBe(400);
         expect(units.speedFromDisplay(10)).toBeCloseTo(8.68976, 4);
     });
@@ -57,18 +57,18 @@ describe("useFlightPlanUnits", () => {
 
         expect(units.altitudeUnit.value).toBe("m");
         expect(units.speedUnit.value).toBe("km/h");
-        expect(units.formatAltitude(400)).toBe("122m");
-        expect(units.formatSpeed(10)).toBe("18.5km/h");
-        expect(units.formatDistance(389)).toBe("389m");
-        expect(units.formatDistance(2500)).toBe("2.50km");
+        expect(units.formatAltitude(400)).toBe("122 m");
+        expect(units.formatSpeed(10)).toBe("18.5 km/h");
+        expect(units.formatDistance(389)).toBe("389 m");
+        expect(units.formatDistance(2500)).toBe("2.50 km");
     });
 
     it("uses metres, kilometres and mph for British units and persists the selection", async () => {
         const units = await loadUnits();
         units.setUnitSystem("british");
-        expect(units.formatAltitude(400)).toBe("122m");
-        expect(units.formatSpeed(10)).toBe("11.5mph");
-        expect(units.formatDistance(2500)).toBe("2.50km");
+        expect(units.formatAltitude(400)).toBe("122 m");
+        expect(units.formatSpeed(10)).toBe("11.5 mph");
+        expect(units.formatDistance(2500)).toBe("2.50 km");
         expect(units.speedFromDisplay(units.speedToDisplay(10))).toBeCloseTo(10, 9);
         expect(units.altitudeFromDisplay(units.altitudeToDisplay(400))).toBeCloseTo(400, 9);
         expect((await loadUnits()).unitSystem.value).toBe("british");
@@ -112,9 +112,9 @@ describe("useFlightPlanUnits", () => {
         const units = await loadDisplayUnits();
         const flightPlan = (await import("../../src/composables/useFlightPlanUnits")).useFlightPlanUnits();
         units.setUnitSystem("metric");
-        expect(flightPlan.formatSpeed(10)).toBe("18.5km/h");
+        expect(flightPlan.formatSpeed(10)).toBe("18.5 km/h");
         units.setUnitSystem("imperial");
-        expect(flightPlan.formatSpeed(10)).toBe("11.5mph");
+        expect(flightPlan.formatSpeed(10)).toBe("11.5 mph");
     });
 
     it("formats weather and elevation consistently while preserving zero and missing readings", async () => {

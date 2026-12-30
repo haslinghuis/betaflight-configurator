@@ -61,10 +61,9 @@ import { TABS } from "./tab_adapters";
 import { addTimeout } from "./timers";
 import { showCliPanel } from "./cli_panel";
 import {
+    allowedTabsForBuildOptions,
     DEFAULT_ALLOWED_FC_TABS_WHEN_CONNECTED,
-    DEFAULT_ALLOWED_TABS,
     DEFAULT_ALLOWED_TABS_WHEN_DISCONNECTED,
-    DEFAULT_CLOUD_BUILD_TAB_OPTIONS,
     useNavigationStore,
 } from "../stores/navigation";
 import { getConnectionState } from "../stores/connectionInstances";
@@ -703,20 +702,7 @@ function finishOpen() {
     }
 
     if (semver.gte(fcStore.config.apiVersion, API_VERSION_1_45) && fcStore.config.buildOptions.length) {
-        const allowedTabs = [...DEFAULT_ALLOWED_TABS];
-
-        for (const tab of DEFAULT_CLOUD_BUILD_TAB_OPTIONS) {
-            if (fcStore.config.buildOptions.some((opt) => opt.toLowerCase().includes(tab))) {
-                allowedTabs.push(tab);
-            }
-        }
-
-        // Special case: USE_WING includes servo functionality but doesn't expose USE_SERVOS in build options
-        if (fcStore.config.buildOptions.some((opt) => opt.includes("USE_WING")) && !allowedTabs.includes("servos")) {
-            allowedTabs.push("servos");
-        }
-
-        useNavigationStore().allowedTabs = allowedTabs;
+        useNavigationStore().allowedTabs = allowedTabsForBuildOptions(fcStore.config.buildOptions);
     } else {
         useNavigationStore().allowedTabs = [...DEFAULT_ALLOWED_FC_TABS_WHEN_CONNECTED];
     }

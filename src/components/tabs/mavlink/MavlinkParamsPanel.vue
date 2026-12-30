@@ -21,7 +21,7 @@ If not, see <http://www.gnu.org/licenses/>.
 <template>
     <UiBox type="neutral" :title="$t('mavlinkParamsTitle')" :help="$t('mavlinkParamsHelp')">
         <template #title>
-            <UBadge v-if="params.loadedFrom" variant="soft" size="sm" color="neutral">
+            <UBadge v-if="params.loadedFrom" variant="subtle" size="sm" color="neutral">
                 {{ params.loadedFrom === "mavlink" ? $t("mavlinkParamsViaMavlink") : $t("mavlinkParamsViaCli") }}
             </UBadge>
         </template>
@@ -40,9 +40,17 @@ If not, see <http://www.gnu.org/licenses/>.
         <p v-if="params.loadedFrom && params.params.length === 0" class="text-sm text-muted">
             {{ $t("mavlinkParamsNone") }}
         </p>
+        <p
+            v-else-if="params.backend && !params.loadedFrom && !params.loading && !params.loadFailed"
+            class="text-sm text-muted"
+            data-testid="mavlink-params-not-read"
+        >
+            {{ $t("mavlinkParamsNotRead") }}
+        </p>
 
         <div v-for="group in groups" :key="group.key" class="flex flex-col gap-1">
-            <h3 class="text-sm font-semibold mt-2">{{ $t(group.label) }}</h3>
+            <!-- Level 2: under the tab's title, which is the page's only other heading. -->
+            <h2 class="text-sm font-semibold mt-2">{{ $t(group.label) }}</h2>
             <SettingRow
                 v-for="param in group.params"
                 :key="param.id"
@@ -52,9 +60,9 @@ If not, see <http://www.gnu.org/licenses/>.
                 <div class="flex items-center gap-2">
                     <USelect
                         v-if="param.options"
-                        :model-value="param.value"
+                        :model-value="shown(param)"
                         :items="param.options.map((name, value) => ({ label: name, value }))"
-                        :disabled="busy"
+                        :disabled="fieldsOff"
                         size="xs"
                         class="min-w-40"
                         :aria-label="label(param.id)"
@@ -62,10 +70,10 @@ If not, see <http://www.gnu.org/licenses/>.
                     />
                     <UInputNumber
                         v-else
-                        :model-value="param.value"
+                        :model-value="shown(param)"
                         :min="param.min ?? undefined"
                         :max="param.max ?? undefined"
-                        :disabled="busy"
+                        :disabled="fieldsOff"
                         size="xs"
                         orientation="vertical"
                         class="w-40"
@@ -80,8 +88,18 @@ If not, see <http://www.gnu.org/licenses/>.
             </SettingRow>
         </div>
 
-        <div class="flex gap-2 justify-end items-center">
-            <span v-if="params.unsaved" class="text-sm text-muted">{{ $t("mavlinkParamsUnsaved") }}</span>
+        <div class="flex flex-wrap gap-2 justify-end items-center">
+            <!-- How the last read or save ended; the log, which has it too, is not always on screen. -->
+            <!-- Always there, so that "unsaved changes" is told as well when it appears. -->
+            <output :class="['text-sm', failed ? 'text-error' : 'text-muted']">
+                <span v-if="params.loadFailed" data-testid="mavlink-params-load-failed">
+                    {{ $t("mavlinkParamsLoadFailed") }}
+                </span>
+                <span v-else-if="saveOutcome" data-testid="mavlink-params-save-outcome">{{ saveOutcome.text }}</span>
+                <span v-else-if="params.unsaved" data-testid="mavlink-params-unsaved">
+                    {{ $t("mavlinkParamsUnsaved") }}
+                </span>
+            </output>
             <UButton
                 variant="soft"
                 :disabled="!params.backend"
@@ -97,14 +115,14 @@ If not, see <http://www.gnu.org/licenses/>.
                 data-testid="mavlink-params-save"
                 @click="save"
             >
-                {{ $t("save") }}
+                {{ $t("mavlinkParamsSave") }}
             </UButton>
         </div>
     </UiBox>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useTranslation } from "i18next-vue";
 import UiBox from "@/components/elements/UiBox.vue";
 import SettingRow from "@/components/elements/SettingRow.vue";
@@ -133,7 +151,23 @@ const groups = computed(() => {
 const pending = ref(0);
 const saving = ref(false);
 const busy = computed(() => pending.value > 0 || saving.value || params.loading);
+/**
+ * The fields stay on while a value is written: a field that is turned off loses the keyboard's focus,
+ * in the middle of stepping its value. They are off while the list is read or saved, which no field starts.
+ */
+const fieldsOff = computed(() => saving.value || params.loading);
 const rowErrors = reactive<Record<string, string>>({});
+/** The value asked for and not yet answered, by setting: the field shows it, so the next step starts from it. */
+const requested = reactive<Record<string, number>>({});
+/** Counts the writes of each setting: only the newest one says how the row ended. */
+const writeCount: Record<string, number> = {};
+const shown = (param: MavlinkParamEntry) => requested[param.id] ?? param.value;
+
+function clearRecord(record: Record<string, unknown>): void {
+    for (const key of Object.keys(record)) {
+        delete record[key];
+    }
+}
 
 /** A setting's translated label, or its MAVLink id for one this version doesn't know. */
 function label(id: string): string {
@@ -152,23 +186,73 @@ function failure(id: string, result: ParamWriteResult): string {
 }
 
 async function write(id: string, value: number): Promise<void> {
+    const count = (writeCount[id] = (writeCount[id] ?? 0) + 1);
     delete rowErrors[id];
+    requested[id] = value;
+    saveOutcome.value = null;
     pending.value++;
     try {
         const result = await params.set(id, value);
+        // An earlier write of the same setting ends after a later one has started: the row is the later one's.
+        if (writeCount[id] !== count) {
+            return;
+        }
         if (!result.ok) {
             rowErrors[id] = failure(id, result);
         }
     } finally {
         pending.value--;
+        if (writeCount[id] === count) {
+            delete requested[id];
+        }
     }
+}
+
+/** How the last save ended, until a setting changes or the list is replaced. */
+const saveOutcome = ref<{ ok: boolean; text: string } | null>(null);
+/** Counts the lists there were: a save that ends after its list was replaced says nothing about the new one. */
+let listCount = 0;
+// A read, and the end of a session, replace the list: what was said about the old one goes with it.
+watch(
+    () => params.params,
+    () => {
+        listCount++;
+        saveOutcome.value = null;
+        clearRecord(rowErrors);
+        clearRecord(requested);
+        clearRecord(writeCount);
+    },
+);
+const failed = computed(() => params.loadFailed || saveOutcome.value?.ok === false);
+// The log has every outcome of this box; a read that failed goes there as the save does.
+watch(
+    () => params.loadFailed,
+    (loadFailed) => {
+        if (loadFailed) {
+            gui_log(t("mavlinkParamsLoadFailed"));
+        }
+    },
+);
+/** Why a save failed, as far as its result tells. */
+function saveFailure(result: Extract<ParamWriteResult, { ok: false }>): string {
+    if (result.reason === "timeout") {
+        return t("mavlinkParamsSaveTimeout");
+    }
+    return result.reason === "unavailable" ? t("mavlinkParamsBackendChanged") : t("mavlinkParamsSaveFailed");
 }
 
 async function save(): Promise<void> {
     saving.value = true;
+    saveOutcome.value = null;
+    const list = listCount;
     try {
         const result = await params.save();
-        gui_log(result.ok ? t("mavlinkParamsSaved") : t("mavlinkParamsSaveFailed"));
+        const text = result.ok ? t("mavlinkParamsSaved") : saveFailure(result);
+        // The log keeps the outcome also when another vehicle's list is shown by now.
+        if (list === listCount) {
+            saveOutcome.value = { ok: result.ok, text };
+        }
+        gui_log(text);
     } finally {
         saving.value = false;
     }

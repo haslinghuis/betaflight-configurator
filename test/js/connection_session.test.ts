@@ -174,6 +174,7 @@ vi.mock("../../src/js/data_storage", () => ({
     API_VERSION_1_45: "1.45.0",
     API_VERSION_1_46: "1.46.0",
     API_VERSION_1_47: "1.47.0",
+    API_VERSION_MAX_SUPPORTED: "1.50.0",
 }));
 
 vi.mock("../../src/js/Analytics", () => {

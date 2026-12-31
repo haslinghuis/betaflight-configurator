@@ -46,6 +46,8 @@ const { State } = await import("../../src/js/connection_state");
 const { useConnectionStore } = await import("../../src/stores/connection");
 const { useDevicesStore } = await import("../../src/stores/devices");
 const { useFlightControllerStore } = await import("../../src/stores/fc");
+const { useAppInfoStore } = await import("../../src/stores/appInfo");
+const { API_VERSION_MAX_SUPPORTED } = await import("../../src/js/data_storage");
 const { i18n } = await import("../../src/js/localization");
 const { removeTimeout } = await import("../../src/js/timers");
 const { useDialogStore } = await import("../../src/stores/dialog");
@@ -75,6 +77,7 @@ afterEach(async () => {
     MSP.disconnect_cleanup();
     getConnectionState().shutdown();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 describe("loopback mock FC", () => {
@@ -117,6 +120,48 @@ describe("loopback mock FC", () => {
             MSPCodes.MSP_SET_RTC,
         ];
         expect(codes.slice(0, handshake.length)).toEqual(handshake);
+    });
+
+    async function expectUnsupportedApiWarning(messageKey: string) {
+        const [major, minor] = API_VERSION_MAX_SUPPORTED.split(".").map(Number);
+        loopback().overrides.set(MSPCodes.MSP_API_VERSION, () => [0, major, minor + 1]);
+
+        connectDisconnect();
+
+        await vi.waitFor(
+            () => expect(useDialogStore().activeDialog?.type).toBe("InformationDialog"),
+            { timeout: 2000 },
+        );
+        await vi.waitFor(() => expect(getConnectionState().state).toBe(State.CONNECTED), { timeout: 2000 });
+        expect(useConnectionStore().connectionValid).toBe(true);
+
+        const dialogs = useDialogStore();
+        expect(dialogs.activeDialog?.type).toBe("InformationDialog");
+        expect(dialogs.dialogs.some(({ type }) => type === "ReportProblemsDialog")).toBe(false);
+        const dialog = dialogs.activeDialog;
+        expect(dialog?.props.text).toBe(messageKey);
+        expect(i18n.getMessage).toHaveBeenCalledWith(messageKey, [
+            useAppInfoStore().displayVersion,
+            "4.5.0",
+        ]);
+    }
+
+    it("shows web update guidance when the FC MSP API is newer than supported", async () => {
+        await expectUnsupportedApiWarning("firmwareApiVersionUnsupportedWeb");
+    });
+
+    it("shows installed-app update guidance when the FC MSP API is newer than supported", async () => {
+        vi.stubGlobal("__TAURI_INTERNALS__", {});
+        await expectUnsupportedApiWarning("firmwareApiVersionUnsupportedInstalled");
+    });
+
+    it("shows web update guidance in an embedded browser deployment", async () => {
+        document.head.insertAdjacentHTML("beforeend", '<meta name="bf-transport" content="websocket">');
+        try {
+            await expectUnsupportedApiWarning("firmwareApiVersionUnsupportedWeb");
+        } finally {
+            document.querySelector('meta[name="bf-transport"]')?.remove();
+        }
     });
 
     it("copies the connection timestamp to the global CONNECTION object, and clears it on disconnect", async () => {

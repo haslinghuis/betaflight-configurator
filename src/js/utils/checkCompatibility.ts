@@ -128,6 +128,13 @@ export function isTauri(): boolean {
 }
 
 /**
+ * @returns Whether running inside a native app shell.
+ */
+export function isNativeShell(): boolean {
+    return Capacitor.isNativePlatform() || isTauri();
+}
+
+/**
  * @returns Whether running inside a Tauri shell on macOS.
  */
 export function isTauriMacOS(): boolean {
@@ -150,7 +157,7 @@ export function isTauriDesktop(): boolean {
  * @returns Whether the runtime is a web/PWA context.
  */
 export function isPwaContext(): boolean {
-    return !Capacitor.isNativePlatform() && !isTauri() && !isEmbeddedDeployment();
+    return !isNativeShell() && !isEmbeddedDeployment();
 }
 
 /**
@@ -163,7 +170,7 @@ export function isPwaContext(): boolean {
  */
 export function isNetworkOnlyBrowser(): boolean {
     // The native shells have their own transports, so the web APIs say nothing about them.
-    if (isEmbeddedDeployment() || Capacitor.isNativePlatform() || isTauri()) {
+    if (isEmbeddedDeployment() || isNativeShell()) {
         return false;
     }
 

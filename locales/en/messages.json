@@ -447,9 +447,6 @@
     "checkForConfiguratorUnstableVersions": {
         "message": "Show update notifications for unstable versions of the app"
     },
-    "configuratorUpdateHelp": {
-        "message": "When internet is available, the app should automatically ask for available updates."
-    },
     "rebootFlightController": {
         "message": "Rebooting flight controller, reconnect when ready"
     },
@@ -851,8 +848,11 @@
     "reportProblemsDialogFooter": {
         "message": "<span class=\"message-negative\"><strong>You need to fix these problems before attempting to fly your aircraft</span></strong>."
     },
-    "reportProblemsDialogAPI_VERSION_MAX_SUPPORTED": {
-        "message": "<span class=\"message-negative\"><strong>The app version used ($1) does not support firmware $2</strong></span>.<br>$t(configuratorUpdateHelp.message)"
+    "firmwareApiVersionUnsupportedWeb": {
+        "message": "<span class=\"message-negative\"><strong>This web app version ($1) does not support firmware $2.</strong></span><br>The current web app at <a href=\"https://app.betaflight.com\" target=\"_blank\" rel=\"noopener noreferrer\">app.betaflight.com</a> should update automatically when online. Older release URLs do not switch to the latest release automatically. Open app.betaflight.com to use the latest version."
+    },
+    "firmwareApiVersionUnsupportedInstalled": {
+        "message": "<span class=\"message-negative\"><strong>This installed app version ($1) does not support firmware $2.</strong></span><br>The installed app cannot update itself. Download and install a newer version for your platform from the <a href=\"https://github.com/betaflight/betaflight-app/releases\" target=\"_blank\" rel=\"noopener noreferrer\">releases page</a>."
     },
     "reportProblemsDialogMOTOR_PROTOCOL_DISABLED": {
         "message": "<strong>There is no motor output protocol selected</strong>.<br>Please select a motor output protocol appropriate for your ESCs in '$t(configurationEscFeatures.message)' on the '$t(tabMotorTesting.message)' tab.<br>$t(escProtocolDisabledMessage.message)"

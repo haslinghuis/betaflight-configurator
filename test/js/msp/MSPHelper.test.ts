@@ -27,6 +27,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { useFlightControllerStore } from "../../../src/stores/fc";
 import { API_VERSION_1_47 } from "../../../src/js/data_storage";
 import { MspBuffer, MspDataView } from "../../../src/js/msp/mspBytes";
+import { MspError } from "../../../src/js/msp/mspErrors";
 import MSP, { type MspRequest, type MspResponse } from "../../../src/js/msp";
 import { serial } from "../../../src/js/serial";
 
@@ -661,6 +662,74 @@ describe("MspHelper", () => {
                 vi.advanceTimersByTime(MSP.TIMEOUT * MSP.MAX_RETRIES);
                 expect(send).not.toHaveBeenCalled();
             });
+        });
+    });
+
+    describe("sendServoConfigurations", () => {
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("throws MspError and stops sending when the FC rejects a servo configuration", async () => {
+            fcStore.servoConfig = [
+                { min: 1000, middle: 900, max: 2000, rate: 100, indexOfChannelToForward: 255, reversedInputSources: 0 },
+                {
+                    min: 1000,
+                    middle: 1500,
+                    max: 2000,
+                    rate: 100,
+                    indexOfChannelToForward: 255,
+                    reversedInputSources: 0,
+                },
+            ];
+            const promiseSpy = vi.spyOn(MSP, "promise").mockResolvedValue({
+                command: MSPCodes.MSP_SET_SERVO_CONFIGURATION,
+                data: new MspDataView(new ArrayBuffer(0)),
+                length: 0,
+                crcError: false,
+                unsupported: 1,
+            });
+
+            await expect(mspHelper.sendServoConfigurations()).rejects.toThrow(MspError);
+            expect(promiseSpy).toHaveBeenCalledOnce();
+        });
+
+        it("resolves when the FC accepts all servos", async () => {
+            const servo = {
+                min: 1000,
+                middle: 1500,
+                max: 2000,
+                rate: 100,
+                indexOfChannelToForward: 255,
+                reversedInputSources: 0,
+            };
+            fcStore.servoConfig = [{ ...servo }, { ...servo }];
+            const promiseSpy = vi.spyOn(MSP, "promise").mockResolvedValue({
+                command: MSPCodes.MSP_SET_SERVO_CONFIGURATION,
+                data: new MspDataView(new ArrayBuffer(0)),
+                length: 0,
+                crcError: false,
+                unsupported: 0,
+            });
+
+            await expect(mspHelper.sendServoConfigurations()).resolves.toBeUndefined();
+            expect(promiseSpy).toHaveBeenCalledTimes(2);
+        });
+
+        it("resolves in virtual mode when MSP.promise returns undefined", async () => {
+            fcStore.servoConfig = [
+                {
+                    min: 1000,
+                    middle: 1500,
+                    max: 2000,
+                    rate: 100,
+                    indexOfChannelToForward: 255,
+                    reversedInputSources: 0,
+                },
+            ];
+            vi.spyOn(MSP, "promise").mockResolvedValueOnce(undefined);
+
+            await expect(mspHelper.sendServoConfigurations()).resolves.toBeUndefined();
         });
     });
 });

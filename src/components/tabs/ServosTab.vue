@@ -420,6 +420,11 @@ const {
     saveServoConfig: persistServoConfig,
     isSaving,
 } = useServosSave(marshalServoConfigs, () => {
+    // Show the values that were saved. A live preview must not change the fields during an edit.
+    servoConfigs.forEach((servo, i) => {
+        const { min, middle, max } = fcStore.servoConfig[i];
+        Object.assign(servo, { min, middle, max });
+    });
     originalConfigs.value = JSON.stringify(servoConfigs);
     mixerDirty.value = false;
 });
@@ -592,8 +597,7 @@ function onServoChange() {
     }
 }
 
-// Marshal reactive servoConfigs into fcStore.servoConfig (clamping min/middle/max) so the
-// values sent over MSP match the UI. Also normalizes the reactive values in place.
+// Copy reactive servoConfigs into fcStore.servoConfig, keeping min <= middle <= max in [500, 2500] for MSP writes.
 function marshalServoConfigs() {
     const SERVO_MIN = 500;
     const SERVO_MAX = 2500;
@@ -602,19 +606,15 @@ function marshalServoConfigs() {
         const src = servoConfigs[i];
         const cfg = fcStore.servoConfig[i];
 
-        const min = clamp(src.min ?? SERVO_MIN, SERVO_MIN, SERVO_MAX);
-        const middle = clamp(src.middle ?? SERVO_MIN, SERVO_MIN, SERVO_MAX);
-        const max = clamp(src.max ?? SERVO_MAX, SERVO_MIN, SERVO_MAX);
+        const min = clamp(Number.isFinite(src.min) ? src.min : SERVO_MIN, SERVO_MIN, SERVO_MAX);
+        const max = Math.max(min, clamp(Number.isFinite(src.max) ? src.max : SERVO_MAX, SERVO_MIN, SERVO_MAX));
+        const middle = clamp(Number.isFinite(src.middle) ? src.middle : min, min, max);
 
         cfg.min = min;
         cfg.middle = middle;
         cfg.max = max;
         cfg.rate = src.rate;
         cfg.indexOfChannelToForward = src.indexOfChannelToForward ?? 255;
-
-        src.min = min;
-        src.middle = middle;
-        src.max = max;
     }
 }
 

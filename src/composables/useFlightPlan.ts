@@ -358,6 +358,12 @@ export function useFlightPlan() {
             return false;
         }
 
+        // The firmware's default rate is different for Land, so a rate does not carry over to or from it.
+        const nextType = updates.type ?? waypoint.type;
+        if ((nextType === "land") !== (waypoint.type === "land")) {
+            delete waypoint.vertRate;
+        }
+
         Object.assign(waypoint, updates);
         savePlan();
         return true;

@@ -439,6 +439,22 @@ describe("useFlightPlan", () => {
         expect(MSP.promise).toHaveBeenCalledWith(MSPCodes.MSP_EEPROM_WRITE);
     });
 
+    it.each([
+        ["flyby", "land", undefined],
+        ["land", "flyby", undefined],
+        ["flyby", "flyover", 1000],
+        ["land", "land", 1000],
+    ])("on a change from %s to %s, leaves a vertical rate of %s", async (from, to, expected) => {
+        const { useFlightPlan } = await loadFlightPlan();
+        const plan = useFlightPlan();
+        plan.addWaypoint({ latitude: 52.1, longitude: 5.1, type: from, vertRate: 1000, yawBehaviour: "FACE_NEXT" });
+
+        expect(plan.updateWaypoint(plan.waypoints.value[0].uid, { type: to })).toBe(true);
+
+        expect(plan.waypoints.value[0].vertRate).toBe(expected);
+        expect(plan.waypoints.value[0].yawBehaviour).toBe("FACE_NEXT");
+    });
+
     it("ignores non-digit vrate tokens and uses type-aware pattern fallback on unknown CLI patterns", async () => {
         const { useFlightPlan, MSP } = await loadFlightPlan();
         const fcLines = [

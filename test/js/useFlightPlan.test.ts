@@ -455,6 +455,16 @@ describe("useFlightPlan", () => {
         expect(plan.waypoints.value[0].yawBehaviour).toBe("FACE_NEXT");
     });
 
+    it("keeps the vertical rate of a Land waypoint when an update has no type", async () => {
+        const { useFlightPlan } = await loadFlightPlan();
+        const plan = useFlightPlan();
+        plan.addWaypoint({ latitude: 52.1, longitude: 5.1, type: "land", vertRate: 1000 });
+
+        expect(plan.updateWaypoint(plan.waypoints.value[0].uid, { latitude: 52.2, longitude: 5.2 })).toBe(true);
+
+        expect(plan.waypoints.value[0].vertRate).toBe(1000);
+    });
+
     it("ignores non-digit vrate tokens and uses type-aware pattern fallback on unknown CLI patterns", async () => {
         const { useFlightPlan, MSP } = await loadFlightPlan();
         const fcLines = [

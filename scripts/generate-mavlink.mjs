@@ -51,8 +51,8 @@ import { format, resolveConfig } from "prettier";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// Firmware lib/modules/mavlink submodule pin (betaflight/betaflight#16142).
-const DEFAULT_REV = "a93e707bb494387c504e4071216717d59deb4bec";
+// Firmware lib/modules/mavlink submodule pin (betaflight/betaflight#16302).
+const DEFAULT_REV = "1cd6601ec16cab4f0201697f330f40dcfac285af";
 const DIALECT = "common.xml";
 
 // What the firmware's telemetry/mavlink*.c and rx/mavlink.c pack or decode.

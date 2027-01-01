@@ -236,7 +236,7 @@ class AutoRestore {
         // path (handleDisconnect) report the same count.
         this._skipped = errors.length;
         if (errors.length > 0) {
-            console.warn(`AutoRestore: restore applied with ${errors.length} ignored CLI error(s)`, errors);
+            console.warn(`AutoRestore: ${errors.length} CLI error(s) before the save`, errors);
         }
 
         gui_log(i18n.getMessage("buttonSaving"));
@@ -246,7 +246,9 @@ class AutoRestore {
             failure = findCliError(await send("save", { timeoutMs: SAVE_COMMAND_TIMEOUT_MS }));
         } catch (error) {
             if (!isConnectionClosedError(error)) {
-                failure = String((error as Error)?.message ?? error);
+                // The error text of the CLI queue is not translated: it goes to the console only.
+                console.error("AutoRestore: the save failed:", error);
+                failure = i18n.getMessage("configurationSaveFailed");
             }
         }
 

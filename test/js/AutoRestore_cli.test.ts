@@ -106,8 +106,9 @@ describe("AutoRestore — save", () => {
     }
 
     it("reports a failure with the reply of the FC when the FC refuses the save", async () => {
-        const refusal = "###ERROR IN save: PLEASE FIX ERRORS THEN 'SAVE'###";
-        replyToSave([refusal]);
+        // The firmware answers a refused save with these two lines. The result has the first line.
+        const refusal = "###ERROR IN save: ERRORS WERE DETECTED - PLEASE REVIEW BEFORE CONTINUING###";
+        replyToSave([refusal, "###ERROR IN save: PLEASE FIX ERRORS THEN 'SAVE'###"]);
 
         await runSave();
 
@@ -119,13 +120,16 @@ describe("AutoRestore — save", () => {
         ["does not answer the save", new Error("Timed out")],
         ["did not get the save", Object.assign(new Error("Not sent"), { notSent: true })],
     ])("reports a failure when the FC %s", async (_case, error) => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
         replyToSave([], error);
 
         await runSave();
 
         expect(sendCliCommand).toHaveBeenCalledWith("save", expect.any(Function), { timeoutMs: 5000 });
         expect(callback).toHaveBeenCalledTimes(1);
-        expect(callback).toHaveBeenCalledWith({ success: false, errors: error.message, skipped: 0 });
+        // The i18n mock returns the key. The text of the queue error does not go to the user.
+        expect(callback).toHaveBeenCalledWith({ success: false, errors: "configurationSaveFailed", skipped: 0 });
+        expect(logged).toHaveBeenCalledWith(expect.any(String), error);
     });
 
     it("reports success when the FC says that it reboots", async () => {

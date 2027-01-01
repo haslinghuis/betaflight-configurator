@@ -8,31 +8,49 @@
         ]"
     >
         <div
-            v-if="title"
-            data-ui-box-toggle
+            v-if="title || showActions()"
+            data-ui-box-header
             :class="[
-                'flex gap-2 items-center w-fit p-1 px-3 rounded-full text-[13px] font-semibold translate-y-[-50%]',
-                // Collapsed, the pill is all the box holds, so it sits in flow to give the box its
-                // size; ml-4 and the translate keep it where the absolute legend sits when open.
-                collapsed ? 'ml-4' : 'absolute top-0 left-4',
-                typeClass.pill,
-                collapsible ? 'cursor-pointer select-none' : '',
+                'flex gap-2 items-center translate-y-[-50%] pointer-events-none',
+                // In flow when collapsed, so the pill sizes the box
+                collapsed ? 'mx-4' : 'absolute top-0 inset-x-4',
             ]"
-            :role="collapsible ? 'button' : undefined"
-            :tabindex="collapsible ? 0 : undefined"
-            :aria-expanded="collapsible ? isOpen : undefined"
-            @click="collapsible && toggle()"
-            @keydown.enter.space.prevent="collapsible && toggle()"
         >
-            <UIcon
-                v-if="collapsible"
-                :name="isOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                class="size-4"
-            />
-            <UIcon v-if="icon" :name="icon" class="size-4" aria-hidden="true" />
-            <span>{{ title }}</span>
-            <slot name="title"></slot>
-            <HelpIcon v-if="help" :text="help" />
+            <div
+                v-if="title"
+                data-ui-box-toggle
+                :class="[
+                    'flex gap-2 items-center min-w-0 p-1 px-3 rounded-full text-[13px] font-semibold pointer-events-auto *:shrink-0',
+                    typeClass.pill,
+                    collapsible ? 'cursor-pointer select-none' : '',
+                ]"
+                :role="collapsible ? 'button' : undefined"
+                :tabindex="collapsible ? 0 : undefined"
+                :aria-expanded="collapsible ? isOpen : undefined"
+                @click="collapsible && toggle()"
+                @keydown.enter.space.prevent="collapsible && toggle()"
+            >
+                <UIcon
+                    v-if="collapsible"
+                    :name="isOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                    class="size-4"
+                />
+                <UIcon v-if="icon" :name="icon" class="size-4" aria-hidden="true" />
+                <span class="min-w-0 shrink! truncate">{{ title }}</span>
+                <slot name="title"></slot>
+                <HelpIcon v-if="help" :text="help" />
+            </div>
+            <!-- Outside the title pill so its controls don't toggle collapse. -->
+            <div
+                v-if="showActions()"
+                data-ui-box-actions
+                :class="[
+                    'flex gap-0.5 items-center shrink-0 ms-auto p-0.5 rounded-full pointer-events-auto',
+                    typeClass.pill,
+                ]"
+            >
+                <slot name="actions"></slot>
+            </div>
         </div>
         <div
             v-show="!collapsible || isOpen"
@@ -44,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, useSlots } from "vue";
 import HelpIcon from "./HelpIcon.vue";
 
 const props = defineProps({
@@ -91,6 +109,8 @@ const props = defineProps({
 });
 
 const isOpen = ref(props.defaultOpen);
+const slots = useSlots();
+const showActions = () => !!slots.actions && (!props.collapsible || isOpen.value);
 function toggle() {
     isOpen.value = !isOpen.value;
 }

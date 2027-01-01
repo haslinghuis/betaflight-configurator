@@ -375,13 +375,16 @@
                                 <time
                                     class="fw-now-marker"
                                     :style="{ left: lightPosition(now) }"
-                                    :class="{
-                                        'fw-now-near-start': now - flightWindow.start < 60 * 60_000,
-                                        'fw-now-near-end': flightWindow.end - now < 60 * 60_000,
-                                    }"
                                     :datetime="new Date(now).toISOString()"
                                 >
-                                    <span class="fw-now-label">{{ $t("preflightNow") }}</span>
+                                    <span
+                                        class="fw-now-label"
+                                        :class="{
+                                            'marker-label-start': now - flightWindow.start < 60 * 60_000,
+                                            'marker-label-end': flightWindow.end - now < 60 * 60_000,
+                                        }"
+                                        >{{ $t("preflightNow") }}</span
+                                    >
                                     <span class="sr-only">{{ formatLightTime(now) }}</span>
                                 </time>
                                 <div class="fw-light-bar">
@@ -415,9 +418,9 @@
                                     v-for="tick in flightWindow.ticks"
                                     :key="tick.time"
                                     :class="{
-                                        'fw-time-start': tick.time === flightWindow.start,
-                                        'fw-time-end': tick.time === flightWindow.end,
-                                        'fw-time-tick-minor': !tick.major,
+                                        'time-start': tick.time === flightWindow.start,
+                                        'time-end': tick.time === flightWindow.end,
+                                        'time-tick-minor': !tick.major,
                                     }"
                                     :style="{ left: lightPosition(tick.time) }"
                                     >{{ tick.major ? tick.label : "" }}</span
@@ -471,53 +474,95 @@
                         :help="$t('preflightWindForecastHelp')"
                         icon="i-lucide-wind"
                     >
-                        <UTable
-                            :data="preflight.weather.hourly ?? []"
-                            :columns="hourlyColumns"
-                            :empty="$t('preflightNoData')"
-                            :ui="{ th: 'text-xs', td: 'border-none py-0.5 text-xs' }"
-                        >
-                            <template #time-cell="{ row }">
-                                {{ preflight.formatTime(row.original.time) }}
-                            </template>
-                            <template #windSpeed10m-cell="{ row }">
-                                <span :class="getWindStatusClass(row.original.windSpeed10m, row.original.windGusts)">
-                                    {{ formatWind(row.original.windSpeed10m) }}
-                                </span>
-                            </template>
-                            <template #windSpeed80m-cell="{ row }">
-                                <span :class="getWindStatusClass(row.original.windSpeed80m, row.original.windGusts)">
-                                    {{ formatWind(row.original.windSpeed80m) }}
-                                </span>
-                            </template>
-                            <template #windSpeed120m-cell="{ row }">
-                                <span :class="getWindStatusClass(row.original.windSpeed120m, row.original.windGusts)">
-                                    {{ formatWind(row.original.windSpeed120m) }}
-                                </span>
-                            </template>
-                            <template #windGusts-cell="{ row }">
-                                <span :class="getWindStatusClass(row.original.windGusts, row.original.windGusts)">
-                                    {{ formatWind(row.original.windGusts) }}
-                                </span>
-                            </template>
-                            <template #precipitationProbability-cell="{ row }">
-                                <span
-                                    :class="
-                                        (row.original.precipitationProbability ?? 0) > 50
-                                            ? 'status-warning'
-                                            : (row.original.precipitationProbability ?? 0) > 20
-                                              ? 'status-moderate'
-                                              : ''
-                                    "
-                                >
-                                    {{
-                                        row.original.precipitationProbability === null
-                                            ? "-"
-                                            : `${row.original.precipitationProbability}%`
-                                    }}
-                                </span>
-                            </template>
-                        </UTable>
+                        <template v-if="preflight.weather.hourly?.length" #actions>
+                            <fieldset class="contents" :aria-label="$t('preflightWindViewLabel')">
+                                <UButton
+                                    v-for="view in windViews"
+                                    :key="view.value"
+                                    size="xs"
+                                    color="neutral"
+                                    :variant="windView === view.value ? 'solid' : 'ghost'"
+                                    :icon="view.icon"
+                                    :aria-label="$t(view.label)"
+                                    :title="$t(view.label)"
+                                    :aria-pressed="windView === view.value"
+                                    class="rounded-full"
+                                    @click="windView = view.value"
+                                />
+                            </fieldset>
+                        </template>
+                        <WindForecastChart
+                            v-if="preflight.weather.hourly?.length && windView === 'chart'"
+                            :hours="preflight.weather.hourly"
+                            :now="now"
+                            :format-time="preflight.formatTime"
+                        />
+                        <div v-else-if="preflight.weather.hourly?.length">
+                            <UTable
+                                :data="preflight.weather.hourly"
+                                :columns="hourlyColumns"
+                                :meta="hourlyTableMeta"
+                                :ui="{ th: 'text-xs', td: 'border-none py-0.5 text-xs' }"
+                            >
+                                <template #time-cell="{ row }">
+                                    <span class="inline-flex items-center gap-1">
+                                        {{ preflight.formatTime(row.original.time) }}
+                                        <span
+                                            v-if="isPastHour(row.index)"
+                                            class="inline-flex"
+                                            :title="$t('preflightPastHour')"
+                                        >
+                                            <UIcon name="i-lucide-history" class="size-3" aria-hidden="true" />
+                                            <span class="sr-only">{{ $t("preflightPastHour") }}</span>
+                                        </span>
+                                    </span>
+                                </template>
+                                <template #windSpeed10m-cell="{ row }">
+                                    <span
+                                        :class="getWindStatusClass(row.original.windSpeed10m, row.original.windGusts)"
+                                    >
+                                        {{ formatWind(row.original.windSpeed10m) }}
+                                    </span>
+                                </template>
+                                <template #windSpeed80m-cell="{ row }">
+                                    <span
+                                        :class="getWindStatusClass(row.original.windSpeed80m, row.original.windGusts)"
+                                    >
+                                        {{ formatWind(row.original.windSpeed80m) }}
+                                    </span>
+                                </template>
+                                <template #windSpeed120m-cell="{ row }">
+                                    <span
+                                        :class="getWindStatusClass(row.original.windSpeed120m, row.original.windGusts)"
+                                    >
+                                        {{ formatWind(row.original.windSpeed120m) }}
+                                    </span>
+                                </template>
+                                <template #windGusts-cell="{ row }">
+                                    <span :class="getWindStatusClass(row.original.windGusts, row.original.windGusts)">
+                                        {{ formatWind(row.original.windGusts) }}
+                                    </span>
+                                </template>
+                                <template #precipitationProbability-cell="{ row }">
+                                    <span
+                                        :class="
+                                            (row.original.precipitationProbability ?? 0) > 50
+                                                ? 'status-warning'
+                                                : (row.original.precipitationProbability ?? 0) > 20
+                                                  ? 'status-moderate'
+                                                  : ''
+                                        "
+                                    >
+                                        {{
+                                            row.original.precipitationProbability === null
+                                                ? "-"
+                                                : `${row.original.precipitationProbability}%`
+                                        }}
+                                    </span>
+                                </template>
+                            </UTable>
+                        </div>
+                        <div v-else class="no-data">{{ $t("preflightNoData") }}</div>
                         <div v-if="preflight.weather.hourly?.length" class="table-note">
                             {{
                                 $t("preflightWindUnitDynamic", {
@@ -1165,6 +1210,7 @@ import {
 } from "vue";
 import BaseTab from "./BaseTab.vue";
 import WikiButton from "../elements/WikiButton.vue";
+import WindForecastChart from "./Preflight/WindForecastChart.vue";
 import UiBox from "../elements/UiBox.vue";
 import { i18n } from "@/js/localization";
 import {
@@ -1176,6 +1222,7 @@ import {
 } from "@/composables/usePreflight";
 import { useDisplayUnits } from "@/composables/useDisplayUnits";
 import { useFlightWindow } from "@/composables/useFlightWindow";
+import { pastHourCount } from "@/js/utils/windForecast";
 import type { LightWindow } from "@/js/utils/flightWindow";
 import { useMapViewport } from "@/composables/useMapViewport";
 import { getNotamStatus, type NotamItem, type NotamStatus } from "@/js/notam/index";
@@ -1319,11 +1366,17 @@ export default defineComponent({
     name: "PreflightTab",
     components: {
         BaseTab,
+        WindForecastChart,
         WikiButton,
         UiBox,
     },
     setup() {
         const preflight = reactive(usePreflight());
+        const windViews = [
+            { value: "chart", icon: "i-lucide-chart-line", label: "preflightWindChartView" },
+            { value: "table", icon: "i-lucide-table", label: "preflightHourlyTable" },
+        ] as const;
+        const windView = ref<(typeof windViews)[number]["value"]>("chart");
         const {
             usesMetricLength,
             windUnit,
@@ -1416,11 +1469,13 @@ export default defineComponent({
         const locationEditMode = ref<"save" | "rename" | null>(null);
         const saveLocationLabel = ref("");
 
+        // Keep "10 m" on one line
+        const noBreak = (text: string) => text.replace(" ", "\u00a0");
         const hourlyColumns = computed(() => [
             { accessorKey: "time", header: i18n.getMessage("preflightTime") },
-            { accessorKey: "windSpeed10m", header: i18n.getMessage("preflightWind10m") },
-            { accessorKey: "windSpeed80m", header: i18n.getMessage("preflightWind80m") },
-            { accessorKey: "windSpeed120m", header: i18n.getMessage("preflightWind120m") },
+            { accessorKey: "windSpeed10m", header: noBreak(formatElevation(10)) },
+            { accessorKey: "windSpeed80m", header: noBreak(formatElevation(80)) },
+            { accessorKey: "windSpeed120m", header: noBreak(formatElevation(120)) },
             { accessorKey: "windGusts", header: i18n.getMessage("preflightGustsShort") },
             { accessorKey: "precipitationProbability", header: i18n.getMessage("preflightRainProb") },
         ]);
@@ -1433,6 +1488,18 @@ export default defineComponent({
             { accessorKey: "gustsMax", header: i18n.getMessage("preflightGusts") },
             { accessorKey: "precipProbability", header: i18n.getMessage("preflightRainProb") },
         ]);
+
+        // The forecast includes the previous hour, so mark past rows
+        const pastHours = computed(() =>
+            pastHourCount(
+                (preflight.weather.hourly ?? []).map((row) => row.time),
+                now.value,
+            ),
+        );
+        const isPastHour = (index: number) => index < pastHours.value;
+        const hourlyTableMeta = {
+            class: { tr: (row: { index: number }) => (isPastHour(row.index) ? "hourly-row-past" : "") },
+        };
 
         const forecastTableMeta = {
             class: { tr: (row: { original: ForecastDay }) => getForecastRowClass(row.original) },
@@ -2161,6 +2228,8 @@ export default defineComponent({
         );
 
         return {
+            windViews,
+            windView,
             lightLegend,
             flightWindow,
             selectKind,
@@ -2244,6 +2313,8 @@ export default defineComponent({
             getUvStatusLabel,
             formatForecastDay,
             forecastTableMeta,
+            hourlyTableMeta,
+            isPastHour,
             notamProvider,
             notamProviderOptions,
             usesMetricLength,
@@ -2282,6 +2353,8 @@ export default defineComponent({
 </script>
 
 <style lang="less">
+@import (reference) "./Preflight/chartAxis.less";
+
 .tab-preflight {
     .preflight-tab {
         padding-bottom: 10px;
@@ -2642,23 +2715,10 @@ export default defineComponent({
     }
 
     .fw-now-label {
-        position: absolute;
-        top: 100%;
+        .preflight-marker-label();
+
         left: 1px;
-        transform: translateX(-50%);
-        padding-top: 2px;
         color: var(--text);
-        font-size: 11px;
-        font-weight: 600;
-        white-space: nowrap;
-    }
-
-    .fw-now-near-start .fw-now-label {
-        transform: none;
-    }
-
-    .fw-now-near-end .fw-now-label {
-        transform: translateX(-100%);
     }
 
     .fw-sun-label {
@@ -2781,46 +2841,7 @@ export default defineComponent({
     }
 
     .fw-time-axis {
-        position: relative;
-        height: 32px;
-        color: var(--surface-600);
-        font-size: 10px;
-
-        span {
-            position: absolute;
-            top: 6px;
-            transform: translateX(-50%);
-
-            &::before {
-                position: absolute;
-                top: -7px;
-                left: 50%;
-                height: 5px;
-                content: "";
-                border-inline-start: 1px solid var(--surface-500);
-            }
-
-            &.fw-time-start {
-                transform: none;
-            }
-
-            &.fw-time-end {
-                transform: translateX(-100%);
-            }
-
-            &.fw-time-start::before {
-                left: 0;
-            }
-
-            &.fw-time-end::before {
-                left: 100%;
-            }
-        }
-
-        .fw-time-tick-minor::before {
-            top: -5px;
-            height: 3px;
-        }
+        .preflight-time-axis();
     }
 
     .fw-chart-legend {
@@ -2865,12 +2886,7 @@ export default defineComponent({
     }
 
     .fw-chart-hint {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        margin-inline-start: auto;
-        color: var(--surface-500);
-        min-width: 0;
+        .preflight-chart-hint();
     }
 
     /* Status badge (inline) */
@@ -2884,6 +2900,10 @@ export default defineComponent({
         color: var(--surface-600);
         margin-top: 4px;
         text-align: end;
+    }
+
+    .hourly-row-past {
+        background: var(--surface-200);
     }
 
     /* 5-Day Forecast row highlights (applied via UTable meta.class.tr) */

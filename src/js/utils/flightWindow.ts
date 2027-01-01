@@ -49,6 +49,23 @@ export interface FlightWindow {
     ticks: { time: number; label: string; major: boolean }[];
 }
 
+const hourMinuteFormatters = new Map<string | undefined, Intl.DateTimeFormat>();
+
+/** HH:mm in `timeZone`, or the system zone without one. Cached per zone. Throws a RangeError for a zone the runtime doesn't know. */
+export function hourMinuteFormatter(timeZone?: string): Intl.DateTimeFormat {
+    let formatter = hourMinuteFormatters.get(timeZone);
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat("en-GB", {
+            timeZone,
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+        });
+        hourMinuteFormatters.set(timeZone, formatter);
+    }
+    return formatter;
+}
+
 export function localDate(date: Date, timeZone: string): string {
     const parts = new Intl.DateTimeFormat("en", {
         timeZone,
@@ -206,12 +223,7 @@ export function calculateFlightWindow(
             month: "2-digit",
             day: "2-digit",
         });
-        timeFormatter = new Intl.DateTimeFormat("en-GB", {
-            timeZone,
-            hour: "2-digit",
-            minute: "2-digit",
-            hourCycle: "h23",
-        });
+        timeFormatter = hourMinuteFormatter(timeZone);
     } catch {
         return null;
     }

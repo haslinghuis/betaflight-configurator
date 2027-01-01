@@ -20,7 +20,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { calculateFlightWindow, localDate, type FlightWindow } from "../../src/js/utils/flightWindow";
+import {
+    calculateFlightWindow,
+    hourMinuteFormatter,
+    localDate,
+    type FlightWindow,
+} from "../../src/js/utils/flightWindow";
 
 const hours = (window: FlightWindow) => (window.end - window.start) / 3_600_000;
 const daylightHours = (window: FlightWindow) =>
@@ -46,6 +51,19 @@ function expectContinuous(window: FlightWindow) {
         }
     }
 }
+
+describe("hourMinuteFormatter", () => {
+    it("formats hours and minutes in the given zone and reuses one instance per zone", () => {
+        const time = Date.UTC(2026, 6, 1, 12, 5);
+        expect(hourMinuteFormatter("Europe/Berlin").format(time)).toBe("14:05");
+        expect(hourMinuteFormatter("Asia/Tokyo").format(time)).toBe("21:05");
+        expect(hourMinuteFormatter("Europe/Berlin")).toBe(hourMinuteFormatter("Europe/Berlin"));
+    });
+
+    it("throws for a zone the runtime doesn't know", () => {
+        expect(() => hourMinuteFormatter("Not/AZone")).toThrow(RangeError);
+    });
+});
 
 describe("flight window calculations", () => {
     it("uses the selected zone's calendar date, including either side of the date line", () => {

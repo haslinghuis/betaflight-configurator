@@ -20,6 +20,7 @@
  */
 
 import { reactive, computed, ref } from "vue";
+import { hourMinuteFormatter } from "../js/utils/flightWindow";
 import geomagnetism from "geomagnetism";
 import { get as getConfig, set as setConfig } from "../js/ConfigStorage";
 import { ispConnected } from "../js/utils/connection";
@@ -79,17 +80,18 @@ export interface CurrentWeather {
 
 /** Today's entry of the daily forecast; a missing value is stored as null. */
 export interface DailyWeather {
-    sunrise: string | null;
-    sunset: string | null;
+    sunrise: number | null;
+    sunset: number | null;
     daylightDuration: number | null;
     uvIndexMax: number | null;
     temperatureMax: number | null;
     temperatureMin: number | null;
 }
 
-/** One hour of the forecast; `time` is local to the location, as "YYYY-MM-DDTHH:MM". */
+/** One hour of the forecast. */
 export interface HourlyWeather {
-    time: string;
+    /** Epoch ms */
+    time: number;
     windSpeed10m: number | null;
     windSpeed80m: number | null;
     windSpeed120m: number | null;
@@ -110,8 +112,8 @@ export interface ForecastDay {
     windMax: number | null;
     gustsMax: number | null;
     precipProbability: number | null;
-    sunrise: string | null;
-    sunset: string | null;
+    sunrise: number | null;
+    sunset: number | null;
 }
 
 export interface StormLevel {
@@ -139,39 +141,6 @@ const OPENAIP_COUNTRIES_KEY = "preflight_openaip_countries";
 const DEFAULT_MAX_FLIGHT_HEIGHT = 120;
 const MAX_SAVED_LOCATIONS = 5;
 const MAX_LABEL_LENGTH = 20;
-
-/**
- * A UTC time from the service as local wall-clock time at the location, "YYYY-MM-DDTHH:MM", the
- * form the tab shows. Uses the location's time zone so daylight saving changes within the
- * forecast are right; falls back to its current UTC offset.
- */
-function localTime(utc: string | undefined, timeZone: string | null, utcOffsetSeconds: number): string | null {
-    const date = utc ? new Date(utc) : null;
-    if (!date || Number.isNaN(date.getTime())) {
-        return null;
-    }
-    if (timeZone) {
-        try {
-            const parts = Object.fromEntries(
-                new Intl.DateTimeFormat("en-CA", {
-                    timeZone,
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hourCycle: "h23",
-                })
-                    .formatToParts(date)
-                    .map((part) => [part.type, part.value]),
-            );
-            return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-        } catch {
-            // An unknown time zone; use the offset.
-        }
-    }
-    return new Date(date.getTime() + utcOffsetSeconds * 1000).toISOString().slice(0, 16);
-}
 
 const WIND_DIRECTION_LABELS = [
     "N",
@@ -292,21 +261,19 @@ function getKpStatus(kp: Reading): StatusResult {
     return { level: "danger", label: "preflightKpStorm", cssClass: "status-danger" };
 }
 
-function getWindStatus(windSpeed: Reading, gusts: Reading): StatusResult {
+/** Wind ratings by the stronger of wind and gusts, in m/s, weakest first */
+export const WIND_STATUS_SCALE = [
+    { below: 5, level: "good", label: "preflightWindCalm" },
+    { below: 8, level: "good", label: "preflightWindLight" },
+    { below: 11, level: "moderate", label: "preflightWindModerate" },
+    { below: 14, level: "warning", label: "preflightWindStrong" },
+    { below: Infinity, level: "danger", label: "preflightWindDangerous" },
+] as const satisfies readonly { below: number; level: StatusLevel; label: string }[];
+
+export function getWindStatus(windSpeed: Reading, gusts: Reading): StatusResult {
     const maxWind = Math.max(windSpeed || 0, gusts || 0);
-    if (maxWind < 5) {
-        return { level: "good", label: "preflightWindCalm", cssClass: "status-good" };
-    }
-    if (maxWind < 8) {
-        return { level: "good", label: "preflightWindLight", cssClass: "status-good" };
-    }
-    if (maxWind < 11) {
-        return { level: "moderate", label: "preflightWindModerate", cssClass: "status-moderate" };
-    }
-    if (maxWind < 14) {
-        return { level: "warning", label: "preflightWindStrong", cssClass: "status-warning" };
-    }
-    return { level: "danger", label: "preflightWindDangerous", cssClass: "status-danger" };
+    const { level, label } = WIND_STATUS_SCALE.find((status) => maxWind < status.below) ?? WIND_STATUS_SCALE.at(-1)!;
+    return { level, label, cssClass: `status-${level}` };
 }
 
 function getVisibilityStatus(vis: Reading): StatusResult {
@@ -488,12 +455,24 @@ function getUvStatus(uv: Reading): StatusResult {
     return { level: "danger", label: "preflightUvVeryHigh", cssClass: "status-danger" };
 }
 
-function formatTime(isoString: string | null | undefined): string {
-    if (!isoString) {
+/** A UTC ISO 8601 time from the service as epoch ms, or null when absent or invalid. */
+function toMs(utc: string | undefined): number | null {
+    const time = utc ? Date.parse(utc) : Number.NaN;
+    return Number.isNaN(time) ? null : time;
+}
+
+function formatTime(time: number | null | undefined): string {
+    if (time == null) {
         return "-";
     }
-    const match = /T(\d{2}:\d{2})/.exec(String(isoString));
-    return match ? match[1] : "-";
+    if (weather.timezone) {
+        try {
+            return hourMinuteFormatter(weather.timezone).format(time);
+        } catch {
+            // An unknown time zone; use the offset.
+        }
+    }
+    return hourMinuteFormatter("UTC").format(time + weather.utcOffsetSeconds * 1000);
 }
 
 // ── Module-scoped singleton state ──────────────────────────────────────────────
@@ -514,6 +493,8 @@ const weather = reactive({
     loading: false,
     error: null as string | null,
     timezone: null as string | null,
+    /** The location's current UTC offset, for when its time zone is unknown */
+    utcOffsetSeconds: 0,
     current: null as CurrentWeather | null,
     hourly: null as HourlyWeather[] | null,
     daily: null as DailyWeather | null,
@@ -728,6 +709,7 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
     weather.loading = true;
     weather.error = null;
     weather.timezone = null;
+    weather.utcOffsetSeconds = 0;
     weather.current = null;
     weather.hourly = null;
     weather.daily = null;
@@ -739,10 +721,8 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
             return;
         }
 
-        const timeZone = data.location?.timezone ?? null;
-        const offset = data.location?.utcOffsetSeconds ?? 0;
-        const local = (utc: string | undefined) => localTime(utc, timeZone, offset);
-        weather.timezone = timeZone;
+        weather.timezone = data.location?.timezone ?? null;
+        weather.utcOffsetSeconds = data.location?.utcOffsetSeconds ?? 0;
         weather.attribution = data.attribution ?? null;
 
         const c = data.current;
@@ -770,8 +750,8 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
         const today = days[0];
         weather.daily = today
             ? {
-                  sunrise: local(today.sunrise),
-                  sunset: local(today.sunset),
+                  sunrise: toMs(today.sunrise),
+                  sunset: toMs(today.sunset),
                   daylightDuration: today.daylightDuration ?? null,
                   uvIndexMax: today.uvIndexMax ?? null,
                   temperatureMax: today.temperatureMax ?? null,
@@ -780,7 +760,7 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
             : null;
 
         weather.hourly = (data.hourly ?? []).map((hour) => ({
-            time: local(hour.time) ?? "",
+            time: Date.parse(hour.time),
             windSpeed10m: hour.windSpeed10m ?? null,
             windSpeed80m: hour.windSpeed80m ?? null,
             windSpeed120m: hour.windSpeed120m ?? null,
@@ -801,8 +781,8 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
             windMax: day.windSpeedMax ?? null,
             gustsMax: day.windGustsMax ?? null,
             precipProbability: day.precipitationProbabilityMax ?? null,
-            sunrise: local(day.sunrise),
-            sunset: local(day.sunset),
+            sunrise: toMs(day.sunrise),
+            sunset: toMs(day.sunset),
         }));
 
         weather.lastUpdated = new Date();

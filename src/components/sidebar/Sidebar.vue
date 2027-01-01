@@ -218,7 +218,9 @@ async function focusSetting(setting: SettingsSearchEntry) {
             uiBox;
             uiBox = uiBox.parentElement?.closest<HTMLElement>("[data-ui-box]") ?? null
         ) {
-            const toggle = uiBox.querySelector<HTMLElement>(':scope > [data-ui-box-toggle][aria-expanded="false"]');
+            const toggle = uiBox.querySelector<HTMLElement>(
+                ':scope > [data-ui-box-header] > [data-ui-box-toggle][aria-expanded="false"]',
+            );
 
             if (toggle) {
                 toggle.click();

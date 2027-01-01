@@ -20,7 +20,7 @@
  */
 
 import { computed, onMounted, onUnmounted, ref, watch, type Ref } from "vue";
-import { calculateFlightWindow, localDate, type LightWindow } from "../js/utils/flightWindow";
+import { calculateFlightWindow, hourMinuteFormatter, localDate, type LightWindow } from "../js/utils/flightWindow";
 
 export function useFlightWindow(
     location: { latitude: number | null; longitude: number | null },
@@ -86,16 +86,7 @@ export function useFlightWindow(
         flightWindow.value
             ? `${((period.end - period.start) / (flightWindow.value.end - flightWindow.value.start)) * 100}%`
             : "0%";
-    const formatter = computed(() =>
-        flightWindow.value
-            ? new Intl.DateTimeFormat("en-GB", {
-                  timeZone: flightWindow.value.timeZone,
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hourCycle: "h23",
-              })
-            : null,
-    );
+    const formatter = computed(() => (flightWindow.value ? hourMinuteFormatter(flightWindow.value.timeZone) : null));
     const formatLightTime = (time: number) =>
         time === flightWindow.value?.end ? "24:00" : (formatter.value?.format(time) ?? "-");
     let interval: ReturnType<typeof setInterval>;

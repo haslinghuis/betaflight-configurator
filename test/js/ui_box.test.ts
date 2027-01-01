@@ -1,8 +1,29 @@
-import { createApp, h, nextTick, reactive } from "vue";
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
+import { createApp, h, nextTick, reactive, type App, type Component } from "vue";
 import { afterEach, describe, expect, it } from "vitest";
 import UiBox from "../../src/components/elements/UiBox.vue";
 
-function mountWithProps(component, initialProps) {
+function mountWithProps(component: Component, initialProps: Record<string, unknown>) {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const props = reactive({ ...initialProps });
@@ -13,14 +34,14 @@ function mountWithProps(component, initialProps) {
         },
     });
 
-    app.config.globalProperties.$t = (key) => key;
+    app.config.globalProperties.$t = ((key: string) => key) as never;
     app.mount(container);
 
     return {
         container,
         app,
         props,
-        async setProps(nextProps) {
+        async setProps(nextProps: Record<string, unknown>) {
             Object.assign(props, nextProps);
             await nextTick();
             await nextTick();
@@ -33,7 +54,7 @@ function mountWithProps(component, initialProps) {
 }
 
 describe("UiBox collapsible behaviour", () => {
-    let wrapper;
+    let wrapper: ReturnType<typeof mountWithProps> | null;
 
     afterEach(() => {
         wrapper?.unmount();
@@ -98,7 +119,7 @@ describe("UiBox collapsible behaviour", () => {
 
         // Click the title pill. When collapsed it is rendered in normal flow
         // (relative, not absolute) so it stays visible, hence select by role.
-        const pill = wrapper.container.querySelector("[role='button']");
+        const pill = wrapper.container.querySelector<HTMLElement>("[role='button']")!;
         expect(pill).toBeTruthy();
         pill.click();
         await nextTick();
@@ -118,7 +139,7 @@ describe("UiBox collapsible behaviour", () => {
         await nextTick();
 
         // Collapsible pill is a button regardless of open/closed state.
-        const pill = wrapper.container.querySelector("[role='button']");
+        const pill = wrapper.container.querySelector<HTMLElement>("[role='button']")!;
         pill.click();
         await nextTick();
 
@@ -135,9 +156,9 @@ describe("UiBox collapsible behaviour", () => {
         });
         await nextTick();
 
-        // Non-collapsible pills carry no role="button", so select by the
-        // (always-absolute) positioning class here.
-        const pill = wrapper.container.querySelector("div[class*='absolute']");
+        // Non-collapsible pills carry no role="button", so select by the toggle marker.
+        const pill = wrapper.container.querySelector<HTMLElement>("[data-ui-box-toggle]")!;
+        expect(pill.hasAttribute("aria-expanded")).toBe(false);
         pill.click();
         await nextTick();
 
@@ -158,13 +179,13 @@ describe("UiBox collapsible behaviour", () => {
 
         // border-2 is always present so the box geometry — and the title pill
         // anchored inside it — does not shift on toggle; collapsed = transparent.
-        const outerDiv = wrapper.container.querySelector("div.relative.rounded-lg");
+        const outerDiv = wrapper.container.querySelector<HTMLElement>("div.relative.rounded-lg")!;
         expect(outerDiv).toBeTruthy();
         expect(outerDiv.classList.contains("border-2")).toBe(true);
         expect(outerDiv.classList.contains("border-transparent")).toBe(true);
 
         // Open it
-        const pill = wrapper.container.querySelector("[role='button']");
+        const pill = wrapper.container.querySelector<HTMLElement>("[role='button']")!;
         pill.click();
         await nextTick();
 
@@ -181,30 +202,31 @@ describe("UiBox collapsible behaviour", () => {
         });
         await nextTick();
 
-        // Collapsed: the pill is in flow, so a w-fit box keeps the pill's width instead of
+        // Collapsed: the header row is in flow, so a w-fit box keeps the pill's width instead of
         // shrinking to its border and leaving the pill to be clipped by a scrolling parent.
-        // ml-4 plus the -50% lift puts it where the absolute legend sits when open.
-        let pill = wrapper.container.querySelector("[role='button']");
-        expect(pill.classList.contains("absolute")).toBe(false);
-        expect(pill.classList.contains("ml-4")).toBe(true);
-        expect(pill.classList.contains("translate-y-[-50%]")).toBe(true);
+        // mx-4 plus the -50% lift puts it where the absolute row sits when open.
+        let header = wrapper.container.querySelector<HTMLElement>("[role='button']")!.parentElement!;
+        expect(header.hasAttribute("data-ui-box-header")).toBe(true);
+        expect(header.classList.contains("absolute")).toBe(false);
+        expect(header.classList.contains("mx-4")).toBe(true);
+        expect(header.classList.contains("translate-y-[-50%]")).toBe(true);
 
-        pill.click();
+        wrapper.container.querySelector<HTMLElement>("[role='button']")!.click();
         await nextTick();
 
-        // Open: the legend straddles the top border.
-        pill = wrapper.container.querySelector("[role='button']");
-        expect(pill.classList.contains("absolute")).toBe(true);
-        expect(pill.classList.contains("top-0")).toBe(true);
-        expect(pill.classList.contains("left-4")).toBe(true);
-        expect(pill.classList.contains("translate-y-[-50%]")).toBe(true);
+        // Open: the header row straddles the top border.
+        header = wrapper.container.querySelector<HTMLElement>("[role='button']")!.parentElement!;
+        expect(header.classList.contains("absolute")).toBe(true);
+        expect(header.classList.contains("top-0")).toBe(true);
+        expect(header.classList.contains("inset-x-4")).toBe(true);
+        expect(header.classList.contains("translate-y-[-50%]")).toBe(true);
     });
 
     it("does not render spacer div when not collapsible", async () => {
         wrapper = mountWithProps(UiBox, { title: "No Spacer", collapsible: false });
         await nextTick();
 
-        const spacer = wrapper.container.querySelector("div.pb-2");
+        const spacer = wrapper.container.querySelector<HTMLElement>("div.pb-2");
         expect(spacer).toBeNull();
     });
 
@@ -217,7 +239,7 @@ describe("UiBox collapsible behaviour", () => {
         });
         await nextTick();
 
-        const collapsiblePill = wrapper.container.querySelector("[role='button']");
+        const collapsiblePill = wrapper.container.querySelector<HTMLElement>("[role='button']")!;
         expect(collapsiblePill).toBeTruthy();
         expect(collapsiblePill.getAttribute("aria-expanded")).toBe("true");
         wrapper.unmount();
@@ -230,8 +252,44 @@ describe("UiBox collapsible behaviour", () => {
         });
         await nextTick();
 
-        const nonCollapsiblePill = wrapper2.container.querySelector("[role='button']");
+        const nonCollapsiblePill = wrapper2.container.querySelector<HTMLElement>("[role='button']");
         expect(nonCollapsiblePill).toBeNull();
         wrapper2.unmount();
+    });
+});
+
+describe("UiBox actions slot", () => {
+    let container: HTMLElement;
+    let app: App | undefined;
+
+    afterEach(() => {
+        app?.unmount();
+        container?.remove();
+    });
+
+    function mountWithActions(props: Record<string, unknown>) {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        app = createApp({
+            render: () => h(UiBox, props, { actions: () => h("button", { class: "action" }, "A") }),
+        });
+        app.config.globalProperties.$t = ((key: string) => key) as never;
+        app.mount(container);
+    }
+
+    it("puts the actions in the header row beside the title, outside the pill", () => {
+        mountWithActions({ title: "With actions" });
+        const header = container.querySelector<HTMLElement>("[data-ui-box-header]");
+        const actions = container.querySelector<HTMLElement>("[data-ui-box-actions]");
+        expect(actions?.parentElement).toBe(header);
+        expect(container.querySelector<HTMLElement>("[data-ui-box-toggle] .action")).toBeNull();
+    });
+
+    it("hides the actions while the box is collapsed", async () => {
+        mountWithActions({ title: "Collapsible", collapsible: true, defaultOpen: false });
+        expect(container.querySelector<HTMLElement>("[data-ui-box-actions]")).toBeNull();
+        container.querySelector<HTMLElement>("[role='button']")!.click();
+        await nextTick();
+        expect(container.querySelector<HTMLElement>("[data-ui-box-actions]")).not.toBeNull();
     });
 });

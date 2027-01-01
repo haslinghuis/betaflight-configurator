@@ -843,12 +843,13 @@ describe("usePreflight weather", () => {
         await preflight.fetchWeather(-33.86, 151.2);
 
         expect(preflight.weather.hourly?.[0]).toMatchObject({
-            time: "2026-04-04T19:00",
+            time: Date.parse("2026-04-04T08:00:00Z"),
             windSpeed10m: 4,
             windGusts: null,
         });
-        expect(preflight.weather.daily?.sunrise).toBe("2026-04-04T07:10");
-        expect(preflight.weather.forecast?.[1].sunrise).toBe("2026-04-05T06:11");
+        expect(preflight.formatTime(preflight.weather.hourly?.[0].time)).toBe("19:00");
+        expect(preflight.formatTime(preflight.weather.daily?.sunrise)).toBe("07:10");
+        expect(preflight.formatTime(preflight.weather.forecast?.[1].sunrise)).toBe("06:11");
         expect(preflight.weather.current).toMatchObject({
             condition: "partlyCloudy",
             weatherDescription: "preflightWmoPartlyCloudy",
@@ -874,7 +875,8 @@ describe("usePreflight weather", () => {
 
         await preflight.fetchWeather(0, 0);
 
-        expect(preflight.weather.hourly?.[0].time).toBe("2026-12-11T23:30");
+        expect(preflight.weather.hourly?.[0].time).toBe(Date.parse("2026-12-12T00:30:00Z"));
+        expect(preflight.formatTime(preflight.weather.hourly?.[0].time)).toBe("23:30");
         expect(preflight.weather.current).toBeNull();
     });
 
@@ -922,6 +924,34 @@ describe("usePreflight space weather", () => {
         expect(preflight.solar.kpTimestamp).toBeNull();
         expect(preflight.solar.stormLevel).toBeNull();
         expect(preflight.solar.error).toBeNull();
+    });
+});
+
+describe("usePreflight hourly weather", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("keeps hours as instants and shows them in the location's zone", async () => {
+        // Berlin repeats the 2 am hour when summer time ends on 25 October 2026
+        const firstHour = Date.UTC(2026, 9, 24, 23);
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            serviceReply({
+                location: { lat: 52.5, lon: 13.4, timezone: "Europe/Berlin", utcOffsetSeconds: 7200 },
+                hourly: [0, 1, 2, 3].map((i) => ({ time: new Date(firstHour + i * 3_600_000).toISOString() })),
+                daily: [],
+                attribution: "Weather",
+            }),
+        );
+
+        await preflight.fetchWeather(52.5, 13.4);
+
+        expect(preflight.weather.hourly?.map((row) => preflight.formatTime(row.time))).toEqual([
+            "01:00",
+            "02:00",
+            "02:00",
+            "03:00",
+        ]);
     });
 });
 

@@ -1,0 +1,96 @@
+/*
+ * This file is part of Betaflight.
+ *
+ * Betaflight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * Betaflight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ *
+ * If not, see <http://www.gnu.org/licenses/>.
+ */
+
+// Shared by the Flight Window and wind charts
+
+// Time axis. Edge labels use time-start and time-end, unlabelled ticks time-tick-minor.
+.preflight-time-axis() {
+    position: relative;
+    height: 32px;
+    color: var(--surface-600);
+    font-size: 10px;
+
+    span {
+        position: absolute;
+        top: 6px;
+        transform: translateX(-50%);
+        white-space: nowrap;
+
+        &::before {
+            position: absolute;
+            top: -7px;
+            left: 50%;
+            height: 5px;
+            content: "";
+            border-inline-start: 1px solid var(--surface-500);
+        }
+
+        &.time-start {
+            transform: none;
+        }
+
+        &.time-end {
+            transform: translateX(-100%);
+        }
+
+        &.time-start::before {
+            left: 0;
+        }
+
+        &.time-end::before {
+            left: 100%;
+        }
+    }
+
+    .time-tick-minor::before {
+        top: -5px;
+        height: 3px;
+    }
+}
+
+// Label under a marker, centred unless marker-label-start or marker-label-end is set
+.preflight-marker-label() {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    transform: translateX(-50%);
+    padding-top: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &.marker-label-start {
+        transform: none;
+    }
+
+    &.marker-label-end {
+        transform: translateX(-100%);
+    }
+}
+
+.preflight-chart-hint() {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-inline-start: auto;
+    color: var(--surface-500);
+}

@@ -894,18 +894,31 @@ function computeGainScales(metrics: GainMetrics, tf: TransferFunction, openLoop:
     };
 }
 
-function buildProposedSliders(currentSliders: CurrentSliders, scales: GainScales) {
+/**
+ * Scale one slider ratio and clamp it to the slider range. A logged slider of
+ * 0 (for example feedforward switched off) stays at 0 instead of being lifted
+ * to the floor, so applying the proposal does not turn the term back on.
+ */
+function proposeSlider(ratio: number, scale: number) {
+    if (ratio === 0) {
+        return 0;
+    }
+    return Math.round(clamp(ratio * scale * 100, 25, 250));
+}
+
+export function buildProposedSliders(
+    currentSliders: CurrentSliders,
+    scales: Pick<GainScales, "piScale" | "iScale" | "dScale" | "ffScale" | "filterScale">,
+) {
     const cur = currentSliders;
     const { piScale, iScale, dScale, ffScale, filterScale } = scales;
     return {
-        slider_master_multiplier: Math.round(clamp((cur.masterMultiplier ?? 1) * 100, 25, 250)),
-        slider_pi_gain: Math.round(clamp((cur.piGain ?? 1) * piScale * 100, 25, 250)),
-        slider_i_gain: Math.round(clamp((cur.iGain ?? 1) * iScale * 100, 25, 250)),
-        slider_d_gain: Math.round(clamp((cur.dGain ?? 1) * dScale * 100, 25, 250)),
-        slider_feedforward_gain: Math.round(clamp((cur.feedforwardGain ?? 1) * ffScale * 100, 25, 250)),
-        slider_dterm_filter_multiplier: Math.round(
-            clamp((cur.dtermFilterMultiplier ?? 1) * filterScale * 100, 25, 250),
-        ),
+        slider_master_multiplier: proposeSlider(cur.masterMultiplier ?? 1, 1),
+        slider_pi_gain: proposeSlider(cur.piGain ?? 1, piScale),
+        slider_i_gain: proposeSlider(cur.iGain ?? 1, iScale),
+        slider_d_gain: proposeSlider(cur.dGain ?? 1, dScale),
+        slider_feedforward_gain: proposeSlider(cur.feedforwardGain ?? 1, ffScale),
+        slider_dterm_filter_multiplier: proposeSlider(cur.dtermFilterMultiplier ?? 1, filterScale),
     };
 }
 

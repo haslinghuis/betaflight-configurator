@@ -249,14 +249,20 @@ function chooseSegmentSize(sampleRate: number) {
     return Math.min(segmentSize, 4096);
 }
 
-function extractCurrentSliders(sysConfig: SysConfig): Required<CurrentSliders> {
+// A logged 0 is a real setting (e.g. feedforward off). Only a missing or
+// unparsable value falls back to the default of 100.
+function sliderRatio(value: number | undefined) {
+    return (Number.isFinite(value) ? (value as number) : 100) / 100;
+}
+
+export function extractCurrentSliders(sysConfig: Partial<SysConfig>): Required<CurrentSliders> {
     return {
-        masterMultiplier: (sysConfig.simplified_master_multiplier || 100) / 100,
-        piGain: (sysConfig.simplified_pi_gain || 100) / 100,
-        iGain: (sysConfig.simplified_i_gain || 100) / 100,
-        dGain: (sysConfig.simplified_d_gain || 100) / 100,
-        feedforwardGain: (sysConfig.simplified_feedforward_gain || 100) / 100,
-        dtermFilterMultiplier: (sysConfig.simplified_dterm_filter_multiplier || 100) / 100,
+        masterMultiplier: sliderRatio(sysConfig.simplified_master_multiplier),
+        piGain: sliderRatio(sysConfig.simplified_pi_gain),
+        iGain: sliderRatio(sysConfig.simplified_i_gain),
+        dGain: sliderRatio(sysConfig.simplified_d_gain),
+        feedforwardGain: sliderRatio(sysConfig.simplified_feedforward_gain),
+        dtermFilterMultiplier: sliderRatio(sysConfig.simplified_dterm_filter_multiplier),
     };
 }
 

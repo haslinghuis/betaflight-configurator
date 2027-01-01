@@ -28,7 +28,7 @@ import { useFlightControllerStore } from "@/stores/fc";
 import { prepareRebootReconnect } from "../js/connection_session";
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 2000;
-const SAVE_COMMAND_TIMEOUT_MS = 5000;
+export const SAVE_COMMAND_TIMEOUT_MS = 5000;
 const DUMP_READ_TIMEOUT_MS = 10000;
 const LINE_DELAY_MS = 15;
 const PROFILE_COMMAND_DELAY_MS = 100;

@@ -29,6 +29,7 @@ import type { Lease } from "../connection_manager";
 import { isConnectable } from "../device_address";
 import {
     MIN_FC_VERSION_FOR_MSP_CLI,
+    SAVE_COMMAND_TIMEOUT_MS,
     findCliError,
     isConnectionClosedError,
     isMspCliSupported,
@@ -43,7 +44,6 @@ import { DEFAULT_BAUDS, useDevicesStore } from "../../stores/devices";
 
 const CONNECT_TIMEOUT_MS = 10000;
 const TIMEOUT_NAME = "msp_restore_timeout";
-const SAVE_TIMEOUT_MS = 5000;
 
 interface CliError {
     command: string;
@@ -243,7 +243,7 @@ class AutoRestore {
         this._saving = true;
         let failure: string | null = null;
         try {
-            failure = findCliError(await send("save", { timeoutMs: SAVE_TIMEOUT_MS }));
+            failure = findCliError(await send("save", { timeoutMs: SAVE_COMMAND_TIMEOUT_MS }));
         } catch (error) {
             if (!isConnectionClosedError(error)) {
                 failure = String((error as Error)?.message ?? error);

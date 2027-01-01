@@ -36,6 +36,7 @@ import {
     MAV_FRAME,
     MAV_MODE_FLAG,
     MAV_MODE_PROPERTY,
+    MAV_RESULT,
     MISSION_STATE,
     SPEED_TYPE,
 } from "../js/protocols/mavlink/definitions";
@@ -66,6 +67,9 @@ const GUIDED_FRAME = MAV_FRAME.GLOBAL_RELATIVE_ALT;
 /** DO_REPOSITION and DO_CHANGE_SPEED: use the vehicle's default speed. */
 const DEFAULT_SPEED = -1;
 const RESET_SPEED = -2;
+/** MISSION_START param1. */
+const FIRST_ITEM = -1;
+const DEFAULT_ITEM = 0;
 
 /** A guided target. A null altitude keeps the vehicle's current one. */
 export interface GuidedTarget {
@@ -325,9 +329,18 @@ export const useMavlinkControlStore = defineStore("mavlinkControl", () => {
         return command(MAV_CMD.DO_PAUSE_CONTINUE, [1]);
     }
 
-    /** Starts the mission stored on the vehicle, from its first item to `lastItem`. */
-    function startMission(lastItem: number): Promise<CommandResult> {
-        return command(MAV_CMD.MISSION_START, [0, lastItem]);
+    /**
+     * Starts the mission stored on the vehicle, from its first item to `lastItem`. This does not arm the
+     * vehicle, except on Betaflight before 2027.6. That firmware denies -1 and starts at the first item for 0.
+     */
+    async function startMission(lastItem: number): Promise<CommandResult> {
+        const target = client;
+        const result = await command(MAV_CMD.MISSION_START, [FIRST_ITEM, lastItem]);
+        // Another vehicle can take over in the chunk that has the answer.
+        if (result.result !== MAV_RESULT.DENIED || client !== target) {
+            return result;
+        }
+        return command(MAV_CMD.MISSION_START, [DEFAULT_ITEM, lastItem]);
     }
 
     /** Overrides the guided and mission ground speed; null returns to the vehicle's default. */

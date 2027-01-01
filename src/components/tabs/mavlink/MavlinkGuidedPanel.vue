@@ -405,7 +405,12 @@ const ACTIONS: Record<Action, { title: string; body: string; send: () => Promise
                 return Promise.resolve();
             }
             // The whole mission: MISSION_START's last item is the last one run.
-            return run("mavlinkGuidedStartMission", () => control.startMission(total - 1));
+            return run(
+                "mavlinkGuidedStartMission",
+                () => control.startMission(total - 1),
+                undefined,
+                mavlink.armed ? undefined : "mavlinkGuidedStartAcceptedDisarmed",
+            );
         },
     },
 };
@@ -507,6 +512,11 @@ const missionDoubtful = computed(
 
 function startMissionDetails(): ConfirmDetail[] {
     const details: ConfirmDetail[] = [];
+    if (!mavlink.armed) {
+        details.push({ text: t("mavlinkGuidedStartDisarmed"), warning: true });
+    } else if (control.missionActive) {
+        details.push({ text: t("mavlinkGuidedStartActive"), warning: true });
+    }
     if (mission.items === null) {
         details.push({ text: t("mavlinkGuidedMissionUnread"), warning: true });
     } else if (missionDoubtful.value) {

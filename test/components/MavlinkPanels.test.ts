@@ -1184,6 +1184,29 @@ describe("MavlinkGuidedPanel", () => {
         expect(startMission).toHaveBeenCalledWith(2);
     });
 
+    it("tells to arm after a mission start only while the vehicle is disarmed", async () => {
+        control.startMission = accepted();
+        const wrapper = shallowMount(MavlinkGuidedPanel, mountOptions);
+        const details = () => wrapper.find('[data-testid="mavlink-guided-details"]').text();
+        transport.receive(missionCurrentFrame(3, MISSION_STATE.NOT_STARTED));
+        await flushPromises();
+        await click(wrapper, "mavlink-mission");
+        expect(details()).toContain("mavlinkGuidedStartDisarmed");
+        await click(wrapper, "mavlink-guided-confirm");
+        await flushPromises();
+        expect(wrapper.text()).toContain("mavlinkGuidedStartMission: mavlinkGuidedStartAcceptedDisarmed");
+
+        transport.receive(vehicleHeartbeat({}, undefined, 0xd1));
+        transport.receive(missionCurrentFrame(3, MISSION_STATE.ACTIVE));
+        await flushPromises();
+        await click(wrapper, "mavlink-mission");
+        expect(details()).not.toContain("mavlinkGuidedStartDisarmed");
+        expect(details()).toContain("mavlinkGuidedStartActive");
+        await click(wrapper, "mavlink-guided-confirm");
+        await flushPromises();
+        expect(wrapper.text()).toContain("mavlinkGuidedStartMission: mavlinkResultAccepted");
+    });
+
     it("starts no mission when the vehicle reports none while the confirmation is open", async () => {
         const startMission = accepted();
         control.startMission = startMission;

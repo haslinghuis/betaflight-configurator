@@ -10351,7 +10351,7 @@
         "message": "Return to launch is available while the vehicle is armed."
     },
     "mavlinkArmConfirm": {
-        "message": "Arm the vehicle from here? Remove the propellers on the bench. The motors can spin once it is armed."
+        "message": "Arm the vehicle from here? Remove the propellers on the bench. The motors can spin once it is armed. If you started a mission before this, the vehicle takes off."
     },
     "mavlinkDisarmConfirm": {
         "message": "Disarm now? The motors stop at once. In the air, the vehicle falls."
@@ -10569,6 +10569,15 @@
     },
     "mavlinkGuidedStartMissionConfirm": {
         "message": "Start the mission stored on the flight controller from the beginning?"
+    },
+    "mavlinkGuidedStartDisarmed": {
+        "message": "The vehicle is disarmed. It waits until you arm it, or, with older firmware, it arms itself and takes off now."
+    },
+    "mavlinkGuidedStartActive": {
+        "message": "The vehicle reports that its mission is running. Pause the mission first if you want to start it from the beginning."
+    },
+    "mavlinkGuidedStartAcceptedDisarmed": {
+        "message": "Accepted. If the vehicle stays disarmed, arm it now to start the mission."
     },
     "mavlinkTakeoffUnsupported": {
         "message": "This firmware was built without remote arming, so it cannot take off on command."

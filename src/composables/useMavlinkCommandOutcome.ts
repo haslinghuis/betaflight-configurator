@@ -31,10 +31,10 @@ export interface CommandOutcome {
 }
 
 /** The text key for how the vehicle answered a command. */
-function resultKey(result: CommandResult, unsupportedKey: string): string {
+function resultKey(result: CommandResult, unsupportedKey: string, acceptedKey: string): string {
     switch (result.result) {
         case MAV_RESULT.ACCEPTED:
-            return "mavlinkResultAccepted";
+            return acceptedKey;
         case MAV_RESULT.TEMPORARILY_REJECTED:
             return "mavlinkResultTemporarilyRejected";
         case MAV_RESULT.UNSUPPORTED:
@@ -73,11 +73,13 @@ export function useMavlinkCommandOutcome() {
      * @param command - the message key of the command's name, as on its button: the outcome names it,
      * since a command sent from the other panel, or an urgent one, can end this one
      * @param unsupportedKey - the message for MAV_RESULT_UNSUPPORTED, when a command has a known reason for it
+     * @param acceptedKey - the message for MAV_RESULT_ACCEPTED, when the user has to do more
      */
     async function run(
         command: string,
         task: () => Promise<CommandResult>,
         unsupportedKey = "mavlinkResultUnsupported",
+        acceptedKey = "mavlinkResultAccepted",
     ): Promise<void> {
         pending.value++;
         waiting.set(command, (waiting.get(command) ?? 0) + 1);
@@ -93,7 +95,7 @@ export function useMavlinkCommandOutcome() {
                     // Both parts are the app's own texts: escaping would show "m&#x2F;s" for "m/s".
                     text: t("mavlinkResultFor", {
                         command: t(command),
-                        result: t(resultKey(result, unsupportedKey)),
+                        result: t(resultKey(result, unsupportedKey, acceptedKey)),
                         interpolation: { escapeValue: false },
                     }),
                 };

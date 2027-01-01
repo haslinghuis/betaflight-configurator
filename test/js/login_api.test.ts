@@ -216,6 +216,28 @@ describe("LoginApi.checkToken", () => {
         expect(preflight._userToken).toBe("new");
     });
 
+    it("doesn't make a new login wait for the refresh of the old one", async () => {
+        let answerOld: (response: Response) => void = () => {};
+        const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (answerOld = resolve)));
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        stored.userToken = "old";
+        const preflight = new LoginApi();
+        const expiry = Date.now() + 60 * 60 * 1000;
+
+        const refreshing = preflight.getAccessToken();
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+        stored.userToken = "new";
+        stored.accessToken = { token: "access-for-new", expiry };
+
+        await expect(preflight.getAccessToken()).resolves.toBe("access-for-new");
+
+        answerOld(Response.json({ token: "access-for-old", expiry: new Date(expiry).toISOString() }));
+        await refreshing;
+        await expect(preflight.getAccessToken()).resolves.toBe("access-for-new");
+        expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
     it("doesn't wait for the token revocation after a refusal", async () => {
         const fetchMock = vi.fn((input: RequestInfo | URL) =>
             String(input).endsWith("/api/token")

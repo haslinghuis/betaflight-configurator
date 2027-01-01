@@ -80,6 +80,33 @@ describe("geometryContains", () => {
         expect(geometryContains(geometry, 52.2, 5.2)).toBe(true);
     });
 
+    it.each([
+        ["west", 52.5, 5],
+        ["east", 52.5, 6],
+        ["south", 52, 5.5],
+        ["north", 53, 5.5],
+        ["corner", 53, 6],
+    ])("counts a point on the %s boundary as inside", (_name, lat, lon) => {
+        expect(geometryContains({ type: "Polygon", coordinates: [outer] }, lat, lon)).toBe(true);
+    });
+
+    it("counts a point on a sloping edge as inside", () => {
+        const triangle = [
+            [5, 52],
+            [6, 52.3],
+            [5, 53],
+            [5, 52],
+        ];
+        expect(geometryContains({ type: "Polygon", coordinates: [triangle] }, 52.09, 5.3)).toBe(true);
+        expect(geometryContains({ type: "Polygon", coordinates: [triangle] }, 52.0899, 5.3)).toBe(false);
+    });
+
+    it("counts a point on the boundary of a hole as inside", () => {
+        const geometry = { type: "Polygon", coordinates: [outer, hole] };
+        expect(geometryContains(geometry, 52.5, 5.4)).toBe(true);
+        expect(geometryContains(geometry, 52.5, 5.6)).toBe(true);
+    });
+
     it("checks every polygon of a MultiPolygon", () => {
         const shifted = outer.map(([lon, lat]) => [lon + 10, lat]);
         const geometry = { type: "MultiPolygon", coordinates: [[outer], [shifted]] };
@@ -99,6 +126,7 @@ describe("geometryContains", () => {
         ["a ring with too few points", { type: "Polygon", coordinates: [outer.slice(0, 3)] }],
         ["a non-numeric position", { type: "Polygon", coordinates: [[...outer.slice(0, 4), ["5", 52]]] }],
         ["a NaN coordinate", { type: "Polygon", coordinates: [[[Number.NaN, 52], ...outer.slice(1)]] }],
+        ["an impossible latitude", { type: "Polygon", coordinates: [outer.map(([lon, lat]) => [lon, lat + 100])] }],
         ["a malformed polygon in a MultiPolygon", { type: "MultiPolygon", coordinates: [[outer], [null]] }],
         ["an empty MultiPolygon", { type: "MultiPolygon", coordinates: [] }],
     ])("returns null for %s instead of throwing", (_name, geometry) => {

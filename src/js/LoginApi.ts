@@ -85,6 +85,7 @@ export default class LoginApi {
             this._userToken = stored;
             this._accessToken = null;
             this._accessExpiryMs = null;
+            this._checking = null;
         }
         return this._userToken !== null;
     }
@@ -163,10 +164,11 @@ export default class LoginApi {
 
     /**
      * Whether there is a usable access token, refreshing it when needed. Concurrent callers share one
-     * refresh. Only a refused login (401) signs the user out; a network or server failure just
-     * means no token for now.
+     * refresh, unless the stored login has changed since it started. Only a refused login (401) signs
+     * the user out; a network or server failure just means no token for now.
      */
     checkToken(): Promise<boolean> {
+        this.userToken();
         if (!this._checking) {
             const checking = this.refreshToken().finally(() => {
                 if (this._checking === checking) {
@@ -346,6 +348,7 @@ export default class LoginApi {
         this._accessToken = null;
         this._accessExpiryMs = null;
         this._userToken = null;
+        this._checking = null;
     }
 
     async removeCurrentToken(): Promise<void> {

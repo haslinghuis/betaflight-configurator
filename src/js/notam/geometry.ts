@@ -81,12 +81,24 @@ function ringContains(ring: [number, number][], lat: number): boolean {
     return inside;
 }
 
-/** The first ring is the outer boundary, the rest are holes. */
+/** Rounding allowance for a point on an edge, in degrees: about 0.1 mm. */
+const EDGE_TOLERANCE_DEG = 1e-9;
+
+/** Whether the point at x = 0 lies on an edge of one unwrapped ring, where ray casting can go either way. */
+function isOnRing(ring: [number, number][], lat: number): boolean {
+    return ring.some(([x, y], i) => {
+        const [px, py] = ring.at(i - 1)!;
+        return segmentDistance(px, py - lat, x, y - lat) <= EDGE_TOLERANCE_DEG;
+    });
+}
+
+/** The first ring is the outer boundary, the rest are holes. A point on any boundary counts as inside. */
 function polygonContains(rings: Ring[], lon: number, lat: number): boolean {
-    if (!ringContains(unwrapRing(rings[0], lon), lat)) {
+    const [outer, ...holes] = rings.map((ring) => unwrapRing(ring, lon));
+    if (!isOnRing(outer, lat) && !ringContains(outer, lat)) {
         return false;
     }
-    return !rings.slice(1).some((hole) => ringContains(unwrapRing(hole, lon), lat));
+    return !holes.some((hole) => ringContains(hole, lat) && !isOnRing(hole, lat));
 }
 
 /**
@@ -105,7 +117,7 @@ export function geometryContains(geometry: unknown, lat: number, lon: number): b
 
 const METERS_PER_DEGREE = 111_320;
 
-/** Distance in metres from the origin to segment a-b, with points already projected to metres. */
+/** Distance from the origin to segment a-b, in the units of the coordinates. */
 function segmentDistance(ax: number, ay: number, bx: number, by: number): number {
     const dx = bx - ax;
     const dy = by - ay;
@@ -155,7 +167,13 @@ export function geometryDistance(geometry: unknown, lat: number, lon: number): n
 }
 
 function isPosition(value: unknown): value is Position {
-    return Array.isArray(value) && value.length >= 2 && Number.isFinite(value[0]) && Number.isFinite(value[1]);
+    return (
+        Array.isArray(value) &&
+        value.length >= 2 &&
+        Number.isFinite(value[0]) &&
+        Number.isFinite(value[1]) &&
+        Math.abs(value[1]) <= 90
+    );
 }
 
 /**

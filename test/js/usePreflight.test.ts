@@ -487,6 +487,26 @@ describe("usePreflight obstacles", () => {
         }
     });
 
+    it("doesn't read a reply with only unusable obstacles as clear", async () => {
+        preflight.solar.kpIndex = 1;
+        stubObstacles([
+            { id: "node/1", kind: "somethingNew", distance: 40 },
+            { id: "node/2", kind: "mast" },
+        ]);
+        await preflight.fetchObstacles(14, 24);
+        expect(preflight.obstacles.error).not.toBeNull();
+        expect(preflight.launchStatus.value.level).toBe("unknown");
+
+        stubObstacles([{ id: "node/1", kind: "somethingNew", distance: 40 }, obstacle(80)]);
+        await preflight.fetchObstacles(14, 24);
+        expect(preflight.obstacles.error).toBeNull();
+        expect(preflight.launchStatus.value.level).toBe("warning");
+
+        stubObstacles([]);
+        await preflight.fetchObstacles(14, 24);
+        expect(preflight.launchStatus.value.level).toBe("good");
+    });
+
     it("asks for the launch point and bypasses the cache when forced", async () => {
         const fetchMock = stubObstacles([
             { id: "way/7", kind: "powerLine", distance: 120, voltage: 132000, name: "Feeder" },
@@ -670,7 +690,14 @@ describe("usePreflight NOTAM provider change", () => {
 describe("usePreflight status helpers", () => {
     it("classifies wind by the stronger of speed and gusts", () => {
         expect(preflight.getWindStatus(3, 13).level).toBe("warning");
-        expect(preflight.getWindStatus(null, undefined).level).toBe("good");
+        expect(preflight.getWindStatus(null, 13).level).toBe("warning");
+        expect(preflight.getWindStatus(3, null).level).toBe("good");
+    });
+
+    it("tells calm wind from a missing reading", () => {
+        expect(preflight.getWindStatus(0, 0)).toMatchObject({ level: "good", label: "preflightWindCalm" });
+        expect(preflight.getWindStatus(0, null)).toMatchObject({ level: "good", label: "preflightWindCalm" });
+        expect(preflight.getWindStatus(null, undefined)).toMatchObject({ level: "unknown" });
     });
 
     it("computes density altitude only when every input is present", () => {

@@ -271,6 +271,9 @@ export const WIND_STATUS_SCALE = [
 ] as const satisfies readonly { below: number; level: StatusLevel; label: string }[];
 
 export function getWindStatus(windSpeed: Reading, gusts: Reading): StatusResult {
+    if ((windSpeed ?? gusts ?? null) === null) {
+        return { level: "unknown", label: "preflightLevelUnknown", cssClass: "status-unknown" };
+    }
     const maxWind = Math.max(windSpeed || 0, gusts || 0);
     const { level, label } = WIND_STATUS_SCALE.find((status) => maxWind < status.below) ?? WIND_STATUS_SCALE.at(-1)!;
     return { level, label, cssClass: `status-${level}` };
@@ -1164,9 +1167,12 @@ async function fetchObstacles(lat: number, lon: number, force = false): Promise<
         if (!Array.isArray(report?.items)) {
             throw new TypeError("Unexpected response from the preflight service");
         }
+        const usable = report.items.filter((item) => Number.isFinite(item?.distance) && isObstacleKind(item.kind));
+        if (usable.length === 0 && report.items.length > 0) {
+            throw new TypeError("Unexpected response from the preflight service");
+        }
         if (requestId === obstacleRequestId) {
-            obstacles.items = report.items
-                .filter((item) => Number.isFinite(item?.distance) && isObstacleKind(item.kind))
+            obstacles.items = usable
                 .map((item) => ({
                     id: item.id,
                     kind: item.kind,
